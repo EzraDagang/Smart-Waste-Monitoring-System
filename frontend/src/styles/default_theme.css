@@ -1,0 +1,56 @@
+:root {
+  --font-size: 16px;
+  --background: #ffffff;
+  --foreground: #222;
+  --card: #ffffff;
+  --border: rgba(0, 0, 0, 0.1);
+  --ring: #16a34a;
+  --radius-md: 1rem;
+  --radius-lg: 0.5rem;
+  --sidebar: #f8fafc;
+  --sidebar-foreground: #222;
+  --sidebar-primary: #16a34a; /* Main green */
+  --sidebar-active-bg: #16a34a; /* Light green for active */
+  --sidebar-accent: #f1f5f9;
+  --sidebar-accent-foreground: #222;
+  --sidebar-border: #e2e8f0;
+  
+  /* Additional variables used in App.css */
+  --accent: #16a34a;
+  --accent-bg: #f0fdf4;
+  --accent-border: #86efac;
+  --text-h: #0f172a;
+  --social-bg: #f8fafc;
+  --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+
+  --code-bg: #f1f5f9;
+  --text: #222;
+  --bg: #ffffff;
+}
+
+.dark {
+  --background: #0f172a;
+  --foreground: #f8fafc;
+  --card: #1e293b;
+  --border: #334155;
+  --sidebar: #1e293b;
+  --sidebar-foreground: #f8fafc;
+  --sidebar-primary: #22c55e;
+  --sidebar-active-bg: #14532d;
+  --sidebar-accent: #334155;
+  --sidebar-accent-foreground: #f8fafc;
+  --sidebar-border: #334155;
+  
+  /* Additional variables for dark mode */
+  --accent: #22c55e;
+  --accent-bg: #064e3b;
+  --accent-border: #059669;
+  --text-h: #f8fafc;
+  --social-bg: #1e293b;
+  --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.3);
+
+  /* Recently identified missing variables */
+  --code-bg: #0f172a;
+  --text: #f8fafc;
+  --bg: #1e293b;
+}

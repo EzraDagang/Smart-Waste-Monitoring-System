@@ -1,0 +1,139 @@
+@import './default_theme.css';
+@import './globals.css';
+
+/* --- Integrated Waste Management Dashboard Styles --- */
+.sidebar {
+  width: 16rem;
+  background-color: var(--sidebar);
+  border-right: 1px solid var(--sidebar-border);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 20px;
+  font-weight: bold;
+  color: #065f46;
+}
+
+.sidebar-nav {
+  padding: 0 10px;
+}
+
+.nav-button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  margin: 5px 0;
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: all 0.2s;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  color: #000000;
+}
+
+.nav-button:hover:not(.active) {
+  background-color: #e2e8f0; /* Slightly darker than sidebar-accent */
+  color: #000000;
+}
+
+.nav-button.active {
+  background-color: var(--sidebar-primary);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.dashboard-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-bottom: 2rem;
+}
+
+.form-box {
+  border: 1px solid var(--border);
+  padding: 1rem;
+  border-radius: 8px;
+}
+
+.upload-box {
+  border: 2px dashed var(--border);
+  padding: 1rem;
+  border-radius: 8px;
+  text-align: center;
+}
+
+.form-label {
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+.form-input {
+  width: 100%;
+  padding: 8px;
+  margin-bottom: 1rem;
+}
+
+.data-table {
+  width: 100%;
+  margin-top: 1rem;
+  border-collapse: collapse;
+}
+
+.data-table th, .data-table td {
+  text-align: left;
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.btn-action {
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+  margin-right: 8px;
+  border: 1px solid var(--border);
+  background-color: var(--card);
+  color: var(--foreground);
+  transition: filter 0.2s;
+}
+
+.btn-action:hover {
+  filter: brightness(0.9);
+}
+
+.btn-approve {
+  background-color: #16a34a;
+  color: white;
+  border: none;
+}
+
+.btn-reject {
+  background-color: #E7000B;
+  color: white;
+  border: none;
+}
+
+
+
