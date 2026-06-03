@@ -11,7 +11,7 @@ app.use(cors());
 app.use(express.json());
 
 app.get("/", (req, res) => {
-    res.send("Backend running WOHOOOOOO.");
+    res.send("Backend running yeahhh.");
 });
 
 app.listen(PORT, () => {

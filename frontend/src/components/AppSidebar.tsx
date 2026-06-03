@@ -1,11 +1,11 @@
-import { Link, useLocation } from 'react-router-dom';
+import {Link, useLocation} from 'react-router-dom';
 
 export const Sidebar = () => {
     const location = useLocation();
-    
+
     const navItems = [
-        { name: 'Submit Data', path: '/submit' },
-        { name: 'Review Data', path: '/approve' },
+        {name: 'Submit Data', path: '/submit'},
+        {name: 'Review Data', path: '/approve'},
     ];
 
     return (

@@ -22,7 +22,7 @@ export const SubmitData = () => {
                 <div className="upload-box">
                     <p>Click to upload CSV</p>
                 </div>
-            </div   >
+            </div>
 
             {/* Mock History Table */}
             <h3>Submission History</h3>
