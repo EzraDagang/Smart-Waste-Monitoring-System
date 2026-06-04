@@ -6,6 +6,7 @@ export const Sidebar = () => {
     const navItems = [
         { name: 'Submit Data', path: '/submit' },
         { name: 'Review Data', path: '/approve' },
+        { name: 'Data Management', path: '/data' },
     ];
 
     return (

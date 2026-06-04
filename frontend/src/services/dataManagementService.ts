@@ -1,0 +1,28 @@
+const API_BASE_URL = 'http://localhost:5000/api';
+
+export const getAllData = async () => {
+    const response = await fetch(`${API_BASE_URL}/data-management/`);
+    return response.json();
+};
+
+export const addData = async (data: any) => {
+    const response = await fetch(`${API_BASE_URL}/data-management/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    return response.json();
+};
+
+export const updateData = async (id: string, data: any) => {
+    const response = await fetch(`${API_BASE_URL}/data-management/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    return response.json();
+};
+
+export const deleteData = async (id: string) => {
+    await fetch(`${API_BASE_URL}/data-management/${id}`, { method: 'DELETE' });
+};

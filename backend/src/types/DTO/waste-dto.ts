@@ -1,0 +1,30 @@
+export type SubmissionStatus = 'Pending' | 'Approved' | 'Rejected';
+
+export interface WasteSubmission {
+    id: string; // Assuming ID is a string, change to number if needed
+    date: string; // ISO format 'YYYY-MM-DD'
+
+    // Waste metrics in
+    wet_waste_mix: number;
+    dry_waste_landscape: number;
+    food_waste_compost_open_air: number;
+    food_waste_anaerobic_digestion: number;
+    green_waste_compost_open_air: number;
+    textile_waste_recycled_reused: number;
+    waste_separated_collected: number;
+    used_cooking_oil: number;
+
+    // Composting stats
+    aerobic_composting: number;
+    anaerobic_composting: number;
+    waste_composted: number;
+    waste_to_landfill: number;
+
+    // Metadata
+    main_disposal_method: string;
+    main_collection_area: string;
+    data_resource: 'Manual Entry' | 'Automated';
+    status: SubmissionStatus;
+    reviewed_by: string | null;
+    submitted_by: string;
+}

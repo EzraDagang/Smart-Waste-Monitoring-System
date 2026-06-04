@@ -1,11 +1,21 @@
 import { Link } from 'react-router-dom';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { getAllSubmissions } from '../../services/submissionService.ts';
 
-export const ApproveDataList = () => {
-    const [pending] = useState([
-        { id: 'SUB-002', ptj: 'Library', weight: '120kg' },
-        { id: 'SUB-003', ptj: 'Faculty of Engineering', weight: '85kg' },
-    ]);
+export const SubmissionList = () => {
+    const [pending, setPending] = useState<any[]>([]);
+
+    useEffect(() => {
+        const fetchSubmissions = async () => {
+            try {
+                const data = await getAllSubmissions();
+                setPending(data);
+            } catch (error) {
+                console.error("Error fetching submissions:", error);
+            }
+        };
+        fetchSubmissions();
+    }, []);
 
     return (
         <div className="dashboard-card">
@@ -14,8 +24,8 @@ export const ApproveDataList = () => {
                 <thead>
                 <tr>
                     <th>ID</th>
-                    <th>PTJ</th>
-                    <th>Weight</th>
+                    <th>Date</th>
+                    <th>Submitted By</th>
                     <th>Actions</th>
                 </tr>
                 </thead>
@@ -23,8 +33,8 @@ export const ApproveDataList = () => {
                 {pending.map(item => (
                     <tr key={item.id}>
                         <td>{item.id}</td>
-                        <td>{item.ptj}</td>
-                        <td>{item.weight}</td>
+                        <td>{item.date}</td>
+                        <td>{item.submitted_by}</td>
                         <td>
                             <Link to={`/approve/${item.id}`} className="btn-action">View Details</Link>
                         </td>

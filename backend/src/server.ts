@@ -1,7 +1,8 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
-
+import submissionRouter from "./routes/submission-router.js";
+import dataManagementRouter from "./routes/data-management-router.js";
 dotenv.config();
 
 const app = express();
@@ -9,10 +10,14 @@ const PORT = process.env.PORT || 5000;
 
 app.use(cors());
 app.use(express.json());
+app.use( "/api/submissions/",submissionRouter);
+app.use( "/api/data-management/", dataManagementRouter);
 
 app.get("/", (req, res) => {
     res.send("Backend running WOHOOOOOO.");
 });
+
+
 
 app.listen(PORT, () => {
     console.log(`server running on port: ${PORT}`);
