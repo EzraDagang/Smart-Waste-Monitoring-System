@@ -4,7 +4,10 @@ import { isAdmin } from '../middleware/authMiddleware.js';
 
 const router = Router();
 
-// Only super_admin can provision new accounts
+// All routes here are for administrative use
+router.get('/', isAdmin, userController.fetchAllAccounts);
 router.post('/provision', isAdmin, userController.provisionAccount);
+router.put('/:id', isAdmin, userController.updateAccount);
+router.delete('/:id', isAdmin, userController.deleteAccount);
 
 export default router;

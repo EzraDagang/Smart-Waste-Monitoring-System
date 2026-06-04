@@ -66,7 +66,16 @@ export default function Login() {
                     </div>
 
                     <div className="form-group">
-                        <label className="form-label">Password</label>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <label className="form-label">Password</label>
+                            <button 
+                                type="button"
+                                onClick={() => navigate('/forgot-password')}
+                                style={{ background: 'none', border: 'none', color: '#16a34a', fontSize: '0.875rem', cursor: 'pointer', padding: 0 }}
+                            >
+                                Forgot Password?
+                            </button>
+                        </div>
                         <input
                             type="password"
                             required
