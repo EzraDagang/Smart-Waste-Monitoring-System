@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { submitData } from '../services/submissionService.ts';
 
-export const SubmitData = () => {
+export const DataSubmission = () => {
     const [formData, setFormData] = useState({
         wet_waste_mix: 0,
         dry_waste_landscape: 0,
@@ -24,9 +25,14 @@ export const SubmitData = () => {
         }));
     };
 
-    const handleSubmit = () => {
-        console.log("Submitting weighing data:", formData);
-        // Implementation for API call would go here
+    const handleSubmit = async () => {
+        try {
+            await submitData(formData);
+            alert("Data submitted successfully!");
+        } catch (error) {
+            console.error("Submission failed:", error);
+            alert("Failed to submit data.");
+        }
     };
 
     return (
@@ -36,32 +42,38 @@ export const SubmitData = () => {
             {/* Submission Form */}
             <div className="form-grid">
                 <div className="form-box">
-                    <label className="form-label">Wet Waste Mix (kg)</label>
+                    <label className="form-label" style={{ color: '#000000' }}>Wet Waste Mix (kg)</label>
                     <input type="number" name="wet_waste_mix" value={formData.wet_waste_mix} onChange={handleChange} className="form-input" />
-                    <label className="form-label">Dry Waste Landscape (kg)</label>
+                    <label className="form-label" style={{ color: '#000000' }}>Dry Waste Landscape (kg)</label>
                     <input type="number" name="dry_waste_landscape" value={formData.dry_waste_landscape} onChange={handleChange} className="form-input" />
-                    <label className="form-label">Food Waste Compost (Open Air) (kg)</label>
+                    <label className="form-label" style={{ color: '#000000' }}>Food Waste Compost (Open Air) (kg)</label>
                     <input type="number" name="food_waste_compost_open_air" value={formData.food_waste_compost_open_air} onChange={handleChange} className="form-input" />
-                    <label className="form-label">Food Waste Anaerobic Digestion (kg)</label>
+                    <label className="form-label" style={{ color: '#000000' }}>Food Waste Anaerobic Digestion (kg)</label>
                     <input type="number" name="food_waste_anaerobic_digestion" value={formData.food_waste_anaerobic_digestion} onChange={handleChange} className="form-input" />
-                    <label className="form-label">Green Waste Compost (Open Air) (kg)</label>
+                    <label className="form-label" style={{ color: '#000000' }}>Green Waste Compost (Open Air) (kg)</label>
                     <input type="number" name="green_waste_compost_open_air" value={formData.green_waste_compost_open_air} onChange={handleChange} className="form-input" />
-                    <label className="form-label">Textile Waste Recycled/Reused (kg)</label>
+                    <label className="form-label" style={{ color: '#000000' }}>Textile Waste Recycled/Reused (kg)</label>
                     <input type="number" name="textile_waste_recycled_reused" value={formData.textile_waste_recycled_reused} onChange={handleChange} className="form-input" />
-                    <label className="form-label">Waste Separated Collected (kg)</label>
+                    <label className="form-label" style={{ color: '#000000' }}>Waste Separated Collected (kg)</label>
                     <input type="number" name="waste_separated_collected" value={formData.waste_separated_collected} onChange={handleChange} className="form-input" />
-                    <label className="form-label">Used Cooking Oil (kg)</label>
+                    <label className="form-label" style={{ color: '#000000' }}>Used Cooking Oil (kg)</label>
                     <input type="number" name="used_cooking_oil" value={formData.used_cooking_oil} onChange={handleChange} className="form-input" />
-                    <label className="form-label">Aerobic Composting (kg)</label>
+                    <label className="form-label" style={{ color: '#000000' }}>Aerobic Composting (kg)</label>
                     <input type="number" name="aerobic_composting" value={formData.aerobic_composting} onChange={handleChange} className="form-input" />
-                    <label className="form-label">Anaerobic Composting (kg)</label>
+                    <label className="form-label" style={{ color: '#000000' }}>Anaerobic Composting (kg)</label>
                     <input type="number" name="anaerobic_composting" value={formData.anaerobic_composting} onChange={handleChange} className="form-input" />
-                    <label className="form-label">Waste Composted (kg)</label>
+                    <label className="form-label" style={{ color: '#000000' }}>Waste Composted (kg)</label>
                     <input type="number" name="waste_composted" value={formData.waste_composted} onChange={handleChange} className="form-input" />
-                    <label className="form-label">Waste to Landfill (kg)</label>
+                    <label className="form-label" style={{ color: '#000000' }}>Waste to Landfill (kg)</label>
                     <input type="number" name="waste_to_landfill" value={formData.waste_to_landfill} onChange={handleChange} className="form-input" />
                     
-                    <button className="nav-button active" onClick={handleSubmit} style={{ marginTop: '1rem', width: 'auto' }}>Submit Weighing Data</button>
+                    <button 
+                        onClick={handleSubmit} 
+                        className="btn-action"
+                        style={{ marginTop: '1rem' }}
+                    >
+                        Submit
+                    </button>
                 </div>
                 <div className="upload-box">
                     <p>Click to upload CSV</p>

@@ -3,15 +3,36 @@ import express from "express";
 let router = express.Router()
 import submissionServices from "../services/submission-services.js"
 
-router.get("/", (req, res) => {
-    const submissions = submissionServices.getAllSubmissions();
+router.put("/:id/status", async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { status } = req.body;
+        const result = await submissionServices.updateStatus(id, status);
+        res.json(result);
+    } catch (error) {
+        res.status(500).json({ error: "Failed to update submission status" });
+    }
+});
+
+router.post("/", async (req, res) => {
+    try {
+        const submissionData = req.body;
+        const result = await submissionServices.submitData(submissionData);
+        res.json(result);
+    } catch (error) {
+        res.status(500).json({ error: "Failed to submit data" });
+    }
+});
+
+router.get("/", async (req, res) => {
+    const submissions = await submissionServices.getAllSubmissions();
     res.json(submissions);
 });
 
-router.get("/:id", (req, res) => {
+router.get("/:id", async (req, res) => {
     const { id } = req.params;
-    // Mock data based on the structure provided by the user
-    const submission = submissionServices.getSubmissions(id)
+    const submission = await submissionServices.getSubmissions(id)
+    console.log("return: " + JSON.stringify(submission))
     res.json(submission);
 });
 

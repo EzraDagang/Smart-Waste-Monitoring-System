@@ -15,13 +15,23 @@ export const MainLayout = ({ headerTitle }: MainLayoutProps) => {
     }
 
     return (
-        <div style={{ display: 'flex', minHeight: '100vh' }}>
+        <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
             {/* Sidebar only renders if a user is logged in */}
             {user && <Sidebar />}
 
-            <main style={{ flex: 1, padding: '40px', minWidth: 0 }}>
-                <Header title={headerTitle} />
-                <Outlet />
+            <main style={{ 
+                flex: 1, 
+                display: 'flex', 
+                flexDirection: 'column', 
+                minWidth: 0, 
+                height: '100vh' 
+            }}>
+                <div style={{ padding: '40px 40px 0 40px' }}>
+                    <Header title={headerTitle} />
+                </div>
+                <div style={{ flex: 1, padding: '0 40px 40px 40px', overflowY: 'auto' }}>
+                    <Outlet />
+                </div>
             </main>
         </div>
     );

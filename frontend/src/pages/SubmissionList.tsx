@@ -20,18 +20,12 @@ export const SubmissionList = () => {
 
     return (
         <div>
-            {/* Header Section */}
-            <div className="d-flex justify-content-between align-items-end mb-4" style={{ marginBottom: '1rem' }}>
-                <div>
-                    <h2 className="fw-bold mb-1 green-header" style={{ letterSpacing: '-0.5px' }}>
-                        <i className="fa-solid fa-file-signature me-2" style={{ opacity: 0.5 }}></i>
-                        Pending Approval
-                    </h2>
-                </div>
-            </div>
-
             {/* List Container */}
             <div className="dashboard-card" style={{ maxWidth: '100%', minWidth: 0 }}>
+                <h2 className="fw-bold mb-1 green-header" style={{ letterSpacing: '-0.5px' }}>
+                    <i className="fa-solid fa-file-signature me-2" style={{ opacity: 0.5 }}></i>
+                    Pending Approval
+                </h2>
                 {pending.map((item) => (
                     <div
                         key={item.id}
@@ -60,7 +54,7 @@ export const SubmissionList = () => {
 
                             {/* Date Group */}
                             <div style={{marginTop: '5  px'}}>
-                                <small className="d-block text-uppercase mb-1" style={{ fontSize: '1rem', fontWeight: 500, color: 'var(--text)', opacity: 1 }}>Date Submitted: </small>
+                                <small className="d-block text-uppercase mb-1" style={{ fontSize: '1rem', fontWeight: 500, color: '#000000', opacity: 1 }}>Date Submitted: </small>
                                 <span className="fw-medium" style={{ color: 'var(--text-h)' }}>
                                     <i className="fa-regular fa-calendar-days me-2" style={{ opacity: 0.5 }}></i>
                                     {new Date(item.date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
@@ -69,7 +63,7 @@ export const SubmissionList = () => {
 
                             {/* User Group */}
                             <div className="d-none d-md-block" style={{marginTop: '5px', marginBottom: '10px'}}>
-                                <small className="d-block text-uppercase mb-1" style={{ fontSize: '1rem', fontWeight: 500, color: 'var(--text)', opacity: 1, marginBottom: '20px'}}>Submitted By: </small>
+                                <small className="d-block text-uppercase mb-1" style={{ fontSize: '1rem', fontWeight: 500, color: '#000000', opacity: 1, marginBottom: '20px'}}>Submitted By: </small>
                                 <span className="fw-medium" style={{ color: 'var(--text-h)' }}>
                                     <i className="fa-regular fa-user me-2" style={{ opacity: 0.5 }}></i>
                                     {item.submitted_by}
@@ -80,22 +74,14 @@ export const SubmissionList = () => {
                         {/* Action Button (Using your Sidebar Primary Green) */}
                         <Link
                             to={`/approve/${item.id}`}
-                            className="btn rounded-pill px-4 py-2 d-flex align-items-center"
+                            className="btn-action btn-review"
                             style={{
-                                backgroundColor: 'var(--sidebar-primary)',
-                                color: '#ffffff', // Explicitly white to contrast with your green
-                                fontWeight: '600',
-                                fontSize: '1rem',
-                                transition: 'filter 0.2s',
-                                border: 'none',
-                                textDecoration: 'none',
-                                borderRadius: '30px', // Ensures fully rounded pill shape
-                                padding: '4px 10px 4px 10px',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                textDecoration: 'none'
                             }}
-                            onMouseEnter={(e) => e.currentTarget.style.filter = 'brightness(1.1)'}
-                            onMouseLeave={(e) => e.currentTarget.style.filter = 'brightness(1)'}
                         >
-                            Review <i className="fa-solid fa-arrow-right ms-2" style={{ fontSize: '0.8rem' }}></i>
+                            Review
                         </Link>
                     </div>
                 ))}

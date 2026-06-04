@@ -183,6 +183,54 @@
   }
 }
 
+/* --- Buttons --- */
+.btn-base {
+    padding: 0.5rem 1rem;
+    border-radius: 0.5rem;
+    border: none;
+    cursor: pointer;
+    font-weight: 500;
+    font-size: 0.875rem;
+    transition: filter 0.2s;
+}
+
+.btn-base:hover {
+    filter: brightness(0.9);
+}
+
+.btn-primary {
+    background-color: var(--accent-bg);
+    color: var(--accent);
+}
+
+.btn-danger {
+    background-color: #fee2e2;
+    color: #b91c1c;
+}
+
+.btn-icon-danger {
+    background-color: red;
+    border: none;
+    cursor: pointer;
+    padding: 0.25rem 0.75rem;
+    border-radius: 0.5rem;
+    height: 2.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.2s;
+}
+
+.btn-icon-danger img {
+    width: 1.5rem;
+    height: 1.5rem;
+    transition: filter 0.2s;
+}
+
+.btn-icon-danger:hover img {
+    filter: brightness(1.5);
+}
+
 /* --- Integrated Waste Management Dashboard Styles --- */
 .sidebar {
   width: 16rem;
@@ -230,7 +278,7 @@
 }
 
 .green-header {
-  color: #16a34a !important;
+  color: #000000 !important;
   margin-bottom: 1rem;
 }
 

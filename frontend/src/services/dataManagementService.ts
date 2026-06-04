@@ -2,6 +2,10 @@ const API_BASE_URL = 'http://localhost:5000/api';
 
 export const getAllData = async () => {
     const response = await fetch(`${API_BASE_URL}/data-management/`);
+    if(!response.ok) {
+        console.error("Error when fetching waste data: " + response.statusText);
+        return []
+    }
     return response.json();
 };
 

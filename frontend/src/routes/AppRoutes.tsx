@@ -3,12 +3,11 @@ import { useAuth } from '../context/AuthContext';
 import ProtectedRoute from '../components/ProtectedRoute';
 
 import { MainLayout } from '../layouts/MainLayout';
-import { SubmitData } from '../pages/SubmitData';
+import { DataSubmission } from '../pages/DataSubmission.tsx';
 import { SubmissionList } from '../pages/SubmissionList';
 import { SubmissionDetails } from '../pages/SubmissionDetails';
 import { DataManagement } from '../pages/DataManagement';
 import Login from '../pages/Login';
-import { Header } from '../components/Header';
 
 const AppRoutes = () => {
     const { isLoading } = useAuth();
@@ -44,8 +43,8 @@ const AppRoutes = () => {
             <Route element={<MainLayout headerTitle={getTitle()} />}>
                 {/* ALL AUTHORIZED ROLES */}
                 <Route element={<ProtectedRoute allowedRoles={['ptj', 'admin', 'super_admin']} />}>
-                    <Route path="/" element={<SubmitData />} />
-                    <Route path="/submit" element={<SubmitData />} />
+                    <Route path="/" element={<DataSubmission />} />
+                    <Route path="/submit" element={<DataSubmission />} />
                 </Route>
 
                 {/* ADMIN & SUPER ADMIN ONLY */}

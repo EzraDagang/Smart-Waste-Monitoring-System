@@ -39,7 +39,7 @@ Smart-Waste-Monitoring-System/
 │   │   │   ├── ApproveDataList.tsx
 │   │   │   ├── ProtectedRoute.tsx
 │   │   │   ├── SubmissionDetails.tsx
-│   │   │   └── SubmitData.tsx
+│   │   │   └── DataSubmission.tsx
 │   │   ├── config/
 │   │   │   └── supabaseClient.ts
 │   │   ├── context/

@@ -1,9 +1,10 @@
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
-import { getSubmissionById } from '../services/submissionService.ts';
+import { getSubmissionById, updateSubmissionStatus } from '../services/submissionService.ts';
 
 export const SubmissionDetails = () => {
     const { id } = useParams<{ id: string }>();
+    const navigate = useNavigate();
     const [submission, setSubmission] = useState<any>(null);
     const [loading, setLoading] = useState(true);
 
@@ -21,6 +22,18 @@ export const SubmissionDetails = () => {
         }
     }, [id]);
 
+    const handleStatusChange = async (status: 'Approved' | 'Rejected') => {
+        if (!id) return;
+        try {
+            await updateSubmissionStatus(id, status);
+            alert(`Submission ${status} successfully!`);
+            navigate('/approve');
+        } catch (error) {
+            console.error(`Error ${status}ing submission:`, error);
+            alert(`Failed to ${status} submission.`);
+        }
+    };
+
     if (loading) return <div className="dashboard-card">Loading...</div>;
     if (!submission) return <div className="dashboard-card">Submission not found</div>;
 
@@ -35,7 +48,19 @@ export const SubmissionDetails = () => {
                         {Object.entries(submission).map(([key, value]) => (
                             <tr key={key}>
                                 <td><strong>{key.replace(/_/g, ' ').toUpperCase()}</strong></td>
-                                <td>{value as string}</td>
+                                <td>
+                                    {typeof value === 'object' && value !== null ? (
+                                        <ul style={{ margin: 0, paddingLeft: '1.2rem' }}>
+                                            {Object.entries(value).map(([subKey, subValue]) => (
+                                                <li key={subKey}>
+                                                    <strong>{subKey}:</strong> {String(subValue)}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    ) : (
+                                        String(value)
+                                    )}
+                                </td>
                             </tr>
                         ))}
                     </tbody>
@@ -43,8 +68,8 @@ export const SubmissionDetails = () => {
             </div>
             
             <div style={{ marginTop: '2rem' }}>
-                <button className="btn-action btn-approve">Approve</button>
-                <button className="btn-action btn-reject">Reject</button>
+                <button className="btn-action btn-approve" onClick={() => handleStatusChange('Approved')}>Approve</button>
+                <button className="btn-action btn-reject" onClick={() => handleStatusChange('Rejected')}>Reject</button>
                 <Link to="/approve" className="btn-action">Back to List</Link>
             </div>
         </div>
