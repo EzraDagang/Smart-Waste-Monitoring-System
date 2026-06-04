@@ -26,7 +26,7 @@ export const SubmissionDetails = () => {
 
     return (
         <div className="dashboard-card">
-            <h2>Submission Details: {submission.id}</h2>
+            <h2 className="green-header">Submission Details: {submission.id}</h2>
             
             {/* Scrollable container for the details */}
             <div style={{ marginTop: '1rem', overflowX: 'auto' }}>

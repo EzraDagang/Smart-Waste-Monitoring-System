@@ -20,7 +20,7 @@ export const DataManagement = () => {
 
     return (
         <div className="dashboard-card" style={{ maxWidth: '100%', minWidth: 0 }}>
-            <h2>Data Management</h2>
+            <h2 className="green-header">Data Management</h2>
             <div style={{ overflowX: 'auto', maxWidth: '100%' }}>
                 <table className="data-table" style={{ minWidth: '1000px', borderCollapse: 'collapse' }}>
                     <thead>

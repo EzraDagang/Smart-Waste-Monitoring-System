@@ -1,6 +1,6 @@
 const API_BASE_URL = 'http://localhost:5000/api';
 
-export const getAllSubmissions = async () => {
+export const    getAllSubmissions = async () => {
     const response = await fetch(`${API_BASE_URL}/submissions/`);
     if (!response.ok) {
         throw new Error('Failed to fetch submissions');

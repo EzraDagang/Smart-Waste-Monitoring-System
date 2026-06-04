@@ -31,7 +31,7 @@ export const SubmitData = () => {
 
     return (
         <div className="dashboard-card">
-            <h2>Data Submission (Weighing)</h2>
+            <h2 className="green-header">Data Submission (Weighing)</h2>
 
             {/* Submission Form */}
             <div className="form-grid">

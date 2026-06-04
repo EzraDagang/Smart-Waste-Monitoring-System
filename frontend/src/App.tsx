@@ -1,16 +1,37 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { Sidebar } from './components/AppSidebar';
+import { Header } from './components/Header';
 import { SubmitData } from './components/submission/SubmitData.tsx';
 import { SubmissionList } from './components/submission/SubmissionList.tsx';
 import { SubmissionDetails } from './components/submission/SubmissionDetails.tsx';
 import { DataManagement } from './components/data-management/DataManagement.tsx';
 
-export default function App() {
+function AppContent() {
+    const location = useLocation();
+
+    const getTitle = () => {
+        switch (location.pathname) {
+            case '/':
+            case '/submit':
+                return 'Data Submission';
+            case '/approve':
+                return 'Submission Review';
+            case '/data':
+                return 'Data Management';
+            default:
+                if (location.pathname.startsWith('/approve/')) {
+                    return 'Submission Details';
+                }
+                return 'Smart Waste Monitoring';
+        }
+    };
+
     return (
-        <BrowserRouter>
-            <div style={{ display: 'flex' }}>
-                <Sidebar />
-                <main style={{ flex: 1, padding: '40px' }}>
+        <div style={{ display: 'flex' }}>
+            <Sidebar />
+            <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+                <Header title={getTitle()} />
+                <div style={{ padding: '0 40px 40px' }}>
                     <Routes>
                         <Route path="/" element={<SubmitData />} />
                         <Route path="/submit" element={<SubmitData />} />
@@ -18,8 +39,16 @@ export default function App() {
                         <Route path="/approve/:id" element={<SubmissionDetails />} />
                         <Route path="/data" element={<DataManagement />} />
                     </Routes>
-                </main>
-            </div>
+                </div>
+            </main>
+        </div>
+    );
+}
+
+export default function App() {
+    return (
+        <BrowserRouter>
+            <AppContent />
         </BrowserRouter>
     );
 }

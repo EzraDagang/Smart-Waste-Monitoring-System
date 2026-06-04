@@ -4,8 +4,8 @@ export const Sidebar = () => {
     const location = useLocation();
     
     const navItems = [
-        { name: 'Submit Data', path: '/submit' },
-        { name: 'Review Data', path: '/approve' },
+        { name: 'Data Submission', path: '/submit' },
+        { name: 'Submission Review', path: '/approve' },
         { name: 'Data Management', path: '/data' },
     ];
 
