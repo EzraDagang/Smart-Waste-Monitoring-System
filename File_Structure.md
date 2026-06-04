@@ -13,6 +13,13 @@ Smart-Waste-Monitoring-System/
 │   ├── package.json
 │   └── tsconfig.json
 ├── frontend/
+│   ├── Example/
+│   │   ├── Component/
+│   │   │   └── AppSidebar.tsx
+│   │   ├── Style/
+│   │       ├── default_theme.css
+│   │       ├── globals.css
+│   │       └── index.css
 │   ├── public/
 │   │   ├── favicon.svg
 │   │   └── icons.svg
@@ -22,13 +29,20 @@ Smart-Waste-Monitoring-System/
 │   │   │   ├── react.svg
 │   │   │   └── vite.svg
 │   │   ├── components/
+│   │   │   ├── AppSidebar.tsx
+│   │   │   ├── ApproveDataList.tsx
+│   │   │   ├── SubmissionDetails.tsx
+│   │   │   └── SubmitData.tsx
 │   │   ├── hooks/
 │   │   ├── pages/
 │   │   ├── services/
+│   │   ├── styles/
+│   │   │   ├── App.css
+│   │   │   ├── default_theme.css
+│   │   │   ├── globals.css
+│   │   │   └── index.css
 │   │   ├── types/
-│   │   ├── App.css
 │   │   ├── App.tsx
-│   │   ├── index.css
 │   │   └── main.tsx
 │   ├── README.md
 │   ├── eslint.config.js

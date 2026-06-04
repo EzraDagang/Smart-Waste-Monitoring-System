@@ -14,7 +14,7 @@ app.use( "/api/submissions/",submissionRouter);
 app.use( "/api/data-management/", dataManagementRouter);
 
 app.get("/", (req, res) => {
-    res.send("Backend running WOHOOOOOO.");
+    res.send("Backend running yeahhh.");
 });
 
 
