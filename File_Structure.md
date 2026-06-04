@@ -2,11 +2,17 @@ Smart-Waste-Monitoring-System/
 ├── backend/
 │   ├── src/
 │   │   ├── config/
+│   │   │   └── supabase.ts
 │   │   ├── controllers/
+│   │   │   └── userController.ts
 │   │   ├── middleware/
+│   │   │   └── dummyMiddleware.ts
 │   │   ├── models/
+│   │   │   └── dummyModels.ts
 │   │   ├── routes/
+│   │   │   └── dummyRoutes.ts
 │   │   ├── services/
+│   │   │   └── dummyServices.ts
 │   │   └── server.ts
 │   ├── nodemon.json
 │   ├── package-lock.json
@@ -31,17 +37,26 @@ Smart-Waste-Monitoring-System/
 │   │   ├── components/
 │   │   │   ├── AppSidebar.tsx
 │   │   │   ├── ApproveDataList.tsx
+│   │   │   ├── ProtectedRoute.tsx
 │   │   │   ├── SubmissionDetails.tsx
 │   │   │   └── SubmitData.tsx
+│   │   ├── config/
+│   │   │   └── supabaseClient.ts
+│   │   ├── context/
+│   │   │   └── AuthContext.tsx
 │   │   ├── hooks/
+│   │   │   └── dummyHooks.ts
 │   │   ├── pages/
+│   │   │   └── Login.tsx
 │   │   ├── services/
+│   │   │   └── authService.ts
 │   │   ├── styles/
 │   │   │   ├── App.css
 │   │   │   ├── default_theme.css
 │   │   │   ├── globals.css
 │   │   │   └── index.css
 │   │   ├── types/
+│   │   │   └── dummyStyles.css
 │   │   ├── App.tsx
 │   │   └── main.tsx
 │   ├── README.md

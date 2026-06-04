@@ -1,12 +1,23 @@
-import {Link, useLocation} from 'react-router-dom';
+import {Link, useLocation, useNavigate} from 'react-router-dom';
+import { supabase } from '../config/supabaseClient';
 
 export const Sidebar = () => {
     const location = useLocation();
+    const navigate = useNavigate();
 
     const navItems = [
         {name: 'Submit Data', path: '/submit'},
         {name: 'Review Data', path: '/approve'},
     ];
+
+    const handleLogout = async () => {
+        const { error } = await supabase.auth.signOut();
+        if (error) {
+            console.error('Error logging out:', error.message);
+        } else {
+            navigate('/login');
+        }
+    };
 
     return (
         <aside className="sidebar">
@@ -14,7 +25,7 @@ export const Sidebar = () => {
                 <span>♻️</span> UMZWC
             </div>
 
-            <nav className="sidebar-nav">
+            <nav className="sidebar-nav" style={{ flex: 1 }}>
                 {navItems.map((item) => {
                     const isActive = location.pathname === item.path || (location.pathname === '/' && item.path === '/submit');
                     return (
@@ -28,6 +39,16 @@ export const Sidebar = () => {
                     );
                 })}
             </nav>
+
+            <div style={{ padding: '10px', borderTop: '1px solid var(--border)' }}>
+                <button 
+                    onClick={handleLogout}
+                    className="nav-button"
+                    style={{ color: '#dc2626', width: '100%', justifyContent: 'flex-start' }}
+                >
+                    🚪 Logout
+                </button>
+            </div>
         </aside>
     );
 };

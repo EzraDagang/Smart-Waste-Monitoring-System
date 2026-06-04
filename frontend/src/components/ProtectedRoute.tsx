@@ -1,25 +1,31 @@
-// src/components/ProtectedRoute.tsx
 import React from 'react';
-import {Navigate, Outlet} from 'react-router-dom';
+import { Navigate, Outlet } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 interface ProtectedRouteProps {
-    userRole: string | null;
     allowedRoles: string[];
 }
 
-const ProtectedRoute: React.FC<ProtectedRouteProps> = ({userRole, allowedRoles}) => {
-    // If they aren't logged in, send them to the login page
-    if (!userRole) {
-        return <Navigate to="/login" replace/>;
+const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles }) => {
+    const { user, role, isLoading } = useAuth();
+
+    // 1. Show a loading state while Supabase verifies the session
+    if (isLoading) {
+        return <div className="flex justify-center items-center h-screen">Loading system...</div>;
     }
 
-    // If their role is not in the allowed list, send them to an unauthorized page
-    if (!allowedRoles.includes(userRole)) {
-        return <Navigate to="/unauthorized" replace/>;
+    // 2. If no user is logged in, kick them back to the login page
+    if (!user || !role) {
+        return <Navigate to="/login" replace />;
     }
 
-    // If they pass the checks, render the requested page (the Outlet)
-    return <Outlet/>;
+    // 3. If they are logged in but don't have the right role, block them
+    if (!allowedRoles.includes(role)) {
+        return <Navigate to="/unauthorized" replace />;
+    }
+
+    // 4. They pass all checks! Render the page they requested.
+    return <Outlet />;
 };
 
 export default ProtectedRoute;
