@@ -9,3 +9,8 @@ export interface UserResponse {
     email: string;
     role: string;
 }
+
+export interface UserUpdatePayload {
+    email?: string;
+    role?: 'super_admin' | 'admin' | 'ptj';
+}

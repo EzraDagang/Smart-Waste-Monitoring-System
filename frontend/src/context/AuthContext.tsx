@@ -6,18 +6,21 @@ import {supabase} from '../config/supabaseClient'; // Ensure your path is correc
 interface AuthContextType {
     user: User | null;
     role: string | null;
+    requiresPasswordChange: boolean;
     isLoading: boolean;
 }
 
 const AuthContext = createContext<AuthContextType>({
     user: null,
     role: null,
+    requiresPasswordChange: false,
     isLoading: true,
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({children}) => {
     const [user, setUser] = useState<User | null>(null);
     const [role, setRole] = useState<string | null>(null);
+    const [requiresPasswordChange, setRequiresPasswordChange] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
@@ -40,6 +43,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({children}
         supabase.auth.getSession().then(async ({data: {session}}) => {
             if (session?.user) {
                 setUser(session.user);
+                setRequiresPasswordChange(session.user.user_metadata?.requires_password_change === true);
                 const userRole = await fetchRole(session.user.id);
                 setRole(userRole);
             }
@@ -49,15 +53,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({children}
         // 3. Set up the listener for future logins/logouts
         const {data: authListener} = supabase.auth.onAuthStateChange(
             async (event, session) => {
-                if (event === 'SIGNED_IN' && session?.user) {
+                if ((event === 'SIGNED_IN' || event === 'USER_UPDATED') && session?.user) {
                     setIsLoading(true); // Pause app rendering while we fetch the role
                     setUser(session.user);
+                    setRequiresPasswordChange(session.user.user_metadata?.requires_password_change === true);
                     const userRole = await fetchRole(session.user.id);
                     setRole(userRole);
                     setIsLoading(false);
                 } else if (event === 'SIGNED_OUT') {
                     setUser(null);
                     setRole(null);
+                    setRequiresPasswordChange(false);
                 }
             }
         );
@@ -69,7 +75,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({children}
     }, []);
 
     return (
-        <AuthContext.Provider value={{user, role, isLoading}}>
+        <AuthContext.Provider value={{user, role, requiresPasswordChange, isLoading}}>
             {children}
         </AuthContext.Provider>
     );

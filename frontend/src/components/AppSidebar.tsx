@@ -9,6 +9,7 @@ export const Sidebar = () => {
         { name: 'Data Submission', path: '/submit' },
         { name: 'Submission Review', path: '/approve' },
         { name: 'Data Management', path: '/data' },
+        { name: 'Account Settings', path: '/settings' },
     ];
 
     const handleLogout = async () => {

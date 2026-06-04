@@ -1,4 +1,4 @@
-import { Routes, Route, useLocation } from 'react-router-dom';
+import { Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ProtectedRoute from '../components/ProtectedRoute';
 
@@ -7,11 +7,13 @@ import { SubmitData } from '../pages/SubmitData';
 import { SubmissionList } from '../pages/SubmissionList';
 import { SubmissionDetails } from '../pages/SubmissionDetails';
 import { DataManagement } from '../pages/DataManagement';
+import { ManageAccounts } from '../pages/ManageAccounts';
 import Login from '../pages/Login';
-import { Header } from '../components/Header';
+import ForgotPassword from '../pages/ForgotPassword';
+import ResetPassword from '../pages/ResetPassword';
 
 const AppRoutes = () => {
-    const { isLoading } = useAuth();
+    const { user, isLoading, requiresPasswordChange } = useAuth();
     const location = useLocation();
 
     const getTitle = () => {
@@ -23,6 +25,8 @@ const AppRoutes = () => {
                 return 'Submission Review';
             case '/data':
                 return 'Data Management';
+            case '/settings':
+                return 'Accounts & Roles';
             default:
                 if (location.pathname.startsWith('/approve/')) {
                     return 'Submission Details';
@@ -35,10 +39,21 @@ const AppRoutes = () => {
         return <div className="flex h-screen items-center justify-center">Loading Data...</div>;
     }
 
+    // Force password change if required
+    if (user && requiresPasswordChange && location.pathname !== '/reset-password') {
+        return (
+            <Routes>
+                <Route path="*" element={<ResetPassword />} />
+            </Routes>
+        );
+    }
+
     return (
         <Routes>
             {/* Public Routes */}
             <Route path="/login" element={<Login />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
 
             {/* Authenticated Layout Wrapper */}
             <Route element={<MainLayout headerTitle={getTitle()} />}>
@@ -55,11 +70,16 @@ const AppRoutes = () => {
                     <Route path="/data" element={<DataManagement />} />
                 </Route>
 
+                {/* SUPER ADMIN ONLY */}
+                <Route element={<ProtectedRoute allowedRoles={['super_admin']} />}>
+                    <Route path="/settings" element={<ManageAccounts />} />
+                </Route>
+
                 <Route path="/unauthorized" element={<div>You do not have permission to view this page.</div>} />
             </Route>
 
-            {/* Catch-all Redirect or 404 (Optional) */}
-            <Route path="*" element={<Login />} />
+            {/* Catch-all Redirect */}
+            <Route path="*" element={<Navigate to={user ? "/" : "/login"} replace />} />
         </Routes>
     );
 };

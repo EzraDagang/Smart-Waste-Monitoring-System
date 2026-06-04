@@ -1,3 +1,4 @@
+import React from 'react';
 import { Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Sidebar } from '../components/AppSidebar';
@@ -7,7 +8,7 @@ interface MainLayoutProps {
     headerTitle: string;
 }
 
-export const MainLayout = ({ headerTitle }: MainLayoutProps) => {
+export const MainLayout: React.FC<MainLayoutProps> = ({ headerTitle }) => {
     const { user, isLoading } = useAuth();
 
     if (isLoading) {

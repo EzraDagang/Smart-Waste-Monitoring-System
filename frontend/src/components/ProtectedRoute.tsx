@@ -7,7 +7,7 @@ interface ProtectedRouteProps {
 }
 
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles }) => {
-    const { user, role, isLoading } = useAuth();
+    const { user, role, requiresPasswordChange, isLoading } = useAuth();
 
     // 1. Show a loading state while Supabase verifies the session
     if (isLoading) {
@@ -19,12 +19,17 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles }) => {
         return <Navigate to="/login" replace />;
     }
 
-    // 3. If they are logged in but don't have the right role, block them
+    // 3. Force password change if required
+    if (requiresPasswordChange) {
+        return <Navigate to="/reset-password" replace />;
+    }
+
+    // 4. If they are logged in but don't have the right role, block them
     if (!allowedRoles.includes(role)) {
         return <Navigate to="/unauthorized" replace />;
     }
 
-    // 4. They pass all checks! Render the page they requested.
+    // 5. They pass all checks! Render the page they requested.
     return <Outlet />;
 };
 
