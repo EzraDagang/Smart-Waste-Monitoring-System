@@ -19,7 +19,7 @@ export const SubmissionList = () => {
     };
 
     return (
-        <div style={{ padding: '2rem' }}>
+        <div>
             {/* Header Section */}
             <div className="d-flex justify-content-between align-items-end mb-4" style={{ marginBottom: '1rem' }}>
                 <div>
