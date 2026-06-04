@@ -1,25 +1,45 @@
 import { useParams, Link } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { getSubmissionById } from '../services/submissionService.ts';
 
 export const SubmissionDetails = () => {
-    const { id } = useParams();
+    const { id } = useParams<{ id: string }>();
+    const [submission, setSubmission] = useState<any>(null);
+    const [loading, setLoading] = useState(true);
 
-    // In a real app, you would fetch data using this ID
-    const submission = {
-        id,
-        ptj: 'Library',
-        weight: '120kg',
-        type: 'Organic',
-        date: '2026-06-02'
-    };
+    useEffect(() => {
+        if (id) {
+            getSubmissionById(id)
+                .then(data => {
+                    setSubmission(data);
+                    setLoading(false);
+                })
+                .catch(err => {
+                    console.error('Error fetching submission:', err);
+                    setLoading(false);
+                });
+        }
+    }, [id]);
+
+    if (loading) return <div className="dashboard-card">Loading...</div>;
+    if (!submission) return <div className="dashboard-card">Submission not found</div>;
 
     return (
         <div className="dashboard-card">
-            <h2>Submission Details: {id}</h2>
-            <div style={{ marginTop: '1rem' }}>
-                <p><strong>PTJ:</strong> {submission.ptj}</p>
-                <p><strong>Waste Type:</strong> {submission.type}</p>
-                <p><strong>Weight:</strong> {submission.weight}</p>
-                <p><strong>Date:</strong> {submission.date}</p>
+            <h2 className="green-header">Submission Details: {submission.id}</h2>
+            
+            {/* Scrollable container for the details */}
+            <div style={{ marginTop: '1rem', overflowX: 'auto' }}>
+                <table className="data-table">
+                    <tbody>
+                        {Object.entries(submission).map(([key, value]) => (
+                            <tr key={key}>
+                                <td><strong>{key.replace(/_/g, ' ').toUpperCase()}</strong></td>
+                                <td>{value as string}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
             </div>
             
             <div style={{ marginTop: '2rem' }}>

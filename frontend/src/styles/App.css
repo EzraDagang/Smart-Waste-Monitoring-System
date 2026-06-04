@@ -223,10 +223,19 @@
 .dashboard-card {
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 20px !important;
   padding: 1.5rem;
   margin-bottom: 1.5rem;
   box-shadow: var(--shadow);
+}
+
+.green-header {
+  color: #16a34a !important;
+  margin-bottom: 1rem;
+}
+
+.form-box, .upload-box {
+  border-radius: 20px !important;
 }
 
 /* =========================================

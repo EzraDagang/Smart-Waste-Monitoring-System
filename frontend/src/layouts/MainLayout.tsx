@@ -1,8 +1,13 @@
-import { Outlet, useLocation } from 'react-router-dom';
+import { Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Sidebar } from '../components/AppSidebar';
+import { Header } from '../components/Header';
 
-export const MainLayout = () => {
+interface MainLayoutProps {
+    headerTitle: string;
+}
+
+export const MainLayout = ({ headerTitle }: MainLayoutProps) => {
     const { user, isLoading } = useAuth();
 
     if (isLoading) {
@@ -14,7 +19,8 @@ export const MainLayout = () => {
             {/* Sidebar only renders if a user is logged in */}
             {user && <Sidebar />}
 
-            <main style={{ flex: 1, padding: '40px' }}>
+            <main style={{ flex: 1, padding: '40px', minWidth: 0 }}>
+                <Header title={headerTitle} />
                 <Outlet />
             </main>
         </div>
