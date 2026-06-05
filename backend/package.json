@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "nodemon",
     "dev:once": "tsx src/server.ts",
+    "db:seed": "tsx db/seed/runSeeder.ts",
     "build": "tsc",
     "start": "node dist/server.js"
   },
@@ -14,6 +15,7 @@
   "type": "module",
   "description": "",
   "dependencies": {
+    "@faker-js/faker": "^10.4.0",
     "@supabase/supabase-js": "^2.107.0",
     "@types/node-cron": "^3.0.11",
     "cors": "^2.8.6",

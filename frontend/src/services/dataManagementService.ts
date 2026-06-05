@@ -5,11 +5,20 @@ export const getAllData = async (page?: number, pageSize?: number, filters?: { f
     if (page !== undefined) url.searchParams.append('page', page.toString());
     if (pageSize !== undefined) url.searchParams.append('pageSize', pageSize.toString());
     if (filters && filters.length > 0) url.searchParams.append('filters', JSON.stringify(filters));
-    
+
     const response = await fetch(url.toString());
     if(!response.ok) {
         console.error("Error when fetching waste data: " + response.statusText);
         return { data: [], total: 0 };
+    }
+    return response.json();
+};
+
+export const getSummaryByYear = async (year: string) => {
+    const response = await fetch(`${API_BASE_URL}/data-management/summary?year=${year}`);
+    if(!response.ok) {
+        console.error("Error when fetching summary data: " + response.statusText);
+        return []
     }
     return response.json();
 };

@@ -2,6 +2,18 @@ import express from "express";
 let router = express.Router();
 import dataManagementServices from "../services/data-management-services.js";
 
+router.get("/summary", async (req, res) => {
+    const { year } = req.query;
+    console.log(`GET /data-management/summary - Fetching summary for year: ${year}`);
+    try {
+        const summary = await dataManagementServices.getSummaryByYear(year as string || new Date().getFullYear().toString());
+        res.json(summary);
+    } catch (error) {
+        console.error("Error in GET /data-management/summary:", error);
+        res.status(500).json({ message: "Error fetching summary", error });
+    }
+});
+
 router.get("/", async (req, res) => {
     const page = parseInt(req.query.page as string);
     const pageSize = parseInt(req.query.pageSize as string);
