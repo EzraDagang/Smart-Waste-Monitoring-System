@@ -14,10 +14,10 @@ export const updateSubmissionStatus = async (id: string, status: 'Approved' | 'R
     return response.json();
 };
 
-export const submitData = async (data: any) => {
+export const submitData = async (data: any, submittedBy: string = 'HazimNidzam') => {
     const payload = {
         ...data,
-        submitted_by: 'HazimNidzam'
+        submitted_by: submittedBy
     };
     const response = await fetch(`${API_BASE_URL}/submissions/`, {
         method: 'POST',
@@ -32,8 +32,12 @@ export const submitData = async (data: any) => {
     return response.json();
 };
 
-export const getAllSubmissions = async () => {
-    const response = await fetch(`${API_BASE_URL}/submissions/`);
+export const getAllSubmissions = async (submittedBy?: string) => {
+    const url = new URL(`${API_BASE_URL}/submissions/`);
+    if (submittedBy) {
+        url.searchParams.append('submitted_by', submittedBy);
+    }
+    const response = await fetch(url.toString());
     if (!response.ok) {
         throw new Error('Failed to fetch submissions');
     }

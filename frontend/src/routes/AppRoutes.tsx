@@ -8,6 +8,7 @@ import { SubmissionList } from '../pages/SubmissionList';
 import { SubmissionDetails } from '../pages/SubmissionDetails';
 import { SubmissionView } from '../pages/SubmissionView';
 import { DataManagement } from '../pages/DataManagement';
+import { AuditLogs } from '../pages/AuditLogs';
 import { ManageAccounts } from '../pages/ManageAccounts';
 import Login from '../pages/Login';
 import ForgotPassword from '../pages/ForgotPassword';
@@ -26,6 +27,8 @@ const AppRoutes = () => {
                 return 'Submission Review';
             case '/data':
                 return 'Data Management';
+            case '/audit-logs':
+                return 'Audit Logs';
             case '/settings':
                 return 'Accounts & Roles';
             default:
@@ -73,6 +76,7 @@ const AppRoutes = () => {
                     <Route path="/approve" element={<SubmissionList />} />
                     <Route path="/approve/:id" element={<SubmissionDetails />} />
                     <Route path="/data" element={<DataManagement />} />
+                    <Route path="/audit-logs" element={<AuditLogs />} />
                 </Route>
 
                 {/* SUPER ADMIN ONLY */}

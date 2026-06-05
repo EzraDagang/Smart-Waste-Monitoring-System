@@ -38,11 +38,9 @@
     "isolatedModules": true,
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "force",
-    "skipLibCheck": true,
+    "skipLibCheck": true
     //"jsx": "react-jsx",
-
-    // Ensure TypeScript only compiles your source code and ignores tests/builds
-    "include": ["src/**/*"],
-    "exclude": ["node_modules", "dist"]
-  }
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist"]
 }

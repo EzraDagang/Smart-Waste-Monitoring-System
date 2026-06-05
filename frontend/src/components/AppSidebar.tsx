@@ -9,6 +9,7 @@ export const Sidebar = () => {
         { name: 'Data Submission', path: '/submit' },
         { name: 'Submission Review', path: '/approve' },
         { name: 'Data Management', path: '/data' },
+        { name: 'Audit Logs', path: '/audit-logs' },
         { name: 'Account Settings', path: '/settings' },
     ];
 

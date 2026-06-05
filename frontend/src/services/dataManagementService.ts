@@ -1,10 +1,15 @@
 const API_BASE_URL = 'http://localhost:5000/api';
 
-export const getAllData = async () => {
-    const response = await fetch(`${API_BASE_URL}/data-management/`);
+export const getAllData = async (page?: number, pageSize?: number, filters?: { field: string, operator: string, value: any }[]) => {
+    const url = new URL(`${API_BASE_URL}/data-management/`);
+    if (page !== undefined) url.searchParams.append('page', page.toString());
+    if (pageSize !== undefined) url.searchParams.append('pageSize', pageSize.toString());
+    if (filters && filters.length > 0) url.searchParams.append('filters', JSON.stringify(filters));
+    
+    const response = await fetch(url.toString());
     if(!response.ok) {
         console.error("Error when fetching waste data: " + response.statusText);
-        return []
+        return { data: [], total: 0 };
     }
     return response.json();
 };

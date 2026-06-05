@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "../config/supabase.js";
+import AuditService from "./audit-service.js";
 import type {WasteSubmission} from "../types/DTO/waste-dto.js";
 
 const log = (method: string, level: 'INFO' | 'ERROR', message: string, data?: any) => {
@@ -6,36 +7,83 @@ const log = (method: string, level: 'INFO' | 'ERROR', message: string, data?: an
 };
 
 class DataManagementServices {
-    async getAllData() {
-        log('getAllData', 'INFO', 'Fetching all approved data');
-        const { data, error } = await supabaseAdmin
+    async getAllData(page?: number, pageSize?: number, filters?: { field: string, operator: string, value: any }[]) {
+        log('getAllData', 'INFO', `Fetching approved data ${page ? '(Page: ' + page + ', Size: ' + pageSize + ')' : 'all'}`);
+        
+        let query = supabaseAdmin
             .from('waste_submissions')
-            .select('*')
-            .eq('status', 'Approved');
+            .select('*', { count: 'exact' })
+            .eq('status', 'Approved')
+            .order('date', { ascending: false });
+
+        if (filters && filters.length > 0) {
+            filters.forEach(f => {
+                if (!f.field || !f.value) return;
+                
+                // Determine if it's a numeric field or text field to apply correct Supabase filter
+                const isNumeric = !['id', 'main_disposal_method', 'main_collection_area', 'data_resource', 'reviewed_by', 'submitted_by', 'date'].includes(f.field);
+                
+                if (isNumeric || f.field === 'date') {
+                    if (f.operator === '>') query = query.gt(f.field, f.value);
+                    else if (f.operator === '<') query = query.lt(f.field, f.value);
+                    else if (f.operator === '=') query = query.eq(f.field, f.value);
+                } else {
+                    // For text fields like ID or names, we use partial match (ilike)
+                    query = query.ilike(f.field, `%${f.value}%`);
+                }
+            });
+        }
+
+        if (page !== undefined && pageSize !== undefined) {
+            const from = (page - 1) * pageSize;
+            const to = from + pageSize - 1;
+            query = query.range(from, to);
+        }
+
+        const { data, error, count } = await query;
+        
         if (error) {
             log('getAllData', 'ERROR', 'Error fetching data', error);
             throw error;
         }
-        log('getAllData', 'INFO', 'Successfully fetched data', { count: data?.length });
-        return data;
+        log('getAllData', 'INFO', 'Successfully fetched data', { count: data?.length, total: count });
+        return { data, total: count || 0 };
     }
 
     async addData(newData: WasteSubmission) {
         log('addData', 'INFO', 'Adding new data', newData);
+        const dataToInsert = {
+            ...newData,
+            submitted_by: newData.submitted_by || 'System',
+            status: newData.status || 'Approved'
+        };
+
         const { data, error } = await supabaseAdmin
             .from('waste_submissions')
-            .insert([newData])
+            .insert([dataToInsert])
             .select();
         if (error) {
             log('addData', 'ERROR', 'Error inserting data', error);
             throw error;
         }
+        await AuditService.logAction({
+            performed_by: 'system', // TODO: Get actual user from context
+            action_type: 'INSERT',
+            record_id: data[0].id
+        });
         log('addData', 'INFO', 'Successfully added data', { id: data[0].id });
         return data[0];
     }
 
     async updateData(id: string, updatedData: Partial<WasteSubmission>) {
         log('updateData', 'INFO', `Updating data for id: ${id}`, updatedData);
+        // Fetch old data for audit log
+        const { data: oldData } = await supabaseAdmin
+            .from('waste_submissions')
+            .select('*')
+            .eq('id', id)
+            .single();
+
         const { data, error } = await supabaseAdmin
             .from('waste_submissions')
             .update(updatedData)
@@ -45,33 +93,118 @@ class DataManagementServices {
             log('updateData', 'ERROR', `Error updating data for id: ${id}`, error);
             throw error;
         }
+
+        // Construct old_data and new_data for audit log with changed fields only
+        const oldDataForAudit: any = {};
+        const newDataForAudit: any = {};
+        
+        for (const key in updatedData) {
+            const typedKey = key as keyof WasteSubmission;
+            // Only compare and log if the value actually changed
+            if (oldData[typedKey] !== updatedData[typedKey]) {
+                oldDataForAudit[key] = oldData[typedKey];
+                newDataForAudit[key] = updatedData[typedKey];
+            }
+        }
+
+        // Only log if there were actual changes
+        if (Object.keys(oldDataForAudit).length > 0) {
+            await AuditService.logAction({
+                performed_by: 'system', // TODO: Get actual user from context
+                action_type: 'UPDATE',
+                record_id: id,
+                old_data: oldDataForAudit,
+                new_data: newDataForAudit
+            });
+        }
         log('updateData', 'INFO', `Successfully updated data for id: ${id}`);
         return data ? data[0] : null;
     }
 
     async deleteData(id: string) {
         log('deleteData', 'INFO', `Deleting data for id: ${id}`);
-        const { error } = await supabaseAdmin
+
+        // 1. Fetch item to be deleted
+        const { data: itemToDelete, error: fetchError } = await supabaseAdmin
+            .from('waste_submissions')
+            .select('*')
+            .eq('id', id)
+            .single();
+        if (fetchError || !itemToDelete) {
+            log('deleteData', 'ERROR', `Error fetching item to delete for id: ${id}`, fetchError);
+            throw fetchError || new Error('Item not found');
+        }
+
+        // 2. Insert into recovery table
+        const { error: recoveryError } = await supabaseAdmin
+            .from('waste_submissions_recovery')
+            .insert([itemToDelete]);
+        if (recoveryError) {
+            log('deleteData', 'ERROR', `Error moving data to recovery for id: ${id}`, recoveryError);
+            throw recoveryError;
+        }
+
+        // 3. Delete from main table
+        const { error: deleteError } = await supabaseAdmin
             .from('waste_submissions')
             .delete()
             .eq('id', id);
-        if (error) {
-            log('deleteData', 'ERROR', `Error deleting data for id: ${id}`, error);
-            throw error;
+        if (deleteError) {
+            log('deleteData', 'ERROR', `Error deleting data for id: ${id}`, deleteError);
+            throw deleteError;
         }
+
+        // 4. Log action
+        await AuditService.logAction({
+            performed_by: 'system', // TODO: Get actual user from context
+            action_type: 'DELETE',
+            record_id: id
+        });
         log('deleteData', 'INFO', `Successfully deleted data for id: ${id}`);
         return true;
     }
+    
     async deleteMultipleData(ids: string[]) {
         log('deleteMultipleData', 'INFO', `Deleting data for ids: ${ids.join(', ')}`);
-        const { error } = await supabaseAdmin
+        
+        // 1. Fetch items to be deleted
+        const { data: itemsToDelete, error: fetchError } = await supabaseAdmin
+            .from('waste_submissions')
+            .select('*')
+            .in('id', ids);
+        if (fetchError) {
+            log('deleteMultipleData', 'ERROR', `Error fetching items to delete for ids: ${ids.join(', ')}`, fetchError);
+            throw fetchError;
+        }
+
+        // 2. Insert into recovery table
+        if (itemsToDelete && itemsToDelete.length > 0) {
+            const { error: recoveryError } = await supabaseAdmin
+                .from('waste_submissions_recovery')
+                .insert(itemsToDelete);
+            if (recoveryError) {
+                log('deleteMultipleData', 'ERROR', `Error moving data to recovery for ids: ${ids.join(', ')}`, recoveryError);
+                throw recoveryError;
+            }
+        }
+
+        // 3. Delete from main table
+        const { error: deleteError } = await supabaseAdmin
             .from('waste_submissions')
             .delete()
             .in('id', ids);
-        if (error) {
-            log('deleteMultipleData', 'ERROR', `Error deleting data for ids: ${ids.join(', ')}`, error);
-            throw error;
+        if (deleteError) {
+            log('deleteMultipleData', 'ERROR', `Error deleting data for ids: ${ids.join(', ')}`, deleteError);
+            throw deleteError;
         }
+        
+        // 4. Log action
+        await AuditService.logAction({
+            performed_by: 'system', // TODO: Get actual user from context
+            action_type: 'DELETE',
+            record_id: ids
+        });
+        
         log('deleteMultipleData', 'INFO', `Successfully deleted data for ids: ${ids.join(', ')}`);
         return true;
     }

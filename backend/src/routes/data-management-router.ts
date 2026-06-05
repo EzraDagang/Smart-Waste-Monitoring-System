@@ -3,10 +3,18 @@ let router = express.Router();
 import dataManagementServices from "../services/data-management-services.js";
 
 router.get("/", async (req, res) => {
-    console.log("GET /data-management/ - Fetching all approved data");
+    const page = parseInt(req.query.page as string);
+    const pageSize = parseInt(req.query.pageSize as string);
+    const filters = req.query.filters ? JSON.parse(req.query.filters as string) : undefined;
+    
+    console.log(`GET /data-management/ - Fetching approved data ${!isNaN(page) ? '(Page: ' + page + ')' : 'all'} with filters: ${JSON.stringify(filters)}`);
     try {
-        const data = await dataManagementServices.getAllData();
-        res.json(data);
+        const result = await dataManagementServices.getAllData(
+            !isNaN(page) ? page : undefined,
+            !isNaN(pageSize) ? pageSize : undefined,
+            filters
+        );
+        res.json(result);
     } catch (error) {
         console.error("Error in GET /data-management/:", error);
         res.status(500).json({ message: "Error fetching data", error });

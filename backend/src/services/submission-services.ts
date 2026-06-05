@@ -51,11 +51,17 @@ class SubmissionServices {
         return data ? data[0] : null;
     }
 
-    async getAllSubmissions() {
-        log('getAllSubmissions', 'INFO', 'Fetching all submissions');
-        const { data, error } = await supabaseAdmin
+    async getAllSubmissions(submittedBy?: string) {
+        log('getAllSubmissions', 'INFO', `Fetching all submissions ${submittedBy ? 'for ' + submittedBy : ''}`);
+        let query = supabaseAdmin
             .from('waste_submissions')
             .select('*');
+        
+        if (submittedBy) {
+            query = query.eq('submitted_by', submittedBy);
+        }
+
+        const { data, error } = await query;
         if (error) {
             log('getAllSubmissions', 'ERROR', 'Error fetching submissions', error);
             throw error;

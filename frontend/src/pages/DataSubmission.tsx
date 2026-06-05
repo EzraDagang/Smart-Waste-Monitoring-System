@@ -2,8 +2,10 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { submitData, getAllSubmissions } from '../services/submissionService.ts';
 import { getConfig } from '../services/configService.ts';
+import { useAuth } from '../context/AuthContext.tsx';
 
 export const DataSubmission = () => {
+    const { user } = useAuth();
     const [activeTab, setActiveTab] = useState<'submit' | 'history'>('submit');
     const [history, setHistory] = useState<any[]>([]);
     const [config, setConfig] = useState<Record<string, boolean>>({});
@@ -44,13 +46,12 @@ export const DataSubmission = () => {
     });
 
     useEffect(() => {
-        if (activeTab === 'history') {
-            getAllSubmissions().then(data => {
-                const userHistory = data.filter((s: any) => s.submitted_by === 'HazimNidzam');
-                setHistory(userHistory);
+        if (activeTab === 'history' && user?.email) {
+            getAllSubmissions(user.email).then(data => {
+                setHistory(data);
             });
         }
-    }, [activeTab]);
+    }, [activeTab, user?.email]);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const { name, value } = e.target;
@@ -62,7 +63,7 @@ export const DataSubmission = () => {
 
     const handleSubmit = async () => {
         try {
-            await submitData(formData);
+            await submitData(formData, user?.email || 'Unknown');
             alert("Data submitted successfully!");
         } catch (error) {
             console.error("Submission failed:", error);

@@ -25,7 +25,8 @@ router.post("/", async (req, res) => {
 });
 
 router.get("/", async (req, res) => {
-    const submissions = await submissionServices.getAllSubmissions();
+    const { submitted_by } = req.query;
+    const submissions = await submissionServices.getAllSubmissions(submitted_by as string);
     res.json(submissions);
 });
 
