@@ -1,5 +1,14 @@
 const API_BASE_URL = 'http://localhost:5000/api';
 
+export const getSummaryByYear = async (year: string) => {
+    const response = await fetch(`${API_BASE_URL}/data-management/summary?year=${year}`);
+    if(!response.ok) {
+        console.error("Error when fetching summary data: " + response.statusText);
+        return []
+    }
+    return response.json();
+};
+
 export const getAllData = async () => {
     const response = await fetch(`${API_BASE_URL}/data-management/`);
     if(!response.ok) {

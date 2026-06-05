@@ -1,29 +1,54 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useEffect, useState } from 'react';
 import '../styles/App.css';
+import { getSummaryByYear, getAllData } from '../services/dataManagementService.ts';
+import { 
+    BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
+} from 'recharts';
 
-// Importing sample data directly for placeholder logic
-// In a real app, this would come from a service/API
-const sampleData = [
-  { "date": "2026-06-01", "waste_composted": "6.00", "waste_to_landfill": "9.00", "status": "Approved", "submitted_by": "User_02", "main_collection_area": "Zone B" },
-  { "date": "2026-06-06", "waste_composted": "40.00", "waste_to_landfill": "4.00", "status": "Pending", "submitted_by": "User_05", "main_collection_area": "Cafeteria" },
-  { "date": "2026-06-08", "waste_composted": "6.00", "waste_to_landfill": "11.00", "status": "Rejected", "submitted_by": "User_01", "main_collection_area": "Zone A" },
-  { "date": "2026-06-09", "waste_composted": "23.50", "waste_to_landfill": "6.00", "status": "Pending", "submitted_by": "User_04", "main_collection_area": "Residential Block" },
-  { "date": "2026-06-11", "waste_composted": "15.50", "waste_to_landfill": "8.00", "status": "Approved", "submitted_by": "User_07", "main_collection_area": "Cafeteria" },
-  { "date": "2026-06-12", "waste_composted": "44.00", "waste_to_landfill": "1.50", "status": "Approved", "submitted_by": "User_08", "main_collection_area": "Residential Block" },
-  { "date": "2026-06-13", "waste_composted": "8.50", "waste_to_landfill": "10.00", "status": "Pending", "submitted_by": "User_02", "main_collection_area": "Zone B" },
-  { "date": "2026-06-14", "waste_composted": "8.00", "waste_to_landfill": "13.00", "status": "Approved", "submitted_by": "User_09", "main_collection_area": "Zone A" },
-  { "date": "2026-06-02", "waste_composted": "18.00", "waste_to_landfill": "5.00", "status": "Approved", "submitted_by": "User_05", "main_collection_area": "Cafeteria" },
-  { "date": "2026-06-03", "waste_composted": "5.00", "waste_to_landfill": "12.00", "status": "Approved", "submitted_by": "User_01", "main_collection_area": "Zone A" }
-];
+type MainTab = 'diversion' | 'recycled' | 'breakdown';
+type SubTab = 'table' | 'graph';
 
 const Dashboard: React.FC = () => {
+    const [rawSubmissions, setRawSubmissions] = useState<any[]>([]);
+    const [summaryData, setSummaryData] = useState<any[]>([]);
+    const [selectedYear, setSelectedYear] = useState<string>(new Date().getFullYear().toString());
+    const [loading, setLoading] = useState(true);
+    
+    // Tab State
+    const [activeMainTab, setActiveMainTab] = useState<MainTab>('diversion');
+    const [activeSubTab, setActiveSubTab] = useState<SubTab>('table');
+
+    const years = ['2020', '2021', '2022', '2023', '2024', '2025', '2026'];
+
+    useEffect(() => {
+        setLoading(true);
+        Promise.all([
+            getSummaryByYear(selectedYear),
+            getAllData()
+        ]).then(([summary, allSubmissions]) => {
+            setSummaryData(summary);
+            setRawSubmissions(allSubmissions);
+            setLoading(false);
+        }).catch(err => {
+            console.error("Failed to fetch dashboard data:", err);
+            setLoading(false);
+        });
+    }, [selectedYear]);
+
     const metrics = useMemo(() => {
-        const totalSubmissions = sampleData.length;
-        const pendingReviews = sampleData.filter(d => d.status === 'Pending').length;
-        const totalWeight = sampleData.reduce((acc, curr) => 
-            acc + parseFloat(curr.waste_composted) + parseFloat(curr.waste_to_landfill), 0
+        if (rawSubmissions.length === 0) return [
+            { label: 'Total Submissions', value: '0', icon: '📝' },
+            { label: 'Pending Reviews', value: '0', icon: '⏳' },
+            { label: 'Total Weight (kg)', value: '0', icon: '⚖️' },
+            { label: 'Active PTJs', value: '0', icon: '🏢' },
+        ];
+
+        const totalSubmissions = rawSubmissions.length;
+        const pendingReviews = rawSubmissions.filter(d => d.status === 'Pending').length;
+        const totalWeight = rawSubmissions.reduce((acc, curr) => 
+            acc + (parseFloat(curr.waste_composted) || 0) + (parseFloat(curr.waste_to_landfill) || 0), 0
         );
-        const activePTJs = new Set(sampleData.map(d => d.submitted_by)).size;
+        const activePTJs = new Set(rawSubmissions.map(d => d.submitted_by)).size;
 
         return [
             { label: 'Total Submissions', value: totalSubmissions.toString(), icon: '📝' },
@@ -31,21 +56,206 @@ const Dashboard: React.FC = () => {
             { label: 'Total Weight (kg)', value: totalWeight.toLocaleString(), icon: '⚖️' },
             { label: 'Active PTJs', value: activePTJs.toString(), icon: '🏢' },
         ];
-    }, []);
+    }, [rawSubmissions]);
 
-    // Sort activity by date descending
-    const recentActivity = useMemo(() => {
-        return [...sampleData].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    }, []);
+    const renderTable = () => {
+        switch (activeMainTab) {
+            case 'diversion':
+                return (
+                    <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+                        <thead>
+                            <tr style={{ textAlign: 'left', borderBottom: '2px solid var(--border)' }}>
+                                <th style={{ padding: '0.75rem' }}>Month</th>
+                                <th style={{ padding: '0.75rem' }}>Food Waste</th>
+                                <th style={{ padding: '0.75rem' }}>Green Waste</th>
+                                <th style={{ padding: '0.75rem' }}>Textile Waste</th>
+                                <th style={{ padding: '0.75rem' }}>Recyclable Materials</th>
+                                <th style={{ padding: '0.75rem', fontWeight: 700 }}>Total Diversion</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {summaryData.map((row, idx) => (
+                                <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
+                                    <td style={{ padding: '0.75rem', fontWeight: 600 }}>{row.month}</td>
+                                    <td style={{ padding: '0.75rem' }}>{row.foodWaste.toFixed(1)}</td>
+                                    <td style={{ padding: '0.75rem' }}>{row.greenWaste.toFixed(1)}</td>
+                                    <td style={{ padding: '0.75rem' }}>{row.textileWaste.toFixed(1)}</td>
+                                    <td style={{ padding: '0.75rem' }}>{row.recyclables.toFixed(1)}</td>
+                                    <td style={{ padding: '0.75rem', fontWeight: 700, color: 'var(--sidebar-primary)' }}>
+                                        {(row.foodWaste + row.greenWaste + row.textileWaste + row.recyclables).toFixed(1)}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                );
+            case 'recycled':
+                return (
+                    <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+                        <thead>
+                            <tr style={{ textAlign: 'left', borderBottom: '2px solid var(--border)' }}>
+                                <th style={{ padding: '0.75rem' }}>Month</th>
+                                <th style={{ padding: '0.75rem' }}>Material Separated & Collected</th>
+                                <th style={{ padding: '0.75rem' }}>Textile Waste Recycled/Reused</th>
+                                <th style={{ padding: '0.75rem' }}>Green Waste Compost (Open Air)</th>
+                                <th style={{ padding: '0.75rem' }}>Food Waste Digested (Anaerobic)</th>
+                                <th style={{ padding: '0.75rem' }}>Food Waste Compost (Open Air)</th>
+                                <th style={{ padding: '0.75rem', fontWeight: 700 }}>Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {summaryData.map((row, idx) => (
+                                <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
+                                    <td style={{ padding: '0.75rem', fontWeight: 600 }}>{row.month}</td>
+                                    <td style={{ padding: '0.75rem' }}>{row.recyclables.toFixed(1)}</td>
+                                    <td style={{ padding: '0.75rem' }}>{row.textileWaste.toFixed(1)}</td>
+                                    <td style={{ padding: '0.75rem' }}>{row.greenWasteOpenAir.toFixed(1)}</td>
+                                    <td style={{ padding: '0.75rem' }}>{row.foodWasteAnaerobic.toFixed(1)}</td>
+                                    <td style={{ padding: '0.75rem' }}>{row.foodWasteOpenAir.toFixed(1)}</td>
+                                    <td style={{ padding: '0.75rem', fontWeight: 700, color: 'var(--sidebar-primary)' }}>
+                                        {(row.recyclables + row.textileWaste + row.greenWasteOpenAir + row.foodWasteAnaerobic + row.foodWasteOpenAir).toFixed(1)}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                );
+            case 'breakdown':
+                return (
+                    <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+                        <thead>
+                            <tr style={{ textAlign: 'left', borderBottom: '2px solid var(--border)' }}>
+                                <th style={{ padding: '0.75rem' }}>Month</th>
+                                <th style={{ padding: '0.75rem' }}>Food Waste Composted (Open Air)</th>
+                                <th style={{ padding: '0.75rem' }}>Food Waste Digested (Anaerobic)</th>
+                                <th style={{ padding: '0.75rem' }}>Green Waste Composted (Open Air)</th>
+                                <th style={{ padding: '0.75rem' }}>Collection of Textile Waste</th>
+                                <th style={{ padding: '0.75rem' }}>Collection of Recyclable Materials</th>
+                                <th style={{ padding: '0.75rem', fontWeight: 700 }}>Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {summaryData.map((row, idx) => (
+                                <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
+                                    <td style={{ padding: '0.75rem', fontWeight: 600 }}>{row.month}</td>
+                                    <td style={{ padding: '0.75rem' }}>{row.foodWasteOpenAir.toFixed(1)}</td>
+                                    <td style={{ padding: '0.75rem' }}>{row.foodWasteAnaerobic.toFixed(1)}</td>
+                                    <td style={{ padding: '0.75rem' }}>{row.greenWasteOpenAir.toFixed(1)}</td>
+                                    <td style={{ padding: '0.75rem' }}>{row.textileWaste.toFixed(1)}</td>
+                                    <td style={{ padding: '0.75rem' }}>{row.recyclables.toFixed(1)}</td>
+                                    <td style={{ padding: '0.75rem', fontWeight: 700, color: 'var(--sidebar-primary)' }}>
+                                        {(row.foodWasteOpenAir + row.foodWasteAnaerobic + row.greenWasteOpenAir + row.textileWaste + row.recyclables).toFixed(1)}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                );
+        }
+    };
+
+    const renderGraph = () => {
+        const tooltipFormatter = (value: number) => [`${value.toFixed(1)} kg`];
+
+        switch (activeMainTab) {
+            case 'diversion':
+                return (
+                    <div style={{ width: '100%', height: 400 }}>
+                        <ResponsiveContainer>
+                            <BarChart data={summaryData}>
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                                <XAxis dataKey="month" />
+                                <YAxis />
+                                <Tooltip formatter={tooltipFormatter} />
+                                <Legend />
+                                <Bar dataKey="foodWaste" name="Food Waste" fill="#4ade80" stackId="a" />
+                                <Bar dataKey="greenWaste" name="Green Waste" fill="#22c55e" stackId="a" />
+                                <Bar dataKey="textileWaste" name="Textile Waste" fill="#6366f1" stackId="a" />
+                                <Bar dataKey="recyclables" name="Recyclable Materials" fill="#3b82f6" stackId="a" />
+                            </BarChart>
+                        </ResponsiveContainer>
+                    </div>
+                );
+            case 'recycled':
+                return (
+                    <div style={{ width: '100%', height: 400 }}>
+                        <ResponsiveContainer>
+                            <BarChart data={summaryData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                                <XAxis dataKey="month" />
+                                <YAxis />
+                                <Tooltip formatter={tooltipFormatter} />
+                                <Legend />
+                                <Bar dataKey="recyclables" name="Waste Material Separated & Collected" fill="#3b82f6" />
+                                <Bar dataKey="textileWaste" name="Textile Waste Recycled/Reused" fill="#6366f1" />
+                                <Bar dataKey="greenWasteOpenAir" name="Green Waste Compost (Open Air)" fill="#22c55e" />
+                                <Bar dataKey="foodWasteAnaerobic" name="Food Waste Digested (Anaerobic)" fill="#10b981" />
+                                <Bar dataKey="foodWasteOpenAir" name="Food Waste Compost (Open Air)" fill="#4ade80" />
+                            </BarChart>
+                        </ResponsiveContainer>
+                    </div>
+                );
+            case 'breakdown':
+                return (
+                    <div style={{ width: '100%', height: 400 }}>
+                        <ResponsiveContainer>
+                            <BarChart data={summaryData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                                <XAxis dataKey="month" />
+                                <YAxis />
+                                <Tooltip formatter={tooltipFormatter} />
+                                <Legend />
+                                <Bar dataKey="foodWasteOpenAir" name="Food Waste Composted (Open Air)" fill="#4ade80" />
+                                <Bar dataKey="foodWasteAnaerobic" name="Food Waste Digested (Anaerobic)" fill="#10b981" />
+                                <Bar dataKey="greenWasteOpenAir" name="Green Waste Composted (Open Air)" fill="#22c55e" />
+                                <Bar dataKey="textileWaste" name="Collection of Textile Waste" fill="#6366f1" />
+                                <Bar dataKey="recyclables" name="Collection of Recyclable Materials" fill="#3b82f6" />
+                            </BarChart>
+                        </ResponsiveContainer>
+                    </div>
+                );
+        }
+    };
+
+    const tabButtonStyle = (isActive: boolean) => ({
+        padding: '0.75rem 1.5rem',
+        cursor: 'pointer',
+        borderBottom: isActive ? '3px solid var(--sidebar-primary)' : '3px solid transparent',
+        color: isActive ? 'var(--sidebar-primary)' : 'var(--text)',
+        fontWeight: isActive ? 600 : 400,
+        backgroundColor: 'transparent',
+        border: 'none',
+        fontSize: '1rem',
+        transition: 'all 0.2s ease',
+        outline: 'none'
+    });
+
+    const subTabButtonStyle = (isActive: boolean) => ({
+        padding: '0.4rem 1rem',
+        cursor: 'pointer',
+        borderRadius: '0.5rem',
+        backgroundColor: isActive ? 'var(--sidebar-primary)' : 'transparent',
+        color: isActive ? 'white' : 'var(--text)',
+        border: isActive ? '1px solid var(--sidebar-primary)' : '1px solid var(--border)',
+        fontSize: '0.875rem',
+        fontWeight: 500,
+        transition: 'all 0.2s ease'
+    });
+
+    if (loading) return <div style={{ padding: '2rem', textAlign: 'center' }}>Loading dashboard data...</div>;
 
     return (
         <div style={{ padding: '1rem' }}>
+            <div style={{ marginBottom: '1.5rem' }}>
+                <h2 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 700 }}>Overview</h2>
+            </div>
+
             {/* Stats Overview */}
             <div style={{ 
                 display: 'grid', 
                 gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', 
                 gap: '1rem',
-                marginBottom: '1rem'
+                marginBottom: '1.5rem'
             }}>
                 {metrics.map((stat, index) => (
                     <div key={index} className="dashboard-card" style={{ 
@@ -76,67 +286,74 @@ const Dashboard: React.FC = () => {
                 ))}
             </div>
 
-            {/* Main Content Area */}
-            <div style={{ 
-                display: 'grid', 
-                gridTemplateColumns: '2fr 1fr', 
-                gap: '1.5rem' 
-            }}>
-                {/* Chart Placeholder */}
-                <div className="dashboard-card" style={{ minHeight: '400px' }}>
-                    <h3 className="green-header">Waste Trend Analysis</h3>
-                    <div style={{ 
-                        width: '100%', 
-                        height: '300px', 
-                        backgroundColor: '#f8fafc', 
-                        borderRadius: '1rem',
-                        border: '2px dashed var(--border)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        marginTop: '1rem'
-                    }}>
-                        <p style={{ opacity: 0.5 }}>Chart Placeholder: Weekly Waste Submission Trends</p>
-                    </div>
+            {/* Main Visualizations Card */}
+            <div className="dashboard-card" style={{ padding: 0, overflow: 'hidden' }}>
+                {/* Main Tabs Header */}
+                <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', backgroundColor: '#fafafa' }}>
+                    <button style={tabButtonStyle(activeMainTab === 'diversion')} onClick={() => setActiveMainTab('diversion')}>
+                        Waste Diversion
+                    </button>
+                    <button style={tabButtonStyle(activeMainTab === 'recycled')} onClick={() => setActiveMainTab('recycled')}>
+                        Recycled & Treated
+                    </button>
+                    <button style={tabButtonStyle(activeMainTab === 'breakdown')} onClick={() => setActiveMainTab('breakdown')}>
+                        Monthly Breakdown
+                    </button>
                 </div>
 
-                {/* Recent Activity */}
-                <div className="dashboard-card" style={{ display: 'flex', flexDirection: 'column', height: '400px' }}>
-                    <h3 className="green-header" style={{ marginBottom: '1rem' }}>Recent Activity</h3>
+                <div style={{ padding: '1.5rem' }}>
+                    {/* Controls Row: Sub-tabs and Year Filter */}
                     <div style={{ 
-                        flex: 1, 
-                        overflowY: 'auto', 
-                        paddingRight: '0.5rem',
                         display: 'flex', 
-                        flexDirection: 'column', 
-                        gap: '0.5rem' 
+                        justifyContent: 'space-between', 
+                        alignItems: 'center',
+                        marginBottom: '2rem',
+                        flexWrap: 'wrap',
+                        gap: '1rem'
                     }}>
-                        {recentActivity.map((activity, i) => (
-                            <div key={i} style={{ 
-                                padding: '0.75rem', 
-                                borderBottom: '1px solid var(--border)',
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                alignItems: 'center'
-                            }}>
-                                <div>
-                                    <p style={{ margin: 0, fontWeight: 500, fontSize: '0.875rem' }}>{activity.main_collection_area}</p>
-                                    <p style={{ margin: 0, fontSize: '0.75rem', opacity: 0.6 }}>{activity.date} by {activity.submitted_by}</p>
-                                </div>
-                                <span style={{ 
-                                    fontSize: '0.75rem', 
-                                    padding: '0.25rem 0.5rem', 
-                                    backgroundColor: 
-                                        activity.status === 'Approved' ? '#dcfce7' : 
-                                        activity.status === 'Rejected' ? '#fee2e2' : '#fef9c3', 
-                                    color: 
-                                        activity.status === 'Approved' ? '#166534' : 
-                                        activity.status === 'Rejected' ? '#991b1b' : '#854d0e',
-                                    borderRadius: '1rem',
-                                    height: 'fit-content'
-                                }}>{activity.status}</span>
+                        {/* Sub-tabs (Table/Graph Toggle) */}
+                        <div style={{ display: 'flex', gap: '0.5rem', backgroundColor: '#f1f5f9', padding: '0.25rem', borderRadius: '0.6rem' }}>
+                            <button style={subTabButtonStyle(activeSubTab === 'table')} onClick={() => setActiveSubTab('table')}>
+                                📊 Table View
+                            </button>
+                            <button style={subTabButtonStyle(activeSubTab === 'graph')} onClick={() => setActiveSubTab('graph')}>
+                                📈 Graphical View
+                            </button>
+                        </div>
+
+                        {/* Year Filter */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                            <label htmlFor="year-filter" style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text)' }}>
+                                Filter by Year:
+                            </label>
+                            <select 
+                                id="year-filter"
+                                value={selectedYear} 
+                                onChange={(e) => setSelectedYear(e.target.value)}
+                                style={{
+                                    padding: '0.4rem 0.75rem',
+                                    borderRadius: '0.5rem',
+                                    border: '1px solid var(--border)',
+                                    backgroundColor: 'white',
+                                    fontSize: '0.875rem',
+                                    cursor: 'pointer',
+                                    outline: 'none'
+                                }}
+                            >
+                                {years.map(y => <option key={y} value={y}>{y}</option>)}
+                            </select>
+                        </div>
+                    </div>
+
+                    {/* Content Area */}
+                    <div style={{ minHeight: '400px' }}>
+                        {activeSubTab === 'table' ? (
+                            <div style={{ overflowX: 'auto' }}>
+                                {renderTable()}
                             </div>
-                        ))}
+                        ) : (
+                            renderGraph()
+                        )}
                     </div>
                 </div>
             </div>
