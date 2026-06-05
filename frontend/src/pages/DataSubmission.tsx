@@ -1,7 +1,33 @@
-import { useState } from 'react';
-import { submitData } from '../services/submissionService.ts';
+import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { submitData, getAllSubmissions } from '../services/submissionService.ts';
+import { getConfig } from '../services/configService.ts';
 
 export const DataSubmission = () => {
+    const [activeTab, setActiveTab] = useState<'submit' | 'history'>('submit');
+    const [history, setHistory] = useState<any[]>([]);
+    const [config, setConfig] = useState<Record<string, boolean>>({});
+
+    useEffect(() => {
+        getConfig('submissionForm').then(data => setConfig(data)).catch(() => {
+            // Default if fetch fails
+            setConfig({
+                wet_waste_mix: true,
+                dry_waste_landscape: true,
+                food_waste_compost_open_air: true,
+                food_waste_anaerobic_digestion: true,
+                green_waste_compost_open_air: true,
+                textile_waste_recycled_reused: true,
+                waste_separated_collected: true,
+                used_cooking_oil: true,
+                aerobic_composting: true,
+                anaerobic_composting: true,
+                waste_composted: true,
+                waste_to_landfill: true,
+            });
+        });
+    }, []);
+
     const [formData, setFormData] = useState({
         wet_waste_mix: 0,
         dry_waste_landscape: 0,
@@ -16,6 +42,15 @@ export const DataSubmission = () => {
         waste_composted: 0,
         waste_to_landfill: 0,
     });
+
+    useEffect(() => {
+        if (activeTab === 'history') {
+            getAllSubmissions().then(data => {
+                const userHistory = data.filter((s: any) => s.submitted_by === 'HazimNidzam');
+                setHistory(userHistory);
+            });
+        }
+    }, [activeTab]);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const { name, value } = e.target;
@@ -35,50 +70,156 @@ export const DataSubmission = () => {
         }
     };
 
+    const tabStyle = (tab: 'submit' | 'history') => ({
+        padding: '0.75rem 1.5rem',
+        cursor: 'pointer',
+        borderBottom: activeTab === tab ? '3px solid var(--sidebar-primary)' : '3px solid transparent',
+        color: activeTab === tab ? 'var(--sidebar-primary)' : 'var(--text)',
+        fontWeight: activeTab === tab ? 600 : 400,
+        backgroundColor: 'transparent',
+        borderTop: 'none',
+        borderLeft: 'none',
+        borderRight: 'none',
+        fontSize: '1rem',
+        transition: 'all 0.2s ease'
+    });
+
     return (
         <div className="dashboard-card">
-            <h2 className="green-header">Data Submission (Weighing)</h2>
-
-            {/* Submission Form */}
-            <div className="form-grid">
-                <div className="form-box">
-                    <label className="form-label" style={{ color: '#000000' }}>Wet Waste Mix (kg)</label>
-                    <input type="number" name="wet_waste_mix" value={formData.wet_waste_mix} onChange={handleChange} className="form-input" />
-                    <label className="form-label" style={{ color: '#000000' }}>Dry Waste Landscape (kg)</label>
-                    <input type="number" name="dry_waste_landscape" value={formData.dry_waste_landscape} onChange={handleChange} className="form-input" />
-                    <label className="form-label" style={{ color: '#000000' }}>Food Waste Compost (Open Air) (kg)</label>
-                    <input type="number" name="food_waste_compost_open_air" value={formData.food_waste_compost_open_air} onChange={handleChange} className="form-input" />
-                    <label className="form-label" style={{ color: '#000000' }}>Food Waste Anaerobic Digestion (kg)</label>
-                    <input type="number" name="food_waste_anaerobic_digestion" value={formData.food_waste_anaerobic_digestion} onChange={handleChange} className="form-input" />
-                    <label className="form-label" style={{ color: '#000000' }}>Green Waste Compost (Open Air) (kg)</label>
-                    <input type="number" name="green_waste_compost_open_air" value={formData.green_waste_compost_open_air} onChange={handleChange} className="form-input" />
-                    <label className="form-label" style={{ color: '#000000' }}>Textile Waste Recycled/Reused (kg)</label>
-                    <input type="number" name="textile_waste_recycled_reused" value={formData.textile_waste_recycled_reused} onChange={handleChange} className="form-input" />
-                    <label className="form-label" style={{ color: '#000000' }}>Waste Separated Collected (kg)</label>
-                    <input type="number" name="waste_separated_collected" value={formData.waste_separated_collected} onChange={handleChange} className="form-input" />
-                    <label className="form-label" style={{ color: '#000000' }}>Used Cooking Oil (kg)</label>
-                    <input type="number" name="used_cooking_oil" value={formData.used_cooking_oil} onChange={handleChange} className="form-input" />
-                    <label className="form-label" style={{ color: '#000000' }}>Aerobic Composting (kg)</label>
-                    <input type="number" name="aerobic_composting" value={formData.aerobic_composting} onChange={handleChange} className="form-input" />
-                    <label className="form-label" style={{ color: '#000000' }}>Anaerobic Composting (kg)</label>
-                    <input type="number" name="anaerobic_composting" value={formData.anaerobic_composting} onChange={handleChange} className="form-input" />
-                    <label className="form-label" style={{ color: '#000000' }}>Waste Composted (kg)</label>
-                    <input type="number" name="waste_composted" value={formData.waste_composted} onChange={handleChange} className="form-input" />
-                    <label className="form-label" style={{ color: '#000000' }}>Waste to Landfill (kg)</label>
-                    <input type="number" name="waste_to_landfill" value={formData.waste_to_landfill} onChange={handleChange} className="form-input" />
-                    
-                    <button 
-                        onClick={handleSubmit} 
-                        className="btn-action"
-                        style={{ marginTop: '1rem' }}
-                    >
-                        Submit
-                    </button>
-                </div>
-                <div className="upload-box">
-                    <p>Click to upload CSV</p>
-                </div>
+            <div style={{ display: 'flex', gap: '1rem', borderBottom: '1px solid var(--border)', marginBottom: '2rem' }}>
+                <button style={tabStyle('submit')} onClick={() => setActiveTab('submit')}>Submission Form</button>
+                <button style={tabStyle('history')} onClick={() => setActiveTab('history')}>Previous Submissions</button>
             </div>
+
+            {activeTab === 'submit' && (
+                <div className="form-grid">
+                    <div className="form-box">
+                        {config.wet_waste_mix && (
+                            <>
+                                <label className="form-label" style={{ color: '#000000' }}>Wet Waste Mix (kg)</label>
+                                <input type="number" name="wet_waste_mix" value={formData.wet_waste_mix} onChange={handleChange} className="form-input" />
+                            </>
+                        )}
+                        {config.dry_waste_landscape && (
+                            <>
+                                <label className="form-label" style={{ color: '#000000' }}>Dry Waste Landscape (kg)</label>
+                                <input type="number" name="dry_waste_landscape" value={formData.dry_waste_landscape} onChange={handleChange} className="form-input" />
+                            </>
+                        )}
+                        {config.food_waste_compost_open_air && (
+                            <>
+                                <label className="form-label" style={{ color: '#000000' }}>Food Waste Compost (Open Air) (kg)</label>
+                                <input type="number" name="food_waste_compost_open_air" value={formData.food_waste_compost_open_air} onChange={handleChange} className="form-input" />
+                            </>
+                        )}
+                        {config.food_waste_anaerobic_digestion && (
+                            <>
+                                <label className="form-label" style={{ color: '#000000' }}>Food Waste Anaerobic Digestion (kg)</label>
+                                <input type="number" name="food_waste_anaerobic_digestion" value={formData.food_waste_anaerobic_digestion} onChange={handleChange} className="form-input" />
+                            </>
+                        )}
+                        {config.green_waste_compost_open_air && (
+                            <>
+                                <label className="form-label" style={{ color: '#000000' }}>Green Waste Compost (Open Air) (kg)</label>
+                                <input type="number" name="green_waste_compost_open_air" value={formData.green_waste_compost_open_air} onChange={handleChange} className="form-input" />
+                            </>
+                        )}
+                        {config.textile_waste_recycled_reused && (
+                            <>
+                                <label className="form-label" style={{ color: '#000000' }}>Textile Waste Recycled/Reused (kg)</label>
+                                <input type="number" name="textile_waste_recycled_reused" value={formData.textile_waste_recycled_reused} onChange={handleChange} className="form-input" />
+                            </>
+                        )}
+                        {config.waste_separated_collected && (
+                            <>
+                                <label className="form-label" style={{ color: '#000000' }}>Waste Separated Collected (kg)</label>
+                                <input type="number" name="waste_separated_collected" value={formData.waste_separated_collected} onChange={handleChange} className="form-input" />
+                            </>
+                        )}
+                        {config.used_cooking_oil && (
+                            <>
+                                <label className="form-label" style={{ color: '#000000' }}>Used Cooking Oil (kg)</label>
+                                <input type="number" name="used_cooking_oil" value={formData.used_cooking_oil} onChange={handleChange} className="form-input" />
+                            </>
+                        )}
+                        {config.aerobic_composting && (
+                            <>
+                                <label className="form-label" style={{ color: '#000000' }}>Aerobic Composting (kg)</label>
+                                <input type="number" name="aerobic_composting" value={formData.aerobic_composting} onChange={handleChange} className="form-input" />
+                            </>
+                        )}
+                        {config.anaerobic_composting && (
+                            <>
+                                <label className="form-label" style={{ color: '#000000' }}>Anaerobic Composting (kg)</label>
+                                <input type="number" name="anaerobic_composting" value={formData.anaerobic_composting} onChange={handleChange} className="form-input" />
+                            </>
+                        )}
+                        {config.waste_composted && (
+                            <>
+                                <label className="form-label" style={{ color: '#000000' }}>Waste Composted (kg)</label>
+                                <input type="number" name="waste_composted" value={formData.waste_composted} onChange={handleChange} className="form-input" />
+                            </>
+                        )}
+                        {config.waste_to_landfill && (
+                            <>
+                                <label className="form-label" style={{ color: '#000000' }}>Waste to Landfill (kg)</label>
+                                <input type="number" name="waste_to_landfill" value={formData.waste_to_landfill} onChange={handleChange} className="form-input" />
+                            </>
+                        )}
+
+                        <button 
+                            onClick={handleSubmit} 
+                            className="btn-action"
+                            style={{ marginTop: '1rem' }}
+                        >
+                            Submit
+                        </button>
+                    </div>
+                    <div className="upload-box">
+                        <p>Click to upload CSV</p>
+                    </div>
+                </div>
+            )}
+
+            {activeTab === 'history' && (
+                <table className="data-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Date</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {history.map(item => (
+                            <tr key={item.id}>
+                                <td>{item.id}</td>
+                                <td>{item.date}</td>
+                                <td>
+                                    <span style={{
+                                        padding: '0.25rem 0.5rem',
+                                        borderRadius: '0.25rem',
+                                        backgroundColor: item.status === 'Pending' ? '#fef9c3' :
+                                                         item.status === 'Approved' ? '#dcfce7' :
+                                                         item.status === 'Rejected' ? '#fee2e2' : 'transparent',
+                                        color: item.status === 'Pending' ? '#854d0e' :
+                                               item.status === 'Approved' ? '#166534' :
+                                               item.status === 'Rejected' ? '#991b1b' : 'inherit',
+                                        fontWeight: 500,
+                                        fontSize: '0.875rem'
+                                    }}>
+                                        {item.status}
+                                    </span>
+                                </td>
+                                <td>
+                                    <Link to={`/view/${item.id}`} className="btn-action">View</Link>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            )}
         </div>
     );
-};
+    };

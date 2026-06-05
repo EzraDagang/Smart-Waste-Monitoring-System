@@ -29,6 +29,11 @@ router.get("/", async (req, res) => {
     res.json(submissions);
 });
 
+router.get("/pending", async (req, res) => {
+    const submissions = await submissionServices.getPendingSubmissions();
+    res.json(submissions);
+});
+
 router.get("/:id", async (req, res) => {
     const { id } = req.params;
     const submission = await submissionServices.getSubmissions(id)

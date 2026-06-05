@@ -6,6 +6,7 @@ import { MainLayout } from '../layouts/MainLayout';
 import { DataSubmission } from '../pages/DataSubmission.tsx';
 import { SubmissionList } from '../pages/SubmissionList';
 import { SubmissionDetails } from '../pages/SubmissionDetails';
+import { SubmissionView } from '../pages/SubmissionView';
 import { DataManagement } from '../pages/DataManagement';
 import { ManageAccounts } from '../pages/ManageAccounts';
 import Login from '../pages/Login';
@@ -30,6 +31,9 @@ const AppRoutes = () => {
             default:
                 if (location.pathname.startsWith('/approve/')) {
                     return 'Submission Details';
+                }
+                if (location.pathname.startsWith('/view/')) {
+                    return 'Submission View';
                 }
                 return 'Smart Waste Monitoring';
         }
@@ -61,6 +65,7 @@ const AppRoutes = () => {
                 <Route element={<ProtectedRoute allowedRoles={['ptj', 'admin', 'super_admin']} />}>
                     <Route path="/" element={<DataSubmission />} />
                     <Route path="/submit" element={<DataSubmission />} />
+                    <Route path="/view/:id" element={<SubmissionView />} />
                 </Route>
 
                 {/* ADMIN & SUPER ADMIN ONLY */}

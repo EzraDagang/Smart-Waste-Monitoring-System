@@ -40,6 +40,21 @@ router.put("/:id", async (req, res) => {
     }
 });
 
+router.delete("/", async (req, res) => {
+    console.log(`DELETE /data-management/ - Deleting multiple data`, req.body.ids);
+    try {
+        const { ids } = req.body;
+        if (!ids || !Array.isArray(ids)) {
+            return res.status(400).json({ message: "Invalid IDs provided" });
+        }
+        await dataManagementServices.deleteMultipleData(ids);
+        res.status(204).send();
+    } catch (error) {
+        console.error(`Error in DELETE /data-management/:`, error);
+        res.status(500).json({ message: "Error deleting data", error });
+    }
+});
+
 router.delete("/:id", async (req, res) => {
     console.log(`DELETE /data-management/${req.params.id} - Deleting data`);
     try {

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
-import { getAllSubmissions } from '../services/submissionService.ts';
+import { fetchPendingSubmissions } from '../services/submissionService.ts';
 
 export const SubmissionList = () => {
     const [pending, setPending] = useState<any[]>([]);
@@ -11,7 +11,7 @@ export const SubmissionList = () => {
 
     const fetchSubmissions = async () => {
         try {
-            const data = await getAllSubmissions();
+            const data = await fetchPendingSubmissions();
             setPending(data);
         } catch (error) {
             console.error("Error fetching submissions:", error);

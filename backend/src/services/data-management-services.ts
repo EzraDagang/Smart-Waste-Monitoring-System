@@ -62,6 +62,19 @@ class DataManagementServices {
         log('deleteData', 'INFO', `Successfully deleted data for id: ${id}`);
         return true;
     }
+    async deleteMultipleData(ids: string[]) {
+        log('deleteMultipleData', 'INFO', `Deleting data for ids: ${ids.join(', ')}`);
+        const { error } = await supabaseAdmin
+            .from('waste_submissions')
+            .delete()
+            .in('id', ids);
+        if (error) {
+            log('deleteMultipleData', 'ERROR', `Error deleting data for ids: ${ids.join(', ')}`, error);
+            throw error;
+        }
+        log('deleteMultipleData', 'INFO', `Successfully deleted data for ids: ${ids.join(', ')}`);
+        return true;
+    }
 }
 
 export default new DataManagementServices();

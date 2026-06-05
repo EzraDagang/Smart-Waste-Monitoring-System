@@ -30,3 +30,11 @@ export const updateData = async (id: string, data: any) => {
 export const deleteData = async (id: string) => {
     await fetch(`${API_BASE_URL}/data-management/${id}`, { method: 'DELETE' });
 };
+
+export const deleteMultipleData = async (ids: string[]) => {
+    await fetch(`${API_BASE_URL}/data-management/`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids }),
+    });
+};

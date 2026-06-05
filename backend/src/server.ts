@@ -5,6 +5,7 @@ import userRoutes from "./routes/userRoutes.js";
 
 import submissionRouter from "./routes/submission-router.js";
 import dataManagementRouter from "./routes/data-management-router.js";
+import configRouter from "./routes/config-router.js";
 dotenv.config();
 
 const app = express();
@@ -14,6 +15,7 @@ app.use(cors());
 app.use(express.json());
 app.use( "/api/submissions/",submissionRouter);
 app.use( "/api/data-management/", dataManagementRouter);
+app.use( "/api/config/", configRouter);
 
 // Routes
 app.use("/api/users", userRoutes);

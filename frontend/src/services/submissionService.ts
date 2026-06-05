@@ -40,6 +40,14 @@ export const getAllSubmissions = async () => {
     return response.json();
 };
 
+export const fetchPendingSubmissions = async () => {
+    const response = await fetch(`${API_BASE_URL}/submissions/pending`);
+    if (!response.ok) {
+        throw new Error('Failed to fetch pending submissions');
+    }
+    return response.json();
+};
+
 export const getSubmissionById = async (id: string) => {
     const response = await fetch(`${API_BASE_URL}/submissions/${id}`);
     if (!response.ok) {
