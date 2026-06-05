@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import ProtectedRoute from '../components/ProtectedRoute';
 
 import { MainLayout } from '../layouts/MainLayout';
+import Dashboard from '../pages/Dashboard';
 import { DataSubmission } from '../pages/DataSubmission.tsx';
 import { SubmissionList } from '../pages/SubmissionList';
 import { SubmissionDetails } from '../pages/SubmissionDetails';
@@ -14,12 +15,13 @@ import ForgotPassword from '../pages/ForgotPassword';
 import ResetPassword from '../pages/ResetPassword';
 
 const AppRoutes = () => {
-    const { user, isLoading, requiresPasswordChange } = useAuth();
+    const { user, role, isLoading, requiresPasswordChange } = useAuth();
     const location = useLocation();
 
     const getTitle = () => {
         switch (location.pathname) {
             case '/':
+                return role === 'ptj' ? 'Data Submission' : 'Dashboard';
             case '/submit':
                 return 'Data Submission';
             case '/approve':
@@ -63,13 +65,18 @@ const AppRoutes = () => {
             <Route element={<MainLayout headerTitle={getTitle()} />}>
                 {/* ALL AUTHORIZED ROLES */}
                 <Route element={<ProtectedRoute allowedRoles={['ptj', 'admin', 'super_admin']} />}>
-                    <Route path="/" element={<DataSubmission />} />
+                    {/* Role-based Landing Page */}
+                    <Route path="/" element={
+                        role === 'ptj' ? <Navigate to="/submit" replace /> : <Dashboard />
+                    } />
                     <Route path="/submit" element={<DataSubmission />} />
                     <Route path="/view/:id" element={<SubmissionView />} />
                 </Route>
 
                 {/* ADMIN & SUPER ADMIN ONLY */}
                 <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin']} />}>
+                    {/* If we wanted a separate /dashboard path, we could add it here, 
+                        but for now, '/' serves as the dashboard for admins. */}
                     <Route path="/approve" element={<SubmissionList />} />
                     <Route path="/approve/:id" element={<SubmissionDetails />} />
                     <Route path="/data" element={<DataManagement />} />

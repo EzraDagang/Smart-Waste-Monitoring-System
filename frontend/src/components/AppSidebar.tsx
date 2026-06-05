@@ -5,14 +5,17 @@ import { useAuth } from '../context/AuthContext';
 export const Sidebar = () => {
     const location = useLocation();
     const navigate = useNavigate();
-    const { user } = useAuth();
+    const { user, role } = useAuth();
 
     const navItems = [
-        { name: 'Data Submission', path: '/submit' },
-        { name: 'Submission Review', path: '/approve' },
-        { name: 'Data Management', path: '/data' },
-        { name: 'Account Settings', path: '/settings' },
+        { name: 'Dashboard', path: '/', roles: ['admin', 'super_admin'] },
+        { name: 'Data Submission', path: '/submit', roles: ['ptj', 'admin', 'super_admin'] },
+        { name: 'Submission Review', path: '/approve', roles: ['admin', 'super_admin'] },
+        { name: 'Data Management', path: '/data', roles: ['admin', 'super_admin'] },
+        { name: 'Account Settings', path: '/settings', roles: ['super_admin'] },
     ];
+
+    const filteredNavItems = navItems.filter(item => role && item.roles.includes(role));
 
     const handleLogout = async () => {
         const { error } = await supabase.auth.signOut();
@@ -32,8 +35,8 @@ export const Sidebar = () => {
             </div>
 
             <nav className="sidebar-nav" style={{ flex: 1 }}>
-                {navItems.map((item) => {
-                    const isActive = location.pathname === item.path || (location.pathname === '/' && item.path === '/submit');
+                {filteredNavItems.map((item) => {
+                    const isActive = location.pathname === item.path;
                     return (
                         <Link
                             key={item.path}
