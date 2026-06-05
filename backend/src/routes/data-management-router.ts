@@ -22,9 +22,10 @@ router.get("/", async (req, res) => {
 });
 
 router.post("/", async (req, res) => {
+    const performedBy = req.headers['x-user-email'] as string || 'System';
     console.log("POST /data-management/ - Adding new data", req.body);
     try {
-        const newData = await dataManagementServices.addData(req.body);
+        const newData = await dataManagementServices.addData(req.body, performedBy);
         res.status(201).json(newData);
     } catch (error) {
         console.error("Error in POST /data-management/:", error);
@@ -33,9 +34,10 @@ router.post("/", async (req, res) => {
 });
 
 router.put("/:id", async (req, res) => {
+    const performedBy = req.headers['x-user-email'] as string || 'System';
     console.log(`PUT /data-management/${req.params.id} - Updating data`, req.body);
     try {
-        const updated = await dataManagementServices.updateData(req.params.id, req.body);
+        const updated = await dataManagementServices.updateData(req.params.id, req.body, performedBy);
         if (updated) {
             res.json(updated);
         } else {
@@ -49,13 +51,14 @@ router.put("/:id", async (req, res) => {
 });
 
 router.delete("/", async (req, res) => {
+    const performedBy = req.headers['x-user-email'] as string || 'System';
     console.log(`DELETE /data-management/ - Deleting multiple data`, req.body.ids);
     try {
         const { ids } = req.body;
         if (!ids || !Array.isArray(ids)) {
             return res.status(400).json({ message: "Invalid IDs provided" });
         }
-        await dataManagementServices.deleteMultipleData(ids);
+        await dataManagementServices.deleteMultipleData(ids, performedBy);
         res.status(204).send();
     } catch (error) {
         console.error(`Error in DELETE /data-management/:`, error);
@@ -64,9 +67,10 @@ router.delete("/", async (req, res) => {
 });
 
 router.delete("/:id", async (req, res) => {
+    const performedBy = req.headers['x-user-email'] as string || 'System';
     console.log(`DELETE /data-management/${req.params.id} - Deleting data`);
     try {
-        await dataManagementServices.deleteData(req.params.id);
+        await dataManagementServices.deleteData(req.params.id, performedBy);
         res.status(204).send();
     } catch (error) {
         console.error(`Error in DELETE /data-management/${req.params.id}:`, error);

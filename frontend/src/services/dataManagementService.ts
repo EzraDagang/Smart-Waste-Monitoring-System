@@ -14,32 +14,46 @@ export const getAllData = async (page?: number, pageSize?: number, filters?: { f
     return response.json();
 };
 
-export const addData = async (data: any) => {
+export const addData = async (data: any, userEmail?: string) => {
     const response = await fetch(`${API_BASE_URL}/data-management/`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+            'Content-Type': 'application/json',
+            ...(userEmail && { 'x-user-email': userEmail })
+        },
         body: JSON.stringify(data),
     });
     return response.json();
 };
 
-export const updateData = async (id: string, data: any) => {
+export const updateData = async (id: string, data: any, userEmail?: string) => {
     const response = await fetch(`${API_BASE_URL}/data-management/${id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+            'Content-Type': 'application/json',
+            ...(userEmail && { 'x-user-email': userEmail })
+        },
         body: JSON.stringify(data),
     });
     return response.json();
 };
 
-export const deleteData = async (id: string) => {
-    await fetch(`${API_BASE_URL}/data-management/${id}`, { method: 'DELETE' });
+export const deleteData = async (id: string, userEmail?: string) => {
+    await fetch(`${API_BASE_URL}/data-management/${id}`, { 
+        method: 'DELETE',
+        headers: {
+            ...(userEmail && { 'x-user-email': userEmail })
+        }
+    });
 };
 
-export const deleteMultipleData = async (ids: string[]) => {
+export const deleteMultipleData = async (ids: string[], userEmail?: string) => {
     await fetch(`${API_BASE_URL}/data-management/`, {
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+            'Content-Type': 'application/json',
+            ...(userEmail && { 'x-user-email': userEmail })
+        },
         body: JSON.stringify({ ids }),
     });
 };

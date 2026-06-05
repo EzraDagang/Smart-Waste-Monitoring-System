@@ -7,7 +7,8 @@ router.put("/:id/status", async (req, res) => {
     try {
         const { id } = req.params;
         const { status } = req.body;
-        const result = await submissionServices.updateStatus(id, status);
+        const performedBy = req.headers['x-user-email'] as string || 'System';
+        const result = await submissionServices.updateStatus(id, status, performedBy);
         res.json(result);
     } catch (error) {
         res.status(500).json({ error: "Failed to update submission status" });
@@ -17,7 +18,8 @@ router.put("/:id/status", async (req, res) => {
 router.post("/", async (req, res) => {
     try {
         const submissionData = req.body;
-        const result = await submissionServices.submitData(submissionData);
+        const performedBy = req.headers['x-user-email'] as string || 'System';
+        const result = await submissionServices.submitData(submissionData, performedBy);
         res.json(result);
     } catch (error) {
         res.status(500).json({ error: "Failed to submit data" });

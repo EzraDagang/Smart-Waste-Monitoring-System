@@ -50,7 +50,7 @@ class DataManagementServices {
         return { data, total: count || 0 };
     }
 
-    async addData(newData: WasteSubmission) {
+    async addData(newData: WasteSubmission, performedBy: string = 'System') {
         log('addData', 'INFO', 'Adding new data', newData);
         const dataToInsert = {
             ...newData,
@@ -67,7 +67,7 @@ class DataManagementServices {
             throw error;
         }
         await AuditService.logAction({
-            performed_by: 'system', // TODO: Get actual user from context
+            performed_by: performedBy,
             action_type: 'INSERT',
             record_id: data[0].id
         });
@@ -75,7 +75,7 @@ class DataManagementServices {
         return data[0];
     }
 
-    async updateData(id: string, updatedData: Partial<WasteSubmission>) {
+    async updateData(id: string, updatedData: Partial<WasteSubmission>, performedBy: string = 'System') {
         log('updateData', 'INFO', `Updating data for id: ${id}`, updatedData);
         // Fetch old data for audit log
         const { data: oldData } = await supabaseAdmin
@@ -110,7 +110,7 @@ class DataManagementServices {
         // Only log if there were actual changes
         if (Object.keys(oldDataForAudit).length > 0) {
             await AuditService.logAction({
-                performed_by: 'system', // TODO: Get actual user from context
+                performed_by: performedBy,
                 action_type: 'UPDATE',
                 record_id: id,
                 old_data: oldDataForAudit,
@@ -121,7 +121,7 @@ class DataManagementServices {
         return data ? data[0] : null;
     }
 
-    async deleteData(id: string) {
+    async deleteData(id: string, performedBy: string = 'System') {
         log('deleteData', 'INFO', `Deleting data for id: ${id}`);
 
         // 1. Fetch item to be deleted
@@ -156,7 +156,7 @@ class DataManagementServices {
 
         // 4. Log action
         await AuditService.logAction({
-            performed_by: 'system', // TODO: Get actual user from context
+            performed_by: performedBy,
             action_type: 'DELETE',
             record_id: id
         });
@@ -164,7 +164,7 @@ class DataManagementServices {
         return true;
     }
     
-    async deleteMultipleData(ids: string[]) {
+    async deleteMultipleData(ids: string[], performedBy: string = 'System') {
         log('deleteMultipleData', 'INFO', `Deleting data for ids: ${ids.join(', ')}`);
         
         // 1. Fetch items to be deleted
@@ -200,7 +200,7 @@ class DataManagementServices {
         
         // 4. Log action
         await AuditService.logAction({
-            performed_by: 'system', // TODO: Get actual user from context
+            performed_by: performedBy,
             action_type: 'DELETE',
             record_id: ids
         });
