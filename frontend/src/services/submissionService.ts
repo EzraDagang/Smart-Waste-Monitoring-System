@@ -1,10 +1,11 @@
 const API_BASE_URL = 'http://localhost:5000/api';
 
-export const updateSubmissionStatus = async (id: string, status: 'Approved' | 'Rejected') => {
+export const updateSubmissionStatus = async (id: string, status: 'Approved' | 'Rejected', userEmail?: string) => {
     const response = await fetch(`${API_BASE_URL}/submissions/${id}/status`, {
         method: 'PUT',
         headers: {
             'Content-Type': 'application/json',
+            ...(userEmail && { 'x-user-email': userEmail })
         },
         body: JSON.stringify({ status }),
     });
@@ -14,15 +15,15 @@ export const updateSubmissionStatus = async (id: string, status: 'Approved' | 'R
     return response.json();
 };
 
-export const submitData = async (data: any, submittedBy: string = 'HazimNidzam') => {
+export const submitData = async (data: any, submittedBy?: string) => {
     const payload = {
         ...data,
-        submitted_by: submittedBy
     };
     const response = await fetch(`${API_BASE_URL}/submissions/`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
+            ...(submittedBy && { 'x-user-email': submittedBy })
         },
         body: JSON.stringify(payload),
     });

@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "../config/supabase.js";
 import type {WasteSubmission} from "../types/DTO/waste-dto.js";
+import AuditService from "./audit-service.js";
 
 const log = (method: string, level: 'INFO' | 'ERROR', message: string, data?: any) => {
     console.log(`[${new Date().toISOString()}] [SubmissionServices.${method}] [${level}] - ${message} ${data ? '| Data: ' + JSON.stringify(data) : ''}`);
@@ -7,14 +8,15 @@ const log = (method: string, level: 'INFO' | 'ERROR', message: string, data?: an
 
 class SubmissionServices {
 
-    async submitData(data: Omit<WasteSubmission, 'id' | 'date' | 'status' | 'reviewed_by'>) {
+    async submitData(data: Omit<WasteSubmission, 'id' | 'date' | 'status' | 'reviewed_by'>, performedBy: string = 'System') {
         log('submitData', 'INFO', 'Submitting data to database', data);
 
         const submissionWithMetadata = {
             ...data,
             date: new Date().toISOString().split('T')[0],
             status: 'Pending',
-            reviewed_by: null
+            reviewed_by: null,
+            submitted_by: performedBy // Ensure we use the performer's email
         };
 
         const { data: insertedData, error } = await supabaseAdmin
@@ -27,17 +29,31 @@ class SubmissionServices {
             throw error;
         }
 
+        await AuditService.logAction({
+            performed_by: performedBy,
+            action_type: 'INSERT',
+            record_id: insertedData[0].id
+        });
+
         log('submitData', 'INFO', 'Successfully inserted data', { id: insertedData[0].id });
         return { success: true, id: insertedData[0].id };
     }
 
-    async updateStatus(id: string, status: 'Approved' | 'Rejected') {
+    async updateStatus(id: string, status: 'Approved' | 'Rejected', performedBy: string = 'System') {
         log('updateStatus', 'INFO', `Updating status for id: ${id} to ${status}`);
+        
+        // Fetch old status for audit log
+        const { data: oldData } = await supabaseAdmin
+            .from('waste_submissions')
+            .select('status')
+            .eq('id', id)
+            .single();
+
         const { data, error } = await supabaseAdmin
             .from('waste_submissions')
             .update({ 
                 status: status,
-                reviewed_by: 'Hazim Admin' 
+                reviewed_by: performedBy 
             })
             .eq('id', id)
             .select();
@@ -46,6 +62,14 @@ class SubmissionServices {
             log('updateStatus', 'ERROR', `Error updating status for id: ${id}`, error);
             throw error;
         }
+
+        await AuditService.logAction({
+            performed_by: performedBy,
+            action_type: 'UPDATE',
+            record_id: id,
+            old_data: { status: oldData.status },
+            new_data: { status: status, reviewed_by: performedBy }
+        });
 
         log('updateStatus', 'INFO', `Successfully updated status for id: ${id}`);
         return data ? data[0] : null;

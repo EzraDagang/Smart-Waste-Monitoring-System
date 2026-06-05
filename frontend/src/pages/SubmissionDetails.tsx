@@ -1,8 +1,10 @@
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { getSubmissionById, updateSubmissionStatus } from '../services/submissionService.ts';
+import { useAuth } from '../context/AuthContext.tsx';
 
 export const SubmissionDetails = () => {
+    const { user } = useAuth();
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
     const [submission, setSubmission] = useState<any>(null);
@@ -25,7 +27,7 @@ export const SubmissionDetails = () => {
     const handleStatusChange = async (status: 'Approved' | 'Rejected') => {
         if (!id) return;
         try {
-            await updateSubmissionStatus(id, status);
+            await updateSubmissionStatus(id, status, user?.email || 'System');
             alert(`Submission ${status} successfully!`);
             navigate('/approve');
         } catch (error) {

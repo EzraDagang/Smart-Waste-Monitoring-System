@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getAllData, deleteData, updateData, deleteMultipleData, addData } from '../services/dataManagementService.ts';
 import { getConfig, updateConfig } from '../services/configService.ts';
+import { useAuth } from '../context/AuthContext.tsx';
 
 const ALL_FIELDS = [
     { value: 'date', label: 'Date', type: 'date' },
@@ -33,6 +34,7 @@ const COLUMNS = [
 const NON_EDITABLE_FIELDS = ['id', 'date', 'reviewed_by', 'submitted_by'];
 
 export const DataManagement = () => {
+    const { user } = useAuth();
     const [activeTab, setActiveTab] = useState<'data' | 'config'>('data');
     const [config, setConfig] = useState<Record<string, boolean>>({});
     const [data, setData] = useState<any[]>([]);
@@ -109,7 +111,7 @@ export const DataManagement = () => {
             ...newRowData,
             date: new Date().toISOString().split('T')[0]
         };
-        await addData(dataToSubmit);
+        await addData(dataToSubmit, user?.email || 'System');
         setNewRowData({});
         setIsInsertModalOpen(false);
         fetchData();
@@ -132,9 +134,9 @@ export const DataManagement = () => {
     const handleConfirm = async () => {
         if (!modalConfig) return;
         switch (modalConfig.action) {
-            case 'edit': await updateData(modalConfig.data.id, modalConfig.data.updatedData); await fetchData(); break;
-            case 'delete': await deleteData(modalConfig.data.id); await fetchData(); break;
-            case 'deleteMultiple': await deleteMultipleData(modalConfig.data.ids); setSelectedIds([]); await fetchData(); break;
+            case 'edit': await updateData(modalConfig.data.id, modalConfig.data.updatedData, user?.email || 'System'); await fetchData(); break;
+            case 'delete': await deleteData(modalConfig.data.id, user?.email || 'System'); await fetchData(); break;
+            case 'deleteMultiple': await deleteMultipleData(modalConfig.data.ids, user?.email || 'System'); setSelectedIds([]); await fetchData(); break;
         }
         setModalConfig(null);
         setCountdown(3);
@@ -147,7 +149,7 @@ export const DataManagement = () => {
     const handleEditSave = async (id: string, field: string) => {
         const itemToUpdate = data.find(item => item.id === id);
         if (itemToUpdate && itemToUpdate[field] !== editValue) {
-            await updateData(id, { ...itemToUpdate, [field]: editValue });
+            await updateData(id, { ...itemToUpdate, [field]: editValue }, user?.email || 'System');
 
             // Update local state directly to prevent re-fetch and maintain row order
             const updatedData = data.map(item => item.id === id ? { ...item, [field]: editValue } : item);
