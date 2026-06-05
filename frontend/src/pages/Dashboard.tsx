@@ -25,9 +25,9 @@ const Dashboard: React.FC = () => {
         Promise.all([
             getSummaryByYear(selectedYear),
             getAllData()
-        ]).then(([summary, allSubmissions]) => {
+        ]).then(([summary, result]) => {
             setSummaryData(summary);
-            setRawSubmissions(allSubmissions);
+            setRawSubmissions(result.data || []);
             setLoading(false);
         }).catch(err => {
             console.error("Failed to fetch dashboard data:", err);

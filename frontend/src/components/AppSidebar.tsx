@@ -8,13 +8,13 @@ export const Sidebar = () => {
     const { user, role } = useAuth();
 
     const navItems = [
-        { name: 'Data Submission', path: '/submit' },
-        { name: 'Submission Review', path: '/approve' },
-        { name: 'Data Management', path: '/data' },
-        { name: 'Audit Logs', path: '/audit-logs' },
-        { name: 'Account Settings', path: '/settings' },
         { name: 'Dashboard', path: '/', roles: ['admin', 'super_admin'] },
-        ];
+        { name: 'Data Submission', path: '/submit', roles: ['ptj', 'admin', 'super_admin'] },
+        { name: 'Submission Review', path: '/approve', roles: ['admin', 'super_admin'] },
+        { name: 'Data Management', path: '/data', roles: ['admin', 'super_admin'] },
+        { name: 'Account Settings', path: '/settings', roles: ['super_admin'] },
+        { name: 'Audit Logs', path: '/audit-logs', roles: ['admin', 'super_admin'] },
+    ];
 
     const filteredNavItems = navItems.filter(item => role && item.roles.includes(role));
 
