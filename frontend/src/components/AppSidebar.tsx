@@ -1,9 +1,11 @@
 import {Link, useLocation, useNavigate} from 'react-router-dom';
 import { supabase } from '../config/supabaseClient';
+import { useAuth } from '../context/AuthContext';
 
 export const Sidebar = () => {
     const location = useLocation();
     const navigate = useNavigate();
+    const { user } = useAuth();
 
     const navItems = [
         { name: 'Data Submission', path: '/submit' },
@@ -20,6 +22,8 @@ export const Sidebar = () => {
             navigate('/login');
         }
     };
+
+    const userName = user?.user_metadata?.full_name || user?.email || 'User';
 
     return (
         <aside className="sidebar">
@@ -43,6 +47,20 @@ export const Sidebar = () => {
             </nav>
 
             <div style={{ padding: '10px', borderTop: '1px solid var(--border)' }}>
+                <div style={{ 
+                    display: 'flex', 
+                    alignItems: 'center', 
+                    gap: '0.75rem', 
+                    padding: '0.75rem 1rem',
+                    fontSize: '0.875rem',
+                    color: 'var(--foreground)',
+                    marginBottom: '0.5rem'
+                }}>
+                    <span>👤</span>
+                    <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {userName}
+                    </span>
+                </div>
                 <button 
                     onClick={handleLogout}
                     className="nav-button"

@@ -398,6 +398,11 @@
   box-shadow: 0 0 0 2px rgba(16, 163, 127, 0.2);
 }
 
+.form-input::placeholder {
+  color: #bbc0c1; /* Changes the placeholder to a modern light gray */
+  opacity: 1;    /* Ensures the color is vibrant across all browsers (like Firefox) */
+}
+
 .login-button {
   width: 100%;
   padding: 0.625rem;
