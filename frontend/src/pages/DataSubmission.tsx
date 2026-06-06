@@ -9,6 +9,8 @@ export const DataSubmission = () => {
     const [activeTab, setActiveTab] = useState<'submit' | 'upload' | 'history'>('submit');
     const [history, setHistory] = useState<any[]>([]);
     const [config, setConfig] = useState<Record<string, boolean>>({});
+    const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [isDragging, setIsDragging] = useState(false);
 
     useEffect(() => {
         getConfig('submissionForm').then(data => setConfig(data)).catch(() => {
@@ -76,6 +78,32 @@ export const DataSubmission = () => {
         a.href = '/template.zip';
         a.download = 'waste_submission_template.zip';
         a.click();
+    };
+
+    const handleDragOver = (e: React.DragEvent) => {
+        e.preventDefault();
+        setIsDragging(true);
+    };
+
+    const handleDragLeave = () => {
+        setIsDragging(false);
+    };
+
+    const handleDrop = (e: React.DragEvent) => {
+        e.preventDefault();
+        setIsDragging(false);
+        const files = e.dataTransfer.files;
+        if (files.length > 0) {
+            setSelectedFile(files[0]);
+            console.log("File dropped:", files[0].name);
+        }
+    };
+
+    const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (e.target.files && e.target.files.length > 0) {
+            setSelectedFile(e.target.files[0]);
+            console.log("File selected:", e.target.files[0].name);
+        }
     };
 
     const tabStyle = (tab: 'submit' | 'upload' | 'history') => ({
@@ -189,16 +217,56 @@ export const DataSubmission = () => {
 
             {activeTab === 'upload' && (
                 <div style={{ textAlign: 'center' }}>
-                    <div className="upload-box" style={{ width: '100%', maxWidth: '600px', margin: '0 auto 1.5rem auto' }}>
-                        <p>Click to upload CSV</p>
-                    </div>
-                    <button 
-                        onClick={handleDownloadTemplate} 
-                        className="btn-action"
-                        style={{ backgroundColor: '#ffffff', color: 'var(--sidebar-primary)', border: '1px solid var(--sidebar-primary)' }}
+                    <div 
+                        className={`upload-box ${isDragging ? 'dragging' : ''}`} 
+                        style={{ 
+                            width: '100%', 
+                            maxWidth: '600px', 
+                            margin: '0 auto 1.5rem auto',
+                            border: isDragging ? '2px dashed var(--sidebar-primary)' : '2px dashed var(--border)',
+                            backgroundColor: isDragging ? 'var(--accent-bg)' : 'transparent',
+                            transition: 'all 0.2s ease',
+                            cursor: 'pointer',
+                            position: 'relative',
+                            padding: '3rem 2rem'
+                        }}
+                        onDragOver={handleDragOver}
+                        onDragLeave={handleDragLeave}
+                        onDrop={handleDrop}
+                        onClick={() => document.getElementById('file-upload')?.click()}
                     >
-                        📥 Download Template Package
-                    </button>
+                        <input 
+                            type="file" 
+                            id="file-upload" 
+                            accept=".csv" 
+                            style={{ display: 'none' }} 
+                            onChange={handleFileSelect}
+                        />
+                        <div style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>📄</div>
+                        <p style={{ margin: 0, fontSize: '1.1rem', fontWeight: 500 }}>
+                            {selectedFile ? `Selected: ${selectedFile.name}` : 'Drag and drop your CSV here'}
+                        </p>
+                        <p style={{ margin: '0.5rem 0 0 0', opacity: 0.6, fontSize: '0.9rem' }}>
+                            or click to browse files
+                        </p>
+                    </div>
+                    <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', alignItems: 'center' }}>
+                        <button 
+                            onClick={handleDownloadTemplate} 
+                            className="btn-action"
+                            style={{ backgroundColor: '#ffffff', color: 'var(--sidebar-primary)', border: '1px solid var(--sidebar-primary)' }}
+                        >
+                            📥 Download Template Package
+                        </button>
+                        {selectedFile && (
+                            <button 
+                                className="btn-action"
+                                onClick={() => alert("Upload logic to be implemented later.")}
+                            >
+                                🚀 Upload {selectedFile.name}
+                            </button>
+                        )}
+                    </div>
                     <p style={{ marginTop: '1rem', fontSize: '0.85rem', color: '#666' }}>
                         This package contains the CSV template and a description file for accepted disposal methods and collection areas.
                     </p>
