@@ -1,9 +1,11 @@
-import React, { useMemo, useEffect, useState } from 'react';
+import React, { useMemo, useEffect, useState, useRef } from 'react';
 import '../styles/App.css';
 import { getSummaryByYear, getAllData } from '../services/dataManagementService.ts';
 import { 
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts';
+import { toPng } from 'html-to-image';
+import { saveAs } from 'file-saver';
 
 type MainTab = 'diversion' | 'recycled' | 'breakdown';
 type SubTab = 'table' | 'graph';
@@ -14,6 +16,10 @@ const Dashboard: React.FC = () => {
     const [selectedYear, setSelectedYear] = useState<string>(new Date().getFullYear().toString());
     const [loading, setLoading] = useState(true);
     
+    // Refs for export
+    const chartRef = useRef<HTMLDivElement>(null);
+    const tableRef = useRef<HTMLDivElement>(null);
+
     // Tab State
     const [activeMainTab, setActiveMainTab] = useState<MainTab>('diversion');
     const [activeSubTab, setActiveSubTab] = useState<SubTab>('table');
@@ -34,6 +40,45 @@ const Dashboard: React.FC = () => {
             setLoading(false);
         });
     }, [selectedYear]);
+
+    const handleDownloadPNG = async () => {
+        if (chartRef.current === null) return;
+        
+        try {
+            const dataUrl = await toPng(chartRef.current, { 
+                backgroundColor: '#ffffff',
+                cacheBust: true,
+                style: {
+                    padding: '20px'
+                }
+            });
+            saveAs(dataUrl, `dashboard-${activeMainTab}-${selectedYear}.png`);
+        } catch (err) {
+            console.error('Failed to export PNG:', err);
+            alert('Failed to export image. Please try again.');
+        }
+    };
+
+    const handleCopyTable = async () => {
+        if (tableRef.current === null) return;
+
+        try {
+            const tableHtml = tableRef.current.innerHTML;
+            const blob = new Blob([tableHtml], { type: 'text/html' });
+            
+            // For MS Word compatibility, we provide both HTML and plain text
+            const data = [new ClipboardItem({
+                'text/html': blob,
+                'text/plain': new Blob([tableRef.current.innerText], { type: 'text/plain' })
+            })];
+
+            await navigator.clipboard.write(data);
+            alert('Table copied to clipboard! You can now paste it directly into Microsoft Word.');
+        } catch (err) {
+            console.error('Failed to copy table:', err);
+            alert('Failed to copy table. Your browser might not support this feature.');
+        }
+    };
 
     const metrics = useMemo(() => {
         if (rawSubmissions.length === 0) return [
@@ -58,110 +103,127 @@ const Dashboard: React.FC = () => {
         ];
     }, [rawSubmissions]);
 
+    const getActiveTitle = () => {
+        switch (activeMainTab) {
+            case 'diversion': return 'Waste Diversion Overview';
+            case 'recycled': return 'Recycled & Treated Waste';
+            case 'breakdown': return 'Monthly Waste Breakdown';
+            default: return '';
+        }
+    };
+
     const renderTable = () => {
+        const title = `${getActiveTitle()} - ${selectedYear}`;
+        
+        const renderHeader = (headers: string[]) => (
+            <thead>
+                <tr style={{ textAlign: 'left', borderBottom: '2px solid var(--border)' }}>
+                    <th style={{ padding: '0.75rem' }}>Month ({selectedYear})</th>
+                    {headers.map((h, i) => (
+                        <th key={i} style={{ padding: '0.75rem' }}>{h} (kg)</th>
+                    ))}
+                    <th style={{ padding: '0.75rem', fontWeight: 700 }}>Total (kg)</th>
+                </tr>
+            </thead>
+        );
+
         switch (activeMainTab) {
             case 'diversion':
                 return (
-                    <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
-                        <thead>
-                            <tr style={{ textAlign: 'left', borderBottom: '2px solid var(--border)' }}>
-                                <th style={{ padding: '0.75rem' }}>Month</th>
-                                <th style={{ padding: '0.75rem' }}>Food Waste</th>
-                                <th style={{ padding: '0.75rem' }}>Green Waste</th>
-                                <th style={{ padding: '0.75rem' }}>Textile Waste</th>
-                                <th style={{ padding: '0.75rem' }}>Recyclable Materials</th>
-                                <th style={{ padding: '0.75rem', fontWeight: 700 }}>Total Diversion</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {summaryData.map((row, idx) => (
-                                <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
-                                    <td style={{ padding: '0.75rem', fontWeight: 600 }}>{row.month}</td>
-                                    <td style={{ padding: '0.75rem' }}>{row.foodWaste.toFixed(1)}</td>
-                                    <td style={{ padding: '0.75rem' }}>{row.greenWaste.toFixed(1)}</td>
-                                    <td style={{ padding: '0.75rem' }}>{row.textileWaste.toFixed(1)}</td>
-                                    <td style={{ padding: '0.75rem' }}>{row.recyclables.toFixed(1)}</td>
-                                    <td style={{ padding: '0.75rem', fontWeight: 700, color: 'var(--sidebar-primary)' }}>
-                                        {(row.foodWaste + row.greenWaste + row.textileWaste + row.recyclables).toFixed(1)}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                    <>
+                        <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+                            {renderHeader(['Food Waste', 'Green Waste', 'Textile Waste', 'Recyclable Materials'])}
+                            <tbody>
+                                {summaryData.map((row, idx) => (
+                                    <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
+                                        <td style={{ padding: '0.75rem', fontWeight: 600 }}>{row.month}</td>
+                                        <td style={{ padding: '0.75rem' }}>{row.foodWaste.toFixed(1)}</td>
+                                        <td style={{ padding: '0.75rem' }}>{row.greenWaste.toFixed(1)}</td>
+                                        <td style={{ padding: '0.75rem' }}>{row.textileWaste.toFixed(1)}</td>
+                                        <td style={{ padding: '0.75rem' }}>{row.recyclables.toFixed(1)}</td>
+                                        <td style={{ padding: '0.75rem', fontWeight: 700, color: 'var(--sidebar-primary)' }}>
+                                            {(row.foodWaste + row.greenWaste + row.textileWaste + row.recyclables).toFixed(1)}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                        <div style={{ marginTop: '1.5rem', fontWeight: 700, textAlign: 'center', fontSize: '1.1rem', color: 'var(--text)' }}>
+                            {title}
+                        </div>
+                    </>
                 );
             case 'recycled':
                 return (
-                    <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
-                        <thead>
-                            <tr style={{ textAlign: 'left', borderBottom: '2px solid var(--border)' }}>
-                                <th style={{ padding: '0.75rem' }}>Month</th>
-                                <th style={{ padding: '0.75rem' }}>Material Separated & Collected</th>
-                                <th style={{ padding: '0.75rem' }}>Textile Waste Recycled/Reused</th>
-                                <th style={{ padding: '0.75rem' }}>Green Waste Compost (Open Air)</th>
-                                <th style={{ padding: '0.75rem' }}>Food Waste Digested (Anaerobic)</th>
-                                <th style={{ padding: '0.75rem' }}>Food Waste Compost (Open Air)</th>
-                                <th style={{ padding: '0.75rem', fontWeight: 700 }}>Total</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {summaryData.map((row, idx) => (
-                                <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
-                                    <td style={{ padding: '0.75rem', fontWeight: 600 }}>{row.month}</td>
-                                    <td style={{ padding: '0.75rem' }}>{row.recyclables.toFixed(1)}</td>
-                                    <td style={{ padding: '0.75rem' }}>{row.textileWaste.toFixed(1)}</td>
-                                    <td style={{ padding: '0.75rem' }}>{row.greenWasteOpenAir.toFixed(1)}</td>
-                                    <td style={{ padding: '0.75rem' }}>{row.foodWasteAnaerobic.toFixed(1)}</td>
-                                    <td style={{ padding: '0.75rem' }}>{row.foodWasteOpenAir.toFixed(1)}</td>
-                                    <td style={{ padding: '0.75rem', fontWeight: 700, color: 'var(--sidebar-primary)' }}>
-                                        {(row.recyclables + row.textileWaste + row.greenWasteOpenAir + row.foodWasteAnaerobic + row.foodWasteOpenAir).toFixed(1)}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                    <>
+                        <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+                            {renderHeader(['Material Separated & Collected', 'Textile Waste Recycled/Reused', 'Green Waste Compost (Open Air)', 'Food Waste Digested (Anaerobic)', 'Food Waste Compost (Open Air)'])}
+                            <tbody>
+                                {summaryData.map((row, idx) => (
+                                    <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
+                                        <td style={{ padding: '0.75rem', fontWeight: 600 }}>{row.month}</td>
+                                        <td style={{ padding: '0.75rem' }}>{row.recyclables.toFixed(1)}</td>
+                                        <td style={{ padding: '0.75rem' }}>{row.textileWaste.toFixed(1)}</td>
+                                        <td style={{ padding: '0.75rem' }}>{row.greenWasteOpenAir.toFixed(1)}</td>
+                                        <td style={{ padding: '0.75rem' }}>{row.foodWasteAnaerobic.toFixed(1)}</td>
+                                        <td style={{ padding: '0.75rem' }}>{row.foodWasteOpenAir.toFixed(1)}</td>
+                                        <td style={{ padding: '0.75rem', fontWeight: 700, color: 'var(--sidebar-primary)' }}>
+                                            {(row.recyclables + row.textileWaste + row.greenWasteOpenAir + row.foodWasteAnaerobic + row.foodWasteOpenAir).toFixed(1)}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                        <div style={{ marginTop: '1.5rem', fontWeight: 700, textAlign: 'center', fontSize: '1.1rem', color: 'var(--text)' }}>
+                            {title}
+                        </div>
+                    </>
                 );
             case 'breakdown':
                 return (
-                    <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
-                        <thead>
-                            <tr style={{ textAlign: 'left', borderBottom: '2px solid var(--border)' }}>
-                                <th style={{ padding: '0.75rem' }}>Month</th>
-                                <th style={{ padding: '0.75rem' }}>Food Waste Composted (Open Air)</th>
-                                <th style={{ padding: '0.75rem' }}>Food Waste Digested (Anaerobic)</th>
-                                <th style={{ padding: '0.75rem' }}>Green Waste Composted (Open Air)</th>
-                                <th style={{ padding: '0.75rem' }}>Collection of Textile Waste</th>
-                                <th style={{ padding: '0.75rem' }}>Collection of Recyclable Materials</th>
-                                <th style={{ padding: '0.75rem', fontWeight: 700 }}>Total</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {summaryData.map((row, idx) => (
-                                <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
-                                    <td style={{ padding: '0.75rem', fontWeight: 600 }}>{row.month}</td>
-                                    <td style={{ padding: '0.75rem' }}>{row.foodWasteOpenAir.toFixed(1)}</td>
-                                    <td style={{ padding: '0.75rem' }}>{row.foodWasteAnaerobic.toFixed(1)}</td>
-                                    <td style={{ padding: '0.75rem' }}>{row.greenWasteOpenAir.toFixed(1)}</td>
-                                    <td style={{ padding: '0.75rem' }}>{row.textileWaste.toFixed(1)}</td>
-                                    <td style={{ padding: '0.75rem' }}>{row.recyclables.toFixed(1)}</td>
-                                    <td style={{ padding: '0.75rem', fontWeight: 700, color: 'var(--sidebar-primary)' }}>
-                                        {(row.foodWasteOpenAir + row.foodWasteAnaerobic + row.greenWasteOpenAir + row.textileWaste + row.recyclables).toFixed(1)}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                    <>
+                        <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+                            {renderHeader(['Food Waste Composted (Open Air)', 'Food Waste Digested (Anaerobic)', 'Green Waste Composted (Open Air)', 'Collection of Textile Waste', 'Collection of Recyclable Materials'])}
+                            <tbody>
+                                {summaryData.map((row, idx) => (
+                                    <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
+                                        <td style={{ padding: '0.75rem', fontWeight: 600 }}>{row.month}</td>
+                                        <td style={{ padding: '0.75rem' }}>{row.foodWasteOpenAir.toFixed(1)}</td>
+                                        <td style={{ padding: '0.75rem' }}>{row.foodWasteAnaerobic.toFixed(1)}</td>
+                                        <td style={{ padding: '0.75rem' }}>{row.greenWasteOpenAir.toFixed(1)}</td>
+                                        <td style={{ padding: '0.75rem' }}>{row.textileWaste.toFixed(1)}</td>
+                                        <td style={{ padding: '0.75rem' }}>{row.recyclables.toFixed(1)}</td>
+                                        <td style={{ padding: '0.75rem', fontWeight: 700, color: 'var(--sidebar-primary)' }}>
+                                            {(row.foodWasteOpenAir + row.foodWasteAnaerobic + row.greenWasteOpenAir + row.textileWaste + row.recyclables).toFixed(1)}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                        <div style={{ marginTop: '1.5rem', fontWeight: 700, textAlign: 'center', fontSize: '1.1rem', color: 'var(--text)' }}>
+                            {title}
+                        </div>
+                    </>
                 );
         }
     };
 
     const renderGraph = () => {
         const tooltipFormatter = (value: number) => [`${value.toFixed(1)} kg`];
+        const title = `${getActiveTitle()} - ${selectedYear}`;
+
+        const chartHeader = (
+            <div style={{ marginBottom: '1.5rem', textAlign: 'center' }}>
+                <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 700, color: 'var(--text)' }}>{title}</h3>
+            </div>
+        );
 
         switch (activeMainTab) {
             case 'diversion':
                 return (
-                    <div style={{ width: '100%', height: 400 }}>
-                        <ResponsiveContainer>
+                    <div style={{ width: '100%', height: 450 }}>
+                        {chartHeader}
+                        <ResponsiveContainer width="100%" height={400}>
                             <BarChart data={summaryData} margin={{ top: 20, right: 30, left: 40, bottom: 20 }}>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                                 <XAxis dataKey="month" />
@@ -178,8 +240,9 @@ const Dashboard: React.FC = () => {
                 );
             case 'recycled':
                 return (
-                    <div style={{ width: '100%', height: 400 }}>
-                        <ResponsiveContainer>
+                    <div style={{ width: '100%', height: 450 }}>
+                        {chartHeader}
+                        <ResponsiveContainer width="100%" height={400}>
                             <BarChart data={summaryData} margin={{ top: 20, right: 30, left: 40, bottom: 20 }}>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                                 <XAxis dataKey="month" />
@@ -197,8 +260,9 @@ const Dashboard: React.FC = () => {
                 );
             case 'breakdown':
                 return (
-                    <div style={{ width: '100%', height: 400 }}>
-                        <ResponsiveContainer>
+                    <div style={{ width: '100%', height: 450 }}>
+                        {chartHeader}
+                        <ResponsiveContainer width="100%" height={400}>
                             <BarChart data={summaryData} margin={{ top: 20, right: 30, left: 40, bottom: 20 }}>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                                 <XAxis dataKey="month" />
@@ -243,6 +307,21 @@ const Dashboard: React.FC = () => {
         fontWeight: 500,
         transition: 'all 0.2s ease'
     });
+
+    const exportButtonStyle = {
+        padding: '0.4rem 0.75rem',
+        cursor: 'pointer',
+        borderRadius: '0.5rem',
+        backgroundColor: 'white',
+        color: 'var(--sidebar-primary)',
+        border: '1px solid var(--sidebar-primary)',
+        fontSize: '0.875rem',
+        fontWeight: 500,
+        display: 'flex',
+        alignItems: 'center',
+        gap: '0.4rem',
+        transition: 'all 0.2s ease'
+    };
 
     if (loading) return <div style={{ padding: '2rem', textAlign: 'center' }}>Loading dashboard data...</div>;
 
@@ -313,17 +392,29 @@ const Dashboard: React.FC = () => {
                         flexWrap: 'wrap',
                         gap: '1rem'
                     }}>
-                        {/* Sub-tabs (Table/Graph Toggle) */}
-                        <div style={{ display: 'flex', gap: '0.5rem', backgroundColor: '#f1f5f9', padding: '0.25rem', borderRadius: '0.6rem' }}>
-                            <button style={subTabButtonStyle(activeSubTab === 'table')} onClick={() => setActiveSubTab('table')}>
-                                📊 Table View
-                            </button>
-                            <button style={subTabButtonStyle(activeSubTab === 'graph')} onClick={() => setActiveSubTab('graph')}>
-                                📈 Graphical View
-                            </button>
+                        {/* Left Side: Sub-tabs and Export */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                            <div style={{ display: 'flex', gap: '0.5rem', backgroundColor: '#f1f5f9', padding: '0.25rem', borderRadius: '0.6rem' }}>
+                                <button style={subTabButtonStyle(activeSubTab === 'table')} onClick={() => setActiveSubTab('table')}>
+                                    📊 Table View
+                                </button>
+                                <button style={subTabButtonStyle(activeSubTab === 'graph')} onClick={() => setActiveSubTab('graph')}>
+                                    📈 Graphical View
+                                </button>
+                            </div>
+
+                            {activeSubTab === 'graph' ? (
+                                <button style={exportButtonStyle} onClick={handleDownloadPNG}>
+                                    📷 Export as PNG
+                                </button>
+                            ) : (
+                                <button style={exportButtonStyle} onClick={handleCopyTable}>
+                                    📋 Copy Table
+                                </button>
+                            )}
                         </div>
 
-                        {/* Year Filter */}
+                        {/* Right Side: Year Filter */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                             <label htmlFor="year-filter" style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text)' }}>
                                 Filter by Year:
@@ -350,11 +441,13 @@ const Dashboard: React.FC = () => {
                     {/* Content Area */}
                     <div style={{ minHeight: '400px' }}>
                         {activeSubTab === 'table' ? (
-                            <div style={{ overflowX: 'auto' }}>
+                            <div ref={tableRef} style={{ overflowX: 'auto' }}>
                                 {renderTable()}
                             </div>
                         ) : (
-                            renderGraph()
+                            <div ref={chartRef} style={{ backgroundColor: 'white' }}>
+                                {renderGraph()}
+                            </div>
                         )}
                     </div>
                 </div>
