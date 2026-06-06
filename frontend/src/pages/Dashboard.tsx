@@ -162,16 +162,16 @@ const Dashboard: React.FC = () => {
                 return (
                     <div style={{ width: '100%', height: 400 }}>
                         <ResponsiveContainer>
-                            <BarChart data={summaryData}>
+                            <BarChart data={summaryData} margin={{ top: 20, right: 30, left: 40, bottom: 20 }}>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                                 <XAxis dataKey="month" />
-                                <YAxis />
+                                <YAxis label={{ value: 'Weight (kg)', angle: -90, position: 'insideLeft', offset: -10 }} />
                                 <Tooltip formatter={tooltipFormatter} />
                                 <Legend />
-                                <Bar dataKey="foodWaste" name="Food Waste" fill="#4ade80" stackId="a" />
-                                <Bar dataKey="greenWaste" name="Green Waste" fill="#22c55e" stackId="a" />
-                                <Bar dataKey="textileWaste" name="Textile Waste" fill="#6366f1" stackId="a" />
-                                <Bar dataKey="recyclables" name="Recyclable Materials" fill="#3b82f6" stackId="a" />
+                                <Bar dataKey="foodWaste" name="Food Waste" fill="#4ade80" stackId="a" minPointSize={2} />
+                                <Bar dataKey="greenWaste" name="Green Waste" fill="#22c55e" stackId="a" minPointSize={2} />
+                                <Bar dataKey="textileWaste" name="Textile Waste" fill="#6366f1" stackId="a" minPointSize={2} />
+                                <Bar dataKey="recyclables" name="Recyclable Materials" fill="#3b82f6" stackId="a" minPointSize={2} />
                             </BarChart>
                         </ResponsiveContainer>
                     </div>
@@ -180,17 +180,17 @@ const Dashboard: React.FC = () => {
                 return (
                     <div style={{ width: '100%', height: 400 }}>
                         <ResponsiveContainer>
-                            <BarChart data={summaryData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+                            <BarChart data={summaryData} margin={{ top: 20, right: 30, left: 40, bottom: 20 }}>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                                 <XAxis dataKey="month" />
-                                <YAxis />
+                                <YAxis label={{ value: 'Weight (kg)', angle: -90, position: 'insideLeft', offset: -10 }} />
                                 <Tooltip formatter={tooltipFormatter} />
                                 <Legend />
-                                <Bar dataKey="recyclables" name="Waste Material Separated & Collected" fill="#3b82f6" />
-                                <Bar dataKey="textileWaste" name="Textile Waste Recycled/Reused" fill="#6366f1" />
-                                <Bar dataKey="greenWasteOpenAir" name="Green Waste Compost (Open Air)" fill="#22c55e" />
-                                <Bar dataKey="foodWasteAnaerobic" name="Food Waste Digested (Anaerobic)" fill="#10b981" />
-                                <Bar dataKey="foodWasteOpenAir" name="Food Waste Compost (Open Air)" fill="#4ade80" />
+                                <Bar dataKey="recyclables" name="Waste Material Separated & Collected" fill="#3b82f6" minPointSize={2} />
+                                <Bar dataKey="textileWaste" name="Textile Waste Recycled/Reused" fill="#6366f1" minPointSize={2} />
+                                <Bar dataKey="greenWasteOpenAir" name="Green Waste Compost (Open Air)" fill="#22c55e" minPointSize={2} />
+                                <Bar dataKey="foodWasteAnaerobic" name="Food Waste Digested (Anaerobic)" fill="#10b981" minPointSize={2} />
+                                <Bar dataKey="foodWasteOpenAir" name="Food Waste Compost (Open Air)" fill="#4ade80" minPointSize={2} />
                             </BarChart>
                         </ResponsiveContainer>
                     </div>
@@ -199,17 +199,17 @@ const Dashboard: React.FC = () => {
                 return (
                     <div style={{ width: '100%', height: 400 }}>
                         <ResponsiveContainer>
-                            <BarChart data={summaryData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+                            <BarChart data={summaryData} margin={{ top: 20, right: 30, left: 40, bottom: 20 }}>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                                 <XAxis dataKey="month" />
-                                <YAxis />
+                                <YAxis label={{ value: 'Weight (kg)', angle: -90, position: 'insideLeft', offset: -10 }} />
                                 <Tooltip formatter={tooltipFormatter} />
                                 <Legend />
-                                <Bar dataKey="foodWasteOpenAir" name="Food Waste Composted (Open Air)" fill="#4ade80" />
-                                <Bar dataKey="foodWasteAnaerobic" name="Food Waste Digested (Anaerobic)" fill="#10b981" />
-                                <Bar dataKey="greenWasteOpenAir" name="Green Waste Composted (Open Air)" fill="#22c55e" />
-                                <Bar dataKey="textileWaste" name="Collection of Textile Waste" fill="#6366f1" />
-                                <Bar dataKey="recyclables" name="Collection of Recyclable Materials" fill="#3b82f6" />
+                                <Bar dataKey="foodWasteOpenAir" name="Food Waste Composted (Open Air)" fill="#4ade80" minPointSize={2} />
+                                <Bar dataKey="foodWasteAnaerobic" name="Food Waste Digested (Anaerobic)" fill="#10b981" minPointSize={2} />
+                                <Bar dataKey="greenWasteOpenAir" name="Green Waste Composted (Open Air)" fill="#22c55e" minPointSize={2} />
+                                <Bar dataKey="textileWaste" name="Collection of Textile Waste" fill="#6366f1" minPointSize={2} />
+                                <Bar dataKey="recyclables" name="Collection of Recyclable Materials" fill="#3b82f6" minPointSize={2} />
                             </BarChart>
                         </ResponsiveContainer>
                     </div>
@@ -224,7 +224,9 @@ const Dashboard: React.FC = () => {
         color: isActive ? 'var(--sidebar-primary)' : 'var(--text)',
         fontWeight: isActive ? 600 : 400,
         backgroundColor: 'transparent',
-        border: 'none',
+        borderTop: 'none',
+        borderLeft: 'none',
+        borderRight: 'none',
         fontSize: '1rem',
         transition: 'all 0.2s ease',
         outline: 'none'
