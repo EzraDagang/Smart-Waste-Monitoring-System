@@ -8,12 +8,12 @@ const log = (method: string, level: 'INFO' | 'ERROR', message: string, data?: an
 
 class SubmissionServices {
 
-    async submitData(data: Omit<WasteSubmission, 'id' | 'date' | 'status' | 'reviewed_by'>, performedBy: string = 'System') {
+    async submitData(data: Omit<WasteSubmission, 'id' | 'status' | 'reviewed_by'> & { date?: string }, performedBy: string = 'System') {
         log('submitData', 'INFO', 'Submitting data to database', data);
 
         const submissionWithMetadata = {
             ...data,
-            date: new Date().toISOString().split('T')[0],
+            date: data.date || new Date().toISOString().split('T')[0],
             status: 'Pending',
             reviewed_by: null,
             submitted_by: performedBy // Ensure we use the performer's email

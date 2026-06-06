@@ -55,7 +55,7 @@ export const SubmissionView = () => {
             </div>
             
             <div style={{ marginTop: '2rem' }}>
-                <Link to="/" className="btn-action">Back</Link>
+                <Link to="/submit?tab=history" className="btn-action">Back</Link>
             </div>
         </div>
     );
