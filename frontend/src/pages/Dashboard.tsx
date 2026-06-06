@@ -118,11 +118,11 @@ const Dashboard: React.FC = () => {
         const renderHeader = (headers: string[]) => (
             <thead>
                 <tr style={{ textAlign: 'left', borderBottom: '2px solid var(--border)' }}>
-                    <th style={{ padding: '0.75rem' }}>Month ({selectedYear})</th>
+                    <th style={{ padding: '0.6rem', fontSize: '0.9rem' }}>Month ({selectedYear})</th>
                     {headers.map((h, i) => (
-                        <th key={i} style={{ padding: '0.75rem' }}>{h} (kg)</th>
+                        <th key={i} style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{h} (kg)</th>
                     ))}
-                    <th style={{ padding: '0.75rem', fontWeight: 700 }}>Total (kg)</th>
+                    <th style={{ padding: '0.6rem', fontWeight: 700, fontSize: '0.9rem' }}>Total (kg)</th>
                 </tr>
             </thead>
         );
@@ -136,19 +136,19 @@ const Dashboard: React.FC = () => {
                             <tbody>
                                 {summaryData.map((row, idx) => (
                                     <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
-                                        <td style={{ padding: '0.75rem', fontWeight: 600 }}>{row.month}</td>
-                                        <td style={{ padding: '0.75rem' }}>{row.foodWaste.toFixed(1)}</td>
-                                        <td style={{ padding: '0.75rem' }}>{row.greenWaste.toFixed(1)}</td>
-                                        <td style={{ padding: '0.75rem' }}>{row.textileWaste.toFixed(1)}</td>
-                                        <td style={{ padding: '0.75rem' }}>{row.recyclables.toFixed(1)}</td>
-                                        <td style={{ padding: '0.75rem', fontWeight: 700, color: 'var(--sidebar-primary)' }}>
+                                        <td style={{ padding: '0.6rem', fontWeight: 600, fontSize: '0.9rem' }}>{row.month}</td>
+                                        <td style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row.foodWaste.toFixed(1)}</td>
+                                        <td style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row.greenWaste.toFixed(1)}</td>
+                                        <td style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row.textileWaste.toFixed(1)}</td>
+                                        <td style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row.recyclables.toFixed(1)}</td>
+                                        <td style={{ padding: '0.6rem', fontWeight: 700, color: 'var(--sidebar-primary)', fontSize: '0.9rem' }}>
                                             {(row.foodWaste + row.greenWaste + row.textileWaste + row.recyclables).toFixed(1)}
                                         </td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
-                        <div style={{ marginTop: '1.5rem', fontWeight: 700, textAlign: 'center', fontSize: '1.1rem', color: 'var(--text)' }}>
+                        <div style={{ marginTop: '1rem', fontWeight: 700, textAlign: 'center', fontSize: '1rem', color: 'var(--text)' }}>
                             {title}
                         </div>
                     </>
@@ -161,20 +161,20 @@ const Dashboard: React.FC = () => {
                             <tbody>
                                 {summaryData.map((row, idx) => (
                                     <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
-                                        <td style={{ padding: '0.75rem', fontWeight: 600 }}>{row.month}</td>
-                                        <td style={{ padding: '0.75rem' }}>{row.recyclables.toFixed(1)}</td>
-                                        <td style={{ padding: '0.75rem' }}>{row.textileWaste.toFixed(1)}</td>
-                                        <td style={{ padding: '0.75rem' }}>{row.greenWasteOpenAir.toFixed(1)}</td>
-                                        <td style={{ padding: '0.75rem' }}>{row.foodWasteAnaerobic.toFixed(1)}</td>
-                                        <td style={{ padding: '0.75rem' }}>{row.foodWasteOpenAir.toFixed(1)}</td>
-                                        <td style={{ padding: '0.75rem', fontWeight: 700, color: 'var(--sidebar-primary)' }}>
+                                        <td style={{ padding: '0.6rem', fontWeight: 600, fontSize: '0.9rem' }}>{row.month}</td>
+                                        <td style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row.recyclables.toFixed(1)}</td>
+                                        <td style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row.textileWaste.toFixed(1)}</td>
+                                        <td style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row.greenWasteOpenAir.toFixed(1)}</td>
+                                        <td style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row.foodWasteAnaerobic.toFixed(1)}</td>
+                                        <td style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row.foodWasteOpenAir.toFixed(1)}</td>
+                                        <td style={{ padding: '0.6rem', fontWeight: 700, color: 'var(--sidebar-primary)', fontSize: '0.9rem' }}>
                                             {(row.recyclables + row.textileWaste + row.greenWasteOpenAir + row.foodWasteAnaerobic + row.foodWasteOpenAir).toFixed(1)}
                                         </td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
-                        <div style={{ marginTop: '1.5rem', fontWeight: 700, textAlign: 'center', fontSize: '1.1rem', color: 'var(--text)' }}>
+                        <div style={{ marginTop: '1rem', fontWeight: 700, textAlign: 'center', fontSize: '1rem', color: 'var(--text)' }}>
                             {title}
                         </div>
                     </>
@@ -187,20 +187,20 @@ const Dashboard: React.FC = () => {
                             <tbody>
                                 {summaryData.map((row, idx) => (
                                     <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
-                                        <td style={{ padding: '0.75rem', fontWeight: 600 }}>{row.month}</td>
-                                        <td style={{ padding: '0.75rem' }}>{row.foodWasteOpenAir.toFixed(1)}</td>
-                                        <td style={{ padding: '0.75rem' }}>{row.foodWasteAnaerobic.toFixed(1)}</td>
-                                        <td style={{ padding: '0.75rem' }}>{row.greenWasteOpenAir.toFixed(1)}</td>
-                                        <td style={{ padding: '0.75rem' }}>{row.textileWaste.toFixed(1)}</td>
-                                        <td style={{ padding: '0.75rem' }}>{row.recyclables.toFixed(1)}</td>
-                                        <td style={{ padding: '0.75rem', fontWeight: 700, color: 'var(--sidebar-primary)' }}>
+                                        <td style={{ padding: '0.6rem', fontWeight: 600, fontSize: '0.9rem' }}>{row.month}</td>
+                                        <td style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row.foodWasteOpenAir.toFixed(1)}</td>
+                                        <td style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row.foodWasteAnaerobic.toFixed(1)}</td>
+                                        <td style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row.greenWasteOpenAir.toFixed(1)}</td>
+                                        <td style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row.textileWaste.toFixed(1)}</td>
+                                        <td style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row.recyclables.toFixed(1)}</td>
+                                        <td style={{ padding: '0.6rem', fontWeight: 700, color: 'var(--sidebar-primary)', fontSize: '0.9rem' }}>
                                             {(row.foodWasteOpenAir + row.foodWasteAnaerobic + row.greenWasteOpenAir + row.textileWaste + row.recyclables).toFixed(1)}
                                         </td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
-                        <div style={{ marginTop: '1.5rem', fontWeight: 700, textAlign: 'center', fontSize: '1.1rem', color: 'var(--text)' }}>
+                        <div style={{ marginTop: '1rem', fontWeight: 700, textAlign: 'center', fontSize: '1rem', color: 'var(--text)' }}>
                             {title}
                         </div>
                     </>
@@ -213,76 +213,55 @@ const Dashboard: React.FC = () => {
         const title = `${getActiveTitle()} - ${selectedYear}`;
 
         const chartHeader = (
-            <div style={{ marginBottom: '1.5rem', textAlign: 'center' }}>
-                <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 700, color: 'var(--text)' }}>{title}</h3>
+            <div style={{ marginBottom: '1rem', textAlign: 'center' }}>
+                <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700, color: 'var(--text)' }}>{title}</h3>
             </div>
         );
 
-        switch (activeMainTab) {
-            case 'diversion':
-                return (
-                    <div style={{ width: '100%', height: 450 }}>
-                        {chartHeader}
-                        <ResponsiveContainer width="100%" height={400}>
-                            <BarChart data={summaryData} margin={{ top: 20, right: 30, left: 40, bottom: 20 }}>
-                                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                                <XAxis dataKey="month" />
-                                <YAxis label={{ value: 'Weight (kg)', angle: -90, position: 'insideLeft', offset: -10 }} />
-                                <Tooltip formatter={tooltipFormatter} />
-                                <Legend />
+        return (
+            <div style={{ width: '100%', height: 'calc(100vh - 330px)', minHeight: '300px' }}>
+                {chartHeader}
+                <ResponsiveContainer width="100%" height="90%">
+                    <BarChart data={summaryData} margin={{ top: 10, right: 30, left: 40, bottom: 20 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="month" tick={{ fontSize: 14 }} />
+                        <YAxis label={{ value: 'Weight (kg)', angle: -90, position: 'insideLeft', offset: -10, style: { fontSize: 11 } }} tick={{ fontSize: 11 }} />
+                        <Tooltip formatter={tooltipFormatter} />
+                        <Legend wrapperStyle={{ fontSize: 12, paddingTop: 10 }} />
+                        {activeMainTab === 'diversion' && (
+                            <>
                                 <Bar dataKey="foodWaste" name="Food Waste" fill="#4ade80" stackId="a" minPointSize={2} />
                                 <Bar dataKey="greenWaste" name="Green Waste" fill="#22c55e" stackId="a" minPointSize={2} />
                                 <Bar dataKey="textileWaste" name="Textile Waste" fill="#6366f1" stackId="a" minPointSize={2} />
                                 <Bar dataKey="recyclables" name="Recyclable Materials" fill="#3b82f6" stackId="a" minPointSize={2} />
-                            </BarChart>
-                        </ResponsiveContainer>
-                    </div>
-                );
-            case 'recycled':
-                return (
-                    <div style={{ width: '100%', height: 450 }}>
-                        {chartHeader}
-                        <ResponsiveContainer width="100%" height={400}>
-                            <BarChart data={summaryData} margin={{ top: 20, right: 30, left: 40, bottom: 20 }}>
-                                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                                <XAxis dataKey="month" />
-                                <YAxis label={{ value: 'Weight (kg)', angle: -90, position: 'insideLeft', offset: -10 }} />
-                                <Tooltip formatter={tooltipFormatter} />
-                                <Legend />
+                            </>
+                        )}
+                        {activeMainTab === 'recycled' && (
+                            <>
                                 <Bar dataKey="recyclables" name="Waste Material Separated & Collected" fill="#3b82f6" minPointSize={2} />
                                 <Bar dataKey="textileWaste" name="Textile Waste Recycled/Reused" fill="#6366f1" minPointSize={2} />
                                 <Bar dataKey="greenWasteOpenAir" name="Green Waste Compost (Open Air)" fill="#22c55e" minPointSize={2} />
                                 <Bar dataKey="foodWasteAnaerobic" name="Food Waste Digested (Anaerobic)" fill="#10b981" minPointSize={2} />
                                 <Bar dataKey="foodWasteOpenAir" name="Food Waste Compost (Open Air)" fill="#4ade80" minPointSize={2} />
-                            </BarChart>
-                        </ResponsiveContainer>
-                    </div>
-                );
-            case 'breakdown':
-                return (
-                    <div style={{ width: '100%', height: 450 }}>
-                        {chartHeader}
-                        <ResponsiveContainer width="100%" height={400}>
-                            <BarChart data={summaryData} margin={{ top: 20, right: 30, left: 40, bottom: 20 }}>
-                                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                                <XAxis dataKey="month" />
-                                <YAxis label={{ value: 'Weight (kg)', angle: -90, position: 'insideLeft', offset: -10 }} />
-                                <Tooltip formatter={tooltipFormatter} />
-                                <Legend />
+                            </>
+                        )}
+                        {activeMainTab === 'breakdown' && (
+                            <>
                                 <Bar dataKey="foodWasteOpenAir" name="Food Waste Composted (Open Air)" fill="#4ade80" minPointSize={2} />
                                 <Bar dataKey="foodWasteAnaerobic" name="Food Waste Digested (Anaerobic)" fill="#10b981" minPointSize={2} />
                                 <Bar dataKey="greenWasteOpenAir" name="Green Waste Composted (Open Air)" fill="#22c55e" minPointSize={2} />
                                 <Bar dataKey="textileWaste" name="Collection of Textile Waste" fill="#6366f1" minPointSize={2} />
                                 <Bar dataKey="recyclables" name="Collection of Recyclable Materials" fill="#3b82f6" minPointSize={2} />
-                            </BarChart>
-                        </ResponsiveContainer>
-                    </div>
-                );
-        }
+                            </>
+                        )}
+                    </BarChart>
+                </ResponsiveContainer>
+            </div>
+        );
     };
 
     const tabButtonStyle = (isActive: boolean) => ({
-        padding: '0.75rem 1.5rem',
+        padding: '0.6rem 1.25rem',
         cursor: 'pointer',
         borderBottom: isActive ? '3px solid var(--sidebar-primary)' : '3px solid transparent',
         color: isActive ? 'var(--sidebar-primary)' : 'var(--text)',
@@ -291,31 +270,31 @@ const Dashboard: React.FC = () => {
         borderTop: 'none',
         borderLeft: 'none',
         borderRight: 'none',
-        fontSize: '1rem',
+        fontSize: '0.95rem',
         transition: 'all 0.2s ease',
         outline: 'none'
     });
 
     const subTabButtonStyle = (isActive: boolean) => ({
-        padding: '0.4rem 1rem',
+        padding: '0.35rem 0.8rem',
         cursor: 'pointer',
         borderRadius: '0.5rem',
         backgroundColor: isActive ? 'var(--sidebar-primary)' : 'transparent',
         color: isActive ? 'white' : 'var(--text)',
         border: isActive ? '1px solid var(--sidebar-primary)' : '1px solid var(--border)',
-        fontSize: '0.875rem',
+        fontSize: '0.85rem',
         fontWeight: 500,
         transition: 'all 0.2s ease'
     });
 
     const exportButtonStyle = {
-        padding: '0.4rem 0.75rem',
+        padding: '0.35rem 0.75rem',
         cursor: 'pointer',
         borderRadius: '0.5rem',
         backgroundColor: 'white',
         color: 'var(--sidebar-primary)',
         border: '1px solid var(--sidebar-primary)',
-        fontSize: '0.875rem',
+        fontSize: '0.85rem',
         fontWeight: 500,
         display: 'flex',
         alignItems: 'center',
@@ -326,42 +305,42 @@ const Dashboard: React.FC = () => {
     if (loading) return <div style={{ padding: '2rem', textAlign: 'center' }}>Loading dashboard data...</div>;
 
     return (
-        <div style={{ padding: '1rem' }}>
-            <div style={{ marginBottom: '1.5rem' }}>
-                <h2 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 700 }}>Overview</h2>
+        <div style={{ padding: '0.75rem' }}>
+            <div style={{ marginBottom: '1rem' }}>
+                <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 700 }}>Overview</h2>
             </div>
 
             {/* Stats Overview */}
             <div style={{ 
                 display: 'grid', 
-                gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', 
-                gap: '1rem',
-                marginBottom: '1.5rem'
+                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', 
+                gap: '0.75rem',
+                marginBottom: '1rem'
             }}>
                 {metrics.map((stat, index) => (
                     <div key={index} className="dashboard-card" style={{ 
                         display: 'flex', 
                         alignItems: 'center', 
-                        gap: '1rem',
-                        padding: '0.75rem 1rem',
+                        gap: '0.75rem',
+                        padding: '0.6rem 0.8rem',
                         margin: 0
                     }}>
                         <div style={{ 
-                            fontSize: '1.5rem', 
+                            fontSize: '1.25rem', 
                             backgroundColor: 'var(--accent-bg)', 
-                            padding: '0.5rem', 
-                            borderRadius: '0.75rem',
+                            padding: '0.4rem', 
+                            borderRadius: '0.6rem',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            width: '40px',
-                            height: '40px'
+                            width: '36px',
+                            height: '36px'
                         }}>
                             {stat.icon}
                         </div>
                         <div>
-                            <p style={{ margin: 0, opacity: 0.7, fontSize: '0.75rem', fontWeight: 500 }}>{stat.label}</p>
-                            <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 700 }}>{stat.value}</h3>
+                            <p style={{ margin: 0, opacity: 0.7, fontSize: '0.7rem', fontWeight: 500 }}>{stat.label}</p>
+                            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>{stat.value}</h3>
                         </div>
                     </div>
                 ))}
@@ -382,53 +361,53 @@ const Dashboard: React.FC = () => {
                     </button>
                 </div>
 
-                <div style={{ padding: '1.5rem' }}>
+                <div style={{ padding: '1rem' }}>
                     {/* Controls Row: Sub-tabs and Year Filter */}
                     <div style={{ 
                         display: 'flex', 
                         justifyContent: 'space-between', 
                         alignItems: 'center',
-                        marginBottom: '2rem',
+                        marginBottom: '1.25rem',
                         flexWrap: 'wrap',
-                        gap: '1rem'
+                        gap: '0.75rem'
                     }}>
                         {/* Left Side: Sub-tabs and Export */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                            <div style={{ display: 'flex', gap: '0.5rem', backgroundColor: '#f1f5f9', padding: '0.25rem', borderRadius: '0.6rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                            <div style={{ display: 'flex', gap: '0.4rem', backgroundColor: '#f1f5f9', padding: '0.2rem', borderRadius: '0.5rem' }}>
                                 <button style={subTabButtonStyle(activeSubTab === 'table')} onClick={() => setActiveSubTab('table')}>
-                                    📊 Table View
+                                    📊 Table
                                 </button>
                                 <button style={subTabButtonStyle(activeSubTab === 'graph')} onClick={() => setActiveSubTab('graph')}>
-                                    📈 Graphical View
+                                    📈 Graph
                                 </button>
                             </div>
 
                             {activeSubTab === 'graph' ? (
                                 <button style={exportButtonStyle} onClick={handleDownloadPNG}>
-                                    📷 Export as PNG
+                                    📷 Export
                                 </button>
                             ) : (
                                 <button style={exportButtonStyle} onClick={handleCopyTable}>
-                                    📋 Copy Table
+                                    📋 Copy
                                 </button>
                             )}
                         </div>
 
                         {/* Right Side: Year Filter */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                            <label htmlFor="year-filter" style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text)' }}>
-                                Filter by Year:
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <label htmlFor="year-filter" style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--text)' }}>
+                                Year:
                             </label>
                             <select 
                                 id="year-filter"
                                 value={selectedYear} 
                                 onChange={(e) => setSelectedYear(e.target.value)}
                                 style={{
-                                    padding: '0.4rem 0.75rem',
+                                    padding: '0.3rem 0.6rem',
                                     borderRadius: '0.5rem',
                                     border: '1px solid var(--border)',
                                     backgroundColor: 'white',
-                                    fontSize: '0.875rem',
+                                    fontSize: '0.8rem',
                                     cursor: 'pointer',
                                     outline: 'none'
                                 }}
@@ -439,7 +418,7 @@ const Dashboard: React.FC = () => {
                     </div>
 
                     {/* Content Area */}
-                    <div style={{ minHeight: '400px' }}>
+                    <div style={{ minHeight: '300px' }}>
                         {activeSubTab === 'table' ? (
                             <div ref={tableRef} style={{ overflowX: 'auto' }}>
                                 {renderTable()}
