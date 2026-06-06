@@ -4,6 +4,8 @@ import ProtectedRoute from '../components/ProtectedRoute';
 
 import { MainLayout } from '../layouts/MainLayout';
 import Dashboard from '../pages/Dashboard';
+import PublicTransparency from '../pages/PublicTransparency';
+import PublicDashboard from '../pages/PublicDashboard';
 import { DataSubmission } from '../pages/DataSubmission.tsx';
 import { SubmissionList } from '../pages/SubmissionList';
 import { SubmissionDetails } from '../pages/SubmissionDetails';
@@ -29,6 +31,8 @@ const AppRoutes = () => {
                 return 'Submission Review';
             case '/data':
                 return 'Data Management';
+            case '/transparency':
+                return 'Public Transparency';
             case '/audit-logs':
                 return 'Audit Logs';
             case '/settings':
@@ -63,6 +67,7 @@ const AppRoutes = () => {
             <Route path="/login" element={<Login />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/public-dashboard" element={<PublicDashboard />} />
 
             {/* Authenticated Layout Wrapper */}
             <Route element={<MainLayout headerTitle={getTitle()} />}>
@@ -86,6 +91,7 @@ const AppRoutes = () => {
                     <Route path="/approve/batch/:batchId" element={<SubmissionDetails />} />
                     <Route path="/data" element={<DataManagement />} />
                     <Route path="/audit-logs" element={<AuditLogs />} />
+                    <Route path="/transparency" element={<PublicTransparency />} />
                 </Route>
 
                 {/* SUPER ADMIN ONLY */}

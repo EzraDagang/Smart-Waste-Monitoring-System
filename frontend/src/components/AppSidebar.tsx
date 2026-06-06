@@ -12,6 +12,7 @@ export const Sidebar = () => {
         { name: 'Data Submission', path: '/submit', roles: ['ptj', 'admin', 'super_admin'] },
         { name: 'Submission Review', path: '/approve', roles: ['admin', 'super_admin'] },
         { name: 'Data Management', path: '/data', roles: ['admin', 'super_admin'] },
+        { name: 'Public Transparency', path: '/transparency', roles: ['admin', 'super_admin'] },
         { name: 'Account Settings', path: '/settings', roles: ['super_admin'] },
         { name: 'Audit Logs', path: '/audit-logs', roles: ['admin', 'super_admin'] },
     ];
