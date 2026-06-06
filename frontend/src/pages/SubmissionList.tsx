@@ -43,14 +43,23 @@ export const SubmissionList = () => {
                         <div className="d-flex gap-4 gap-md-5 align-items-center ms-2">
                             {/* ID Box */}
                             <div className="text-center">
-                                <span className="d-block text-uppercase" style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text)', opacity:1 }}>{String(item.id)}</span>
-                                {/*<span className="fw-bold" style={{ color: 'var(--text-h)', fontSize: '1rem' }}>*/}
-                                {/*    */}
-                                {/*</span>*/}
+                                <span className="d-block text-uppercase" style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text)', opacity:1 }}>
+                                    {item.is_batch ? '📦 BATCH' : `📝 ${String(item.id)}`}
+                                </span>
                             </div>
 
                             {/* Vertical Divider */}
                             <div className="vr d-none d-sm-block" style={{ height: '2px', opacity: 0.2   , backgroundColor: "black" }}></div>
+
+                            {/* Type/Count Group */}
+                            {item.is_batch && (
+                                <div style={{marginTop: '5px'}}>
+                                    <small className="d-block text-uppercase mb-1" style={{ fontSize: '1rem', fontWeight: 500, color: '#000000', opacity: 1 }}>Records: </small>
+                                    <span className="fw-medium" style={{ color: 'var(--text-h)' }}>
+                                        {item.record_count} items
+                                    </span>
+                                </div>
+                            )}
 
                             {/* Date Group */}
                             <div style={{marginTop: '5  px'}}>
@@ -73,7 +82,7 @@ export const SubmissionList = () => {
 
                         {/* Action Button (Using your Sidebar Primary Green) */}
                         <Link
-                            to={`/approve/${item.id}`}
+                            to={item.is_batch ? `/approve/batch/${item.batch_id}` : `/approve/${item.id}`}
                             className="btn-action btn-review"
                             style={{
                                 display: 'inline-flex',

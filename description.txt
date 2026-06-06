@@ -1,0 +1,49 @@
+ACCEPTED VALUES FOR WASTE SUBMISSION
+
+Main Disposal Methods:
+- Composting
+- Anaerobic Digestion
+- Recycling
+- Landfill
+
+Main Collection Areas:
+- 1st Residential College (Kolej Kediaman Tuanku Abdul Rahman)
+- 2nd Residential College (Kolej Kediaman Tuanku Bahiyah)
+- 3rd Residential College (Kolej Kediaman Tuanku Kurshiah)
+- 4th Residential College (Kolej Kediaman Bestari)
+- 5th Residential College (Kolej Kediaman Dayasari)
+- 6th Residential College (Kolej Kediaman Ibnu Sina)
+- 7th Residential College (Kolej Kediaman Za'ba)
+- 8th Residential College (Kolej Kediaman Kinabalu)
+- 9th Residential College (Kolej Kediaman Tun Syed Zahiruddin)
+- 10th Residential College (Kolej Kediaman Tun Ahmad Zaidi)
+- 11th Residential College (Kolej Kediaman Ungku Aziz)
+- 12th Residential College (Kolej Kediaman Raja Dr. Nazrin Shah)
+- 13th Residential College (KK13)
+- Faculty of Computer Science and Information Technology (FCSIT/FSKTM)
+- Faculty of Engineering
+- Faculty of Science
+- Faculty of Medicine
+- Faculty of Dentistry
+- Faculty of Pharmacy
+- Faculty of Law
+- Faculty of Business and Economics
+- Faculty of Built Environment
+- Faculty of Arts and Social Sciences
+- Faculty of Languages and Linguistics
+- Faculty of Education
+- Academy of Islamic Studies
+- Academy of Malay Studies
+- Centre for Foundation Studies (PASUM)
+- Sports and Exercise Sciences Centre
+- Cultural Centre (Pusat Kebudayaan)
+- Universiti Malaya Centre for Continuing Education (UMCCeD)
+- Chancellery (Pansor)
+- Universiti Malaya Medical Centre (UMMC/PPUM)
+- Main Library (Universiti Malaya Library)
+- Institute for Advanced Studies (IAS)
+- Asia-Europe Institute (AEI)
+- International Institute of Public Policy and Management (INPUMA)
+- Perdanasiswa Complex (Student Affairs Department/HEP)
+- Dewan Tunku Canselor (DTC)
+- UM Arena Complex / Varsity Stadium
