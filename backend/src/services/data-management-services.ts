@@ -20,15 +20,25 @@ class DataManagementServices {
             filters.forEach(f => {
                 if (!f.field || !f.value) return;
                 
+                // Handle ID field separately for exact match (UUID compatibility)
+                if (f.field === 'id') {
+                    query = query.eq('id', f.value);
+                    return;
+                }
+
                 // Determine if it's a numeric field or text field to apply correct Supabase filter
                 const isNumeric = !['id', 'main_disposal_method', 'main_collection_area', 'data_resource', 'reviewed_by', 'submitted_by', 'date'].includes(f.field);
                 
-                if (isNumeric || f.field === 'date') {
+                if (isNumeric) {
                     if (f.operator === '>') query = query.gt(f.field, f.value);
                     else if (f.operator === '<') query = query.lt(f.field, f.value);
                     else if (f.operator === '=') query = query.eq(f.field, f.value);
+                } else if (f.field === 'date') {
+                    if (f.operator === '>') query = query.gt('date', f.value);
+                    else if (f.operator === '<') query = query.lt('date', f.value);
+                    else if (f.operator === '=') query = query.eq('date', f.value);
                 } else {
-                    // For text fields like ID or names, we use partial match (ilike)
+                    // For other text fields, we use partial match (ilike)
                     query = query.ilike(f.field, `%${f.value}%`);
                 }
             });
@@ -158,7 +168,8 @@ class DataManagementServices {
         await AuditService.logAction({
             performed_by: performedBy,
             action_type: 'DELETE',
-            record_id: id
+            record_id: id,
+            old_data: { restore: false }
         });
         log('deleteData', 'INFO', `Successfully deleted data for id: ${id}`);
         return true;
@@ -202,7 +213,8 @@ class DataManagementServices {
         await AuditService.logAction({
             performed_by: performedBy,
             action_type: 'DELETE',
-            record_id: ids
+            record_id: ids,
+            old_data: { restore: false }
         });
         
         log('deleteMultipleData', 'INFO', `Successfully deleted data for ids: ${ids.join(', ')}`);

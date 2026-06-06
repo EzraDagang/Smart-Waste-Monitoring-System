@@ -48,6 +48,7 @@ export const DataManagement = () => {
     const [countdown, setCountdown] = useState(3);
     const [isInsertModalOpen, setIsInsertModalOpen] = useState(false);
     const [newRowData, setNewRowData] = useState<any>({});
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
     // Pagination State
     const [currentPage, setCurrentPage] = useState(1);
@@ -107,14 +108,22 @@ export const DataManagement = () => {
     }, [fetchData]);
 
     const handleInsert = async () => {
-        const dataToSubmit = {
-            ...newRowData,
-            date: new Date().toISOString().split('T')[0]
-        };
-        await addData(dataToSubmit, user?.email || 'System');
-        setNewRowData({});
-        setIsInsertModalOpen(false);
-        fetchData();
+        if (isSubmitting) return;
+        setIsSubmitting(true);
+        try {
+            const dataToSubmit = {
+                ...newRowData,
+                date: new Date().toISOString().split('T')[0]
+            };
+            await addData(dataToSubmit, user?.email || 'System');
+            setNewRowData({});
+            setIsInsertModalOpen(false);
+            await fetchData();
+        } catch (error) {
+            console.error("Error inserting data:", error);
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     const toggleField = async (field: string) => {
@@ -132,36 +141,65 @@ export const DataManagement = () => {
     };
 
     const handleConfirm = async () => {
-        if (!modalConfig) return;
-        switch (modalConfig.action) {
-            case 'edit': await updateData(modalConfig.data.id, modalConfig.data.updatedData, user?.email || 'System'); await fetchData(); break;
-            case 'delete': await deleteData(modalConfig.data.id, user?.email || 'System'); await fetchData(); break;
-            case 'deleteMultiple': await deleteMultipleData(modalConfig.data.ids, user?.email || 'System'); setSelectedIds([]); await fetchData(); break;
+        if (!modalConfig || isSubmitting) return;
+        setIsSubmitting(true);
+        try {
+            switch (modalConfig.action) {
+                case 'edit': await updateData(modalConfig.data.id, modalConfig.data.updatedData, user?.email || 'System'); await fetchData(); break;
+                case 'delete': await deleteData(modalConfig.data.id, user?.email || 'System'); await fetchData(); break;
+                case 'deleteMultiple': await deleteMultipleData(modalConfig.data.ids, user?.email || 'System'); setSelectedIds([]); await fetchData(); break;
+            }
+            setModalConfig(null);
+            setCountdown(3);
+        } catch (error) {
+            console.error("Error confirming action:", error);
+        } finally {
+            setIsSubmitting(false);
         }
-        setModalConfig(null);
-        setCountdown(3);
     };
 
-    const handleCancel = () => { setModalConfig(null); setCountdown(3); };
+    const handleCancel = () => { if (!isSubmitting) { setModalConfig(null); setCountdown(3); } };
     const handleDelete = (id: string) => setModalConfig({ isOpen: true, action: 'delete', data: { id }, message: `Are you sure you want to delete record ${id}?` });
     const handleDeleteSelected = () => setModalConfig({ isOpen: true, action: 'deleteMultiple', data: { ids: selectedIds }, message: `Are you sure you want to delete ${selectedIds.length} records?` });
 
     const handleEditSave = async (id: string, field: string) => {
+        if (isSubmitting || !editingCell) return;
+        
         const itemToUpdate = data.find(item => item.id === id);
-        if (itemToUpdate && itemToUpdate[field] !== editValue) {
-            await updateData(id, { ...itemToUpdate, [field]: editValue }, user?.email || 'System');
-
-            // Update local state directly to prevent re-fetch and maintain row order
-            const updatedData = data.map(item => item.id === id ? { ...item, [field]: editValue } : item);
-            setData(updatedData);
-            setFilteredData(updatedData);
+        if (!itemToUpdate) {
+            setEditingCell(null);
+            return;
         }
+
+        // Determine if value actually changed (handling potential type mismatches)
+        const oldValue = itemToUpdate[field];
+        const fieldConfig = ALL_FIELDS.find(f => f.value === field);
+        const isNumber = fieldConfig?.type === 'number';
+        const newValue = isNumber ? parseFloat(editValue) : editValue;
+
+        if (oldValue !== newValue && !(isNumber && isNaN(newValue as number) && isNaN(oldValue as number))) {
+            setIsSubmitting(true);
+            try {
+                await updateData(id, { ...itemToUpdate, [field]: newValue }, user?.email || 'System');
+
+                // Update local state directly to prevent re-fetch and maintain row order
+                const updatedData = data.map(item => item.id === id ? { ...item, [field]: newValue } : item);
+                setData(updatedData);
+                setFilteredData(updatedData);
+            } catch (error) {
+                console.error("Error saving edit:", error);
+                await fetchData(); // Refresh on error
+            } finally {
+                setIsSubmitting(false);
+            }
+        }
+        
         setEditingCell(null);
         setEditValue('');
     };
 
     const handleCellDoubleClick = (id: string, field: string, value: string) => {
-        if (NON_EDITABLE_FIELDS.includes(field)) return;
+        if (NON_EDITABLE_FIELDS.includes(field) || isSubmitting) return;
         setEditingCell({ id, field });
         setEditValue(value);
     };
@@ -180,9 +218,26 @@ export const DataManagement = () => {
 
     const renderCellContent = (item: any, column: typeof COLUMNS[0], index: number) => {
         if (column.key === 'index') return (currentPage - 1) * pageSize + index + 1;
-        if (column.key === 'actions') return <button className="btn-action btn-reject" onClick={() => handleDelete(item.id)}>Delete</button>;
+        if (column.key === 'actions') return <button className="btn-action btn-reject" onClick={() => handleDelete(item.id)} disabled={isSubmitting}>Delete</button>;
         if (editingCell?.id === item.id && editingCell?.field === column.key) return (
-            <input value={editValue} onChange={(e) => setEditValue(e.target.value)} onBlur={() => handleEditSave(item.id, column.key)} onKeyDown={(e) => { if (e.key === 'Enter') handleEditSave(item.id, column.key); }} autoFocus />
+            <input 
+                value={editValue} 
+                onChange={(e) => setEditValue(e.target.value)} 
+                onBlur={() => !isSubmitting && handleEditSave(item.id, column.key)} 
+                onKeyDown={(e) => { 
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleEditSave(item.id, column.key); 
+                    }
+                    if (e.key === 'Escape') {
+                        setEditingCell(null);
+                        setEditValue('');
+                    }
+                }} 
+                autoFocus 
+                disabled={isSubmitting}
+            />
         );
         return <div onDoubleClick={() => !NON_EDITABLE_FIELDS.includes(column.key) && handleCellDoubleClick(item.id, column.key, item[column.key])}>{item[column.key]}</div>;
     };
@@ -290,9 +345,19 @@ export const DataManagement = () => {
                                         style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
                                     >
                                         <option value="">Select Operation</option>
-                                        <option value=">">Greater Than</option>
-                                        <option value="<">Smaller Than</option>
-                                        <option value="=">Equal</option>
+                                        {fieldType === 'date' ? (
+                                            <>
+                                                <option value=">">After</option>
+                                                <option value="<">Before</option>
+                                                <option value="=">On</option>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <option value=">">Greater Than</option>
+                                                <option value="<">Smaller Than</option>
+                                                <option value="=">Equal</option>
+                                            </>
+                                        )}
                                     </select>
                                 )}
 
