@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext.tsx';
 
 export const DataSubmission = () => {
     const { user } = useAuth();
-    const [activeTab, setActiveTab] = useState<'submit' | 'history'>('submit');
+    const [activeTab, setActiveTab] = useState<'submit' | 'upload' | 'history'>('submit');
     const [history, setHistory] = useState<any[]>([]);
     const [config, setConfig] = useState<Record<string, boolean>>({});
 
@@ -71,7 +71,14 @@ export const DataSubmission = () => {
         }
     };
 
-    const tabStyle = (tab: 'submit' | 'history') => ({
+    const handleDownloadTemplate = () => {
+        const a = document.createElement('a');
+        a.href = '/template.zip';
+        a.download = 'waste_submission_template.zip';
+        a.click();
+    };
+
+    const tabStyle = (tab: 'submit' | 'upload' | 'history') => ({
         padding: '0.75rem 1.5rem',
         cursor: 'pointer',
         borderBottom: activeTab === tab ? '3px solid var(--sidebar-primary)' : '3px solid transparent',
@@ -89,6 +96,7 @@ export const DataSubmission = () => {
         <div className="dashboard-card">
             <div style={{ display: 'flex', gap: '1rem', borderBottom: '1px solid var(--border)', marginBottom: '2rem' }}>
                 <button style={tabStyle('submit')} onClick={() => setActiveTab('submit')}>Submission Form</button>
+                <button style={tabStyle('upload')} onClick={() => setActiveTab('upload')}>Upload CSV</button>
                 <button style={tabStyle('history')} onClick={() => setActiveTab('history')}>Previous Submissions</button>
             </div>
 
@@ -176,9 +184,24 @@ export const DataSubmission = () => {
                             Submit
                         </button>
                     </div>
-                    <div className="upload-box">
+                </div>
+            )}
+
+            {activeTab === 'upload' && (
+                <div style={{ textAlign: 'center' }}>
+                    <div className="upload-box" style={{ width: '100%', maxWidth: '600px', margin: '0 auto 1.5rem auto' }}>
                         <p>Click to upload CSV</p>
                     </div>
+                    <button 
+                        onClick={handleDownloadTemplate} 
+                        className="btn-action"
+                        style={{ backgroundColor: '#ffffff', color: 'var(--sidebar-primary)', border: '1px solid var(--sidebar-primary)' }}
+                    >
+                        📥 Download Template Package
+                    </button>
+                    <p style={{ marginTop: '1rem', fontSize: '0.85rem', color: '#666' }}>
+                        This package contains the CSV template and a description file for accepted disposal methods and collection areas.
+                    </p>
                 </div>
             )}
 
