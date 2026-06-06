@@ -1,6 +1,7 @@
 import express from "express";
 let router = express.Router();
 import configServices from "../services/config-services.js";
+import { isStaff } from "../middleware/authMiddleware.js";
 
 router.get("/:key", async (req, res) => {
     try {
@@ -13,7 +14,7 @@ router.get("/:key", async (req, res) => {
     }
 });
 
-router.post("/:key", async (req, res) => {
+router.post("/:key", isStaff, async (req, res) => {
     try {
         const { key } = req.params;
         const { value } = req.body;
