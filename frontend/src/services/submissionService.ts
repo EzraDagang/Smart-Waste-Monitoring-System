@@ -60,3 +60,11 @@ export const getSubmissionById = async (id: string) => {
     }
     return response.json();
 };
+
+export const getBatchSubmissions = async (batchId: string) => {
+    const response = await fetch(`${API_BASE_URL}/submissions/batch/${batchId}`);
+    if (!response.ok) {
+        throw new Error('Failed to fetch batch submissions');
+    }
+    return response.json();
+};

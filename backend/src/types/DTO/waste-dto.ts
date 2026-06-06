@@ -23,6 +23,7 @@ export interface WasteSubmission {
     // Metadata
     main_disposal_method: string;
     main_collection_area: string;
+    batch_id?: string | null;
     data_resource: 'Manual Entry' | 'Automated';
     status: SubmissionStatus;
     reviewed_by: string | null;

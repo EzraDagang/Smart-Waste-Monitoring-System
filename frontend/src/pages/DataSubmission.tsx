@@ -124,7 +124,6 @@ export const DataSubmission = () => {
     };
 
     const validateCSV = (text: string): { data: any[], errors: { row: string, message: string }[] } => {
-        // ... (validateCSV implementation remains the same as previous step, just ensure it's here)
         const lines = text.split('\n').map(l => l.trim()).filter(line => line !== '');
         const errors: { row: string, message: string }[] = [];
         
@@ -198,7 +197,7 @@ export const DataSubmission = () => {
                         }
                     }
                 } 
- else if (header === 'main_disposal_method') {
+                else if (header === 'main_disposal_method') {
                     if (!allowedMethods.includes(val)) { errors.push({ row: rowLabel, message: `Invalid main_disposal_method "${val}". Allowed: ${allowedMethods.join(', ')}.` }); rowHasError = true; }
                     else row[header] = val;
                 } else if (header === 'main_collection_area') {
@@ -229,10 +228,13 @@ export const DataSubmission = () => {
             }
 
             try {
+                // Generate a unique batch ID for this upload
+                const batchId = `BATCH-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+                
                 for (const row of data) {
-                    await submitData(row, user?.email || 'Unknown');
+                    await submitData({ ...row, batch_id: batchId }, user?.email || 'Unknown');
                 }
-                alert(`Successfully uploaded ${data.length} records!`);
+                alert(`Successfully uploaded batch with ${data.length} records!`);
                 handleRemoveFile();
                 setActiveTab('history');
             } catch (err: any) {
@@ -465,16 +467,22 @@ export const DataSubmission = () => {
                 <table className="data-table">
                     <thead>
                         <tr>
-                            <th>ID</th>
+                            <th>Submission Type</th>
                             <th>Date</th>
                             <th>Status</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {history.map(item => (
-                            <tr key={item.id}>
-                                <td>{item.id}</td>
+                        {history.map((item, idx) => (
+                            <tr key={item.batch_id || item.id || idx}>
+                                <td style={{ fontWeight: 500 }}>
+                                    {item.is_batch ? (
+                                        <span>📦 Batch Upload ({item.record_count} records)</span>
+                                    ) : (
+                                        <span>📝 Manual Submission</span>
+                                    )}
+                                </td>
                                 <td>{item.date}</td>
                                 <td>
                                     <span style={{
@@ -493,7 +501,12 @@ export const DataSubmission = () => {
                                     </span>
                                 </td>
                                 <td>
-                                    <Link to={`/view/${item.id}`} className="btn-action">View</Link>
+                                    <Link 
+                                        to={item.is_batch ? `/view/batch/${item.batch_id}` : `/view/${item.id}`} 
+                                        className="btn-action"
+                                    >
+                                        View
+                                    </Link>
                                 </td>
                             </tr>
                         ))}
@@ -502,4 +515,4 @@ export const DataSubmission = () => {
             )}
         </div>
     );
-    };
+};

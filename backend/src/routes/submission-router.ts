@@ -37,6 +37,16 @@ router.get("/pending", async (req, res) => {
     res.json(submissions);
 });
 
+router.get("/batch/:batchId", async (req, res) => {
+    try {
+        const { batchId } = req.params;
+        const submissions = await submissionServices.getBatchSubmissions(batchId);
+        res.json(submissions);
+    } catch (error) {
+        res.status(500).json({ error: "Failed to fetch batch submissions" });
+    }
+});
+
 router.get("/:id", async (req, res) => {
     const { id } = req.params;
     const submission = await submissionServices.getSubmissions(id)

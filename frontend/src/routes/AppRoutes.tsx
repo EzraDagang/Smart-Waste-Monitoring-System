@@ -74,6 +74,7 @@ const AppRoutes = () => {
                     } />
                     <Route path="/submit" element={<DataSubmission />} />
                     <Route path="/view/:id" element={<SubmissionView />} />
+                    <Route path="/view/batch/:batchId" element={<SubmissionView />} />
                 </Route>
 
                 {/* ADMIN & SUPER ADMIN ONLY */}
@@ -82,6 +83,7 @@ const AppRoutes = () => {
                         but for now, '/' serves as the dashboard for admins. */}
                     <Route path="/approve" element={<SubmissionList />} />
                     <Route path="/approve/:id" element={<SubmissionDetails />} />
+                    <Route path="/approve/batch/:batchId" element={<SubmissionDetails />} />
                     <Route path="/data" element={<DataManagement />} />
                     <Route path="/audit-logs" element={<AuditLogs />} />
                 </Route>
