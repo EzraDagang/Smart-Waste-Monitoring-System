@@ -237,49 +237,57 @@ class DataManagementServices {
         }
 
         // Aggregate by Month only
+        const monthNames = [
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"
+        ];
+        
         const summary: Record<string, any> = {};
+
+        // Initialize all 12 months
+        monthNames.forEach((month, index) => {
+            summary[month] = {
+                month,
+                monthIndex: index,
+                foodWaste: 0,
+                greenWaste: 0,
+                textileWaste: 0,
+                recyclables: 0,
+                wetWaste: 0,
+                dryWaste: 0,
+                wasteComposted: 0,
+                wasteToLandfill: 0,
+                // Specific fields for Tab 2
+                greenWasteOpenAir: 0,
+                foodWasteAnaerobic: 0,
+                foodWasteOpenAir: 0
+            };
+        });
 
         data.forEach(entry => {
             const date = new Date(entry.date);
-            const month = date.toLocaleString('default', { month: 'long' });
-            const key = month; // Changed key to month only
+            const monthIndex = date.getMonth();
+            const key = monthNames[monthIndex];
 
-            if (!summary[key]) {
-                summary[key] = {
-                    month,
-                    monthIndex: date.getMonth(),
-                    foodWaste: 0,
-                    greenWaste: 0,
-                    textileWaste: 0,
-                    recyclables: 0,
-                    wetWaste: 0,
-                    dryWaste: 0,
-                    wasteComposted: 0,
-                    wasteToLandfill: 0,
-                    // Specific fields for Tab 2
-                    greenWasteOpenAir: 0,
-                    foodWasteAnaerobic: 0,
-                    foodWasteOpenAir: 0
-                };
+            if (summary[key]) {
+                summary[key].foodWaste += (parseFloat(entry.food_waste_compost_open_air) || 0) + 
+                                         (parseFloat(entry.food_waste_anaerobic_digestion) || 0);
+                summary[key].greenWaste += (parseFloat(entry.green_waste_compost_open_air) || 0) + 
+                                          (parseFloat(entry.dry_waste_landscape) || 0);
+                summary[key].textileWaste += parseFloat(entry.textile_waste_recycled_reused) || 0;
+                summary[key].recyclables += parseFloat(entry.waste_separated_collected) || 0;
+                
+                // New metrics
+                summary[key].wetWaste += parseFloat(entry.wet_waste_mix) || 0;
+                summary[key].dryWaste += parseFloat(entry.dry_waste_landscape) || 0;
+                summary[key].wasteComposted += parseFloat(entry.waste_composted) || 0;
+                summary[key].wasteToLandfill += parseFloat(entry.waste_to_landfill) || 0;
+
+                // Tab 2 Specific fields
+                summary[key].greenWasteOpenAir += parseFloat(entry.green_waste_compost_open_air) || 0;
+                summary[key].foodWasteAnaerobic += parseFloat(entry.food_waste_anaerobic_digestion) || 0;
+                summary[key].foodWasteOpenAir += parseFloat(entry.food_waste_compost_open_air) || 0;
             }
-
-            summary[key].foodWaste += (parseFloat(entry.food_waste_compost_open_air) || 0) + 
-                                     (parseFloat(entry.food_waste_anaerobic_digestion) || 0);
-            summary[key].greenWaste += (parseFloat(entry.green_waste_compost_open_air) || 0) + 
-                                      (parseFloat(entry.dry_waste_landscape) || 0);
-            summary[key].textileWaste += parseFloat(entry.textile_waste_recycled_reused) || 0;
-            summary[key].recyclables += parseFloat(entry.waste_separated_collected) || 0;
-            
-            // New metrics
-            summary[key].wetWaste += parseFloat(entry.wet_waste_mix) || 0;
-            summary[key].dryWaste += parseFloat(entry.dry_waste_landscape) || 0;
-            summary[key].wasteComposted += parseFloat(entry.waste_composted) || 0;
-            summary[key].wasteToLandfill += parseFloat(entry.waste_to_landfill) || 0;
-
-            // Tab 2 Specific fields
-            summary[key].greenWasteOpenAir += parseFloat(entry.green_waste_compost_open_air) || 0;
-            summary[key].foodWasteAnaerobic += parseFloat(entry.food_waste_anaerobic_digestion) || 0;
-            summary[key].foodWasteOpenAir += parseFloat(entry.food_waste_compost_open_air) || 0;
         });
 
         // Convert to array and sort by month index
