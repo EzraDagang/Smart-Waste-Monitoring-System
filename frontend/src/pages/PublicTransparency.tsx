@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useBlocker } from 'react-router-dom';
 import { getConfig, updateConfig } from '../services/configService';
 
 const CATEGORIES = {
@@ -43,6 +44,29 @@ const PublicTransparency: React.FC = () => {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
 
+    const isDirty = useMemo(() => {
+        if (!savedConfig) return false;
+        return JSON.stringify(config) !== JSON.stringify(savedConfig);
+    }, [config, savedConfig]);
+
+    // Navigation blocker for unsaved changes
+    const blocker = useBlocker(
+        ({ currentLocation, nextLocation }) =>
+            isDirty && currentLocation.pathname !== nextLocation.pathname
+    );
+
+    // Browser-level listener for refresh/close
+    useEffect(() => {
+        const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+            if (isDirty) {
+                e.preventDefault();
+                e.returnValue = '';
+            }
+        };
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+    }, [isDirty]);
+
     useEffect(() => {
         const fetchConfig = async () => {
             try {
@@ -59,11 +83,6 @@ const PublicTransparency: React.FC = () => {
         };
         fetchConfig();
     }, []);
-
-    const isDirty = useMemo(() => {
-        if (!savedConfig) return false;
-        return JSON.stringify(config) !== JSON.stringify(savedConfig);
-    }, [config, savedConfig]);
 
     const handleToggleTab = (tab: string) => {
         setConfig((prev: any) => ({
@@ -105,18 +124,27 @@ const PublicTransparency: React.FC = () => {
         }));
     };
 
-    const handleSave = async () => {
-        if (!isDirty && !saving) return;
+    const handleSave = async (silent = false) => {
+        if (!isDirty && !saving) return true;
         setSaving(true);
         try {
             await updateConfig('public_transparency_config', config);
             setSavedConfig(config);
-            alert('Configuration saved successfully!');
+            if (!silent) alert('Configuration saved successfully!');
+            return true;
         } catch (error) {
             console.error('Failed to save config:', error);
-            alert('Failed to save configuration.');
+            if (!silent) alert('Failed to save configuration.');
+            return false;
         } finally {
             setSaving(false);
+        }
+    };
+
+    const handleSaveAndExit = async () => {
+        const success = await handleSave(true);
+        if (success) {
+            blocker.proceed?.();
         }
     };
 
@@ -126,12 +154,65 @@ const PublicTransparency: React.FC = () => {
 
     return (
         <div style={{ padding: '0.75rem' }}>
+            {blocker.state === 'blocked' && (
+                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+                    <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '1rem', maxWidth: '400px', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)' }}>
+                        <h3 style={{ marginTop: 0, marginBottom: '0.5rem', color: '#111827' }}>Save Configuration?</h3>
+                        <p style={{ color: '#6b7280', marginBottom: '1.5rem', fontSize: '0.95rem' }}>
+                            You have unsaved changes in your configuration. What would you like to do before leaving?
+                        </p>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                            <button 
+                                onClick={handleSaveAndExit}
+                                disabled={saving}
+                                className="nav-button"
+                                style={{ 
+                                    backgroundColor: 'var(--sidebar-primary)', 
+                                    color: 'white', 
+                                    justifyContent: 'center',
+                                    fontWeight: 600,
+                                    padding: '0.6rem'
+                                }}
+                            >
+                                {saving ? 'Saving...' : 'Save & Leave'}
+                            </button>
+                            <button 
+                                onClick={() => blocker.proceed?.()}
+                                className="nav-button"
+                                style={{ 
+                                    backgroundColor: '#fee2e2', 
+                                    color: '#b91c1c', 
+                                    justifyContent: 'center',
+                                    fontWeight: 600,
+                                    padding: '0.6rem'
+                                }}
+                            >
+                                Leave Without Saving
+                            </button>
+                            <button 
+                                onClick={() => blocker.reset?.()}
+                                className="nav-button"
+                                style={{ 
+                                    backgroundColor: 'white', 
+                                    color: '#4b5563', 
+                                    justifyContent: 'center',
+                                    border: '1px solid #d1d5db',
+                                    fontWeight: 600,
+                                    padding: '0.6rem'
+                                }}
+                            >
+                                Cancel & Return
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
             <div style={{ marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
                 <p style={{ color: '#666', margin: 0, fontSize: '0.95rem' }}>
                     Configure what the public can see on the transparency dashboard.
                 </p>
                 <button 
-                    onClick={handleSave} 
+                    onClick={() => handleSave()} 
                     disabled={saving || !isDirty}
                     className="nav-button"
                     style={{ 
