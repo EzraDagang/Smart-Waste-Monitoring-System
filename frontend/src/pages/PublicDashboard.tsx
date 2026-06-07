@@ -352,12 +352,12 @@ const PublicDashboard: React.FC = () => {
                                     <div style={{ display: 'flex', gap: '0.4rem', backgroundColor: '#f1f5f9', padding: '0.2rem', borderRadius: '0.5rem' }}>
                                         {config.enabled_subtabs.includes('table') && (
                                             <button style={subTabButtonStyle(activeSubTab === 'table')} onClick={() => setActiveSubTab('table')}>
-                                                📊 Table
+                                                Table
                                             </button>
                                         )}
                                         {config.enabled_subtabs.includes('graph') && (
                                             <button style={subTabButtonStyle(activeSubTab === 'graph')} onClick={() => setActiveSubTab('graph')}>
-                                                📈 Graph
+                                                Graph
                                             </button>
                                         )}
                                     </div>
@@ -368,7 +368,7 @@ const PublicDashboard: React.FC = () => {
                                         onClick={handleDownloadPNG}
                                         style={{ padding: '0.35rem 0.75rem', borderRadius: '0.5rem', border: '1px solid var(--sidebar-primary)', background: 'white', color: 'var(--sidebar-primary)', fontSize: '0.85rem', cursor: 'pointer' }}
                                     >
-                                        📷 Export PNG
+                                        Export PNG
                                     </button>
                                 )}
                                 {activeSubTab === 'table' && (
@@ -376,7 +376,7 @@ const PublicDashboard: React.FC = () => {
                                         onClick={handleCopyTable}
                                         style={{ padding: '0.35rem 0.75rem', borderRadius: '0.5rem', border: '1px solid var(--sidebar-primary)', background: 'white', color: 'var(--sidebar-primary)', fontSize: '0.85rem', cursor: 'pointer' }}
                                     >
-                                        📋 Copy Table
+                                        Copy Table
                                     </button>
                                 )}
 

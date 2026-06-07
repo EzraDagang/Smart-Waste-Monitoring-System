@@ -71,7 +71,7 @@ export const Sidebar = () => {
                     className="nav-button"
                     style={{ color: '#dc2626', width: '100%', justifyContent: 'flex-start' }}
                 >
-                    🚪 Logout
+                    Logout
                 </button>
             </div>
         </aside>

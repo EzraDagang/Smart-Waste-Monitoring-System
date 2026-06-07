@@ -380,7 +380,7 @@ export const DataSubmission = () => {
                             style={{ display: 'none' }} 
                             onChange={handleFileSelect}
                         />
-                        <div style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>📄</div>
+                        <div style={{ fontSize: '2.5rem', marginBottom: '1rem' }}></div>
                         <p style={{ margin: 0, fontSize: '1.1rem', fontWeight: 500 }}>
                             {selectedFile ? `Selected: ${selectedFile.name}` : 'Drag and drop your CSV here'}
                         </p>
@@ -394,7 +394,7 @@ export const DataSubmission = () => {
                             className="btn-action"
                             style={{ backgroundColor: '#ffffff', color: 'var(--sidebar-primary)', border: '1px solid var(--sidebar-primary)' }}
                         >
-                            📥 Download Template Package
+                            Download Template Package
                         </button>
                         {selectedFile && (
                             <div style={{ display: 'flex', gap: '0.75rem' }}>
@@ -402,14 +402,14 @@ export const DataSubmission = () => {
                                     className="btn-action"
                                     onClick={handleUpload}
                                 >
-                                    🚀 Upload {selectedFile.name}
+                                    Upload {selectedFile.name}
                                 </button>
                                 <button 
                                     className="btn-action"
                                     style={{ backgroundColor: '#fee2e2', color: '#991b1b', border: '1px solid #fee2e2' }}
                                     onClick={handleRemoveFile}
                                 >
-                                    ✖ Remove
+                                    Remove
                                 </button>
                             </div>
                         )}
@@ -430,7 +430,7 @@ export const DataSubmission = () => {
                             margin: '2rem auto 0 auto'
                         }}>
                             <h4 style={{ color: '#991b1b', margin: '0 0 1rem 0', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                ⚠️ Validation Errors ({validationErrors.length})
+                                Validation Errors ({validationErrors.length})
                             </h4>
                             <div style={{ 
                                 maxHeight: '300px', 
@@ -478,9 +478,9 @@ export const DataSubmission = () => {
                             <tr key={item.batch_id || item.id || idx}>
                                 <td style={{ fontWeight: 500 }}>
                                     {item.is_batch ? (
-                                        <span>📦 Batch Upload ({item.record_count} records)</span>
+                                        <span>Batch Upload ({item.record_count} records)</span>
                                     ) : (
-                                        <span>📝 Manual Submission</span>
+                                        <span>Manual Submission</span>
                                     )}
                                 </td>
                                 <td>{item.date}</td>

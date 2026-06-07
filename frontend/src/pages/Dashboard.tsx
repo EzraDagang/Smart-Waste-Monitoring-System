@@ -1,8 +1,7 @@
 import React, { useMemo, useEffect, useState, useRef } from 'react';
 import '../styles/App.css';
 import { getSummaryByYear, getAllData } from '../services/dataManagementService.ts';
-import { 
-    BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
+import {BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts';
 import { toPng } from 'html-to-image';
 import { saveAs } from 'file-saver';
@@ -120,10 +119,10 @@ const Dashboard: React.FC = () => {
 
     const metrics = useMemo(() => {
         if (rawSubmissions.length === 0) return [
-            { label: 'Total Submissions', value: '0', icon: '📝' },
-            { label: 'Pending Reviews', value: '0', icon: '⏳' },
-            { label: 'Total Weight (kg)', value: '0', icon: '⚖️' },
-            { label: 'Active PTJs', value: '0', icon: '🏢' },
+            { label: 'Total Submissions', value: '0', icon: '' },
+            { label: 'Pending Reviews', value: '0', icon: '' },
+            { label: 'Total Weight (kg)', value: '0', icon: '' },
+            { label: 'Active PTJs', value: '0', icon: '' },
         ];
 
         const totalSubmissions = rawSubmissions.length;
@@ -134,10 +133,10 @@ const Dashboard: React.FC = () => {
         const activePTJs = new Set(rawSubmissions.map(d => d.submitted_by)).size;
 
         return [
-            { label: 'Total Submissions', value: totalSubmissions.toString(), icon: '📝' },
-            { label: 'Pending Reviews', value: pendingReviews.toString(), icon: '⏳' },
-            { label: 'Total Weight (kg)', value: totalWeight.toLocaleString(), icon: '⚖️' },
-            { label: 'Active PTJs', value: activePTJs.toString(), icon: '🏢' },
+            { label: 'Total Submissions', value: totalSubmissions.toString(), icon: '' },
+            { label: 'Pending Reviews', value: pendingReviews.toString(), icon: '' },
+            { label: 'Total Weight (kg)', value: totalWeight.toLocaleString(), icon: '' },
+            { label: 'Active PTJs', value: activePTJs.toString(), icon: '' },
         ];
     }, [rawSubmissions]);
 
@@ -358,35 +357,21 @@ const Dashboard: React.FC = () => {
             {/* Stats Overview */}
             <div style={{ 
                 display: 'grid', 
-                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', 
-                gap: '0.75rem',
-                marginBottom: '1rem'
+                gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', 
+                gap: '0.5rem',
+                marginBottom: '0.75rem'
             }}>
                 {metrics.map((stat, index) => (
                     <div key={index} className="dashboard-card" style={{ 
                         display: 'flex', 
-                        alignItems: 'center', 
-                        gap: '0.75rem',
-                        padding: '0.6rem 0.8rem',
-                        margin: 0
+                        flexDirection: 'column',
+                        padding: '0.4rem 0.75rem',
+                        margin: 0,
+                        borderLeft: '3px solid var(--sidebar-primary)',
+                        justifyContent: 'center'
                     }}>
-                        <div style={{ 
-                            fontSize: '1.25rem', 
-                            backgroundColor: 'var(--accent-bg)', 
-                            padding: '0.4rem', 
-                            borderRadius: '0.6rem',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            width: '36px',
-                            height: '36px'
-                        }}>
-                            {stat.icon}
-                        </div>
-                        <div>
-                            <p style={{ margin: 0, opacity: 0.7, fontSize: '0.7rem', fontWeight: 500 }}>{stat.label}</p>
-                            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>{stat.value}</h3>
-                        </div>
+                        <p style={{ margin: 0, color: '#64748b', fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{stat.label}</p>
+                        <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-h)' }}>{stat.value}</h3>
                     </div>
                 ))}
             </div>
@@ -420,20 +405,20 @@ const Dashboard: React.FC = () => {
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                             <div style={{ display: 'flex', gap: '0.4rem', backgroundColor: '#f1f5f9', padding: '0.2rem', borderRadius: '0.5rem' }}>
                                 <button style={subTabButtonStyle(activeSubTab === 'table')} onClick={() => setActiveSubTab('table')}>
-                                    📊 Table
+                                    Table
                                 </button>
                                 <button style={subTabButtonStyle(activeSubTab === 'graph')} onClick={() => setActiveSubTab('graph')}>
-                                    📈 Graph
+                                    Graph
                                 </button>
                             </div>
 
                             {activeSubTab === 'graph' ? (
                                 <button style={exportButtonStyle} onClick={handleDownloadPNG}>
-                                    📷 Export
+                                    Export
                                 </button>
                             ) : (
                                 <button style={exportButtonStyle} onClick={handleCopyTable}>
-                                    📋 Copy
+                                    Copy
                                 </button>
                             )}
                             

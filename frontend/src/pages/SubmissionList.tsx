@@ -44,7 +44,7 @@ export const SubmissionList = () => {
                             {/* ID Box */}
                             <div className="text-center">
                                 <span className="d-block text-uppercase" style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text)', opacity:1 }}>
-                                    {item.is_batch ? '📦 BATCH' : `📝 ${String(item.id)}`}
+                                    {item.is_batch ? 'BATCH' : `${String(item.id)}`}
                                 </span>
                             </div>
 
