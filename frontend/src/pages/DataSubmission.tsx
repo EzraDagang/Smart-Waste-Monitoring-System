@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { submitData, getAllSubmissions } from '../services/submissionService.ts';
-import { getConfig } from '../services/configService.ts';
-import { useAuth } from '../context/AuthContext.tsx';
+import {useEffect, useState} from 'react';
+import {Link, useLocation} from 'react-router-dom';
+import {getAllSubmissions, submitData} from '../services/submissionService.ts';
+import {getConfig} from '../services/configService.ts';
+import {useAuth} from '../context/AuthContext.tsx';
 
 export const DataSubmission = () => {
     const { user } = useAuth();
@@ -219,8 +219,7 @@ export const DataSubmission = () => {
                             rowHasError = true;
                         } else {
                             // Convert to ISO YYYY-MM-DD for backend compatibility
-                            const isoDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-                            row[header] = isoDate;
+                            row[header] = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                         }
                     }
                 } 
