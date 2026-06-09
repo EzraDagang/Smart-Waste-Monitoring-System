@@ -70,22 +70,31 @@ export const DataManagement = () => {
     };
 
     useEffect(() => {
-        getConfig('submissionForm').then(data => setConfig(data)).catch(() => {
-            setConfig({
-                wet_waste_mix: true,
-                dry_waste_landscape: true,
-                food_waste_compost_open_air: true,
-                food_waste_anaerobic_digestion: true,
-                green_waste_compost_open_air: true,
-                textile_waste_recycled_reused: true,
-                waste_separated_collected: true,
-                used_cooking_oil: true,
-                aerobic_composting: true,
-                anaerobic_composting: true,
-                waste_composted: true,
-                waste_to_landfill: true,
+        const DEFAULT_CONFIG = {
+            wet_waste_mix: true,
+            dry_waste_landscape: true,
+            food_waste_compost_open_air: true,
+            food_waste_anaerobic_digestion: true,
+            green_waste_compost_open_air: true,
+            textile_waste_recycled_reused: true,
+            waste_separated_collected: true,
+            used_cooking_oil: true,
+            aerobic_composting: true,
+            anaerobic_composting: true,
+            waste_composted: true,
+            waste_to_landfill: true,
+            main_collection_area: true,
+            main_disposal_method: true,
+        };
+
+        getConfig('submissionForm')
+            .then(data => {
+                // Merge fetched data with defaults to ensure new fields are included
+                setConfig({ ...DEFAULT_CONFIG, ...data });
+            })
+            .catch(() => {
+                setConfig(DEFAULT_CONFIG);
             });
-        });
     }, []);
 
     useEffect(() => {
@@ -127,9 +136,16 @@ export const DataManagement = () => {
     };
 
     const toggleField = async (field: string) => {
+        const oldConfig = { ...config };
         const newConfig = { ...config, [field]: !config[field] };
         setConfig(newConfig);
-        await updateConfig('submissionForm', newConfig);
+        try {
+            await updateConfig('submissionForm', newConfig);
+        } catch (error) {
+            console.error("Error updating config:", error);
+            alert("Failed to update configuration. Reverting change.");
+            setConfig(oldConfig);
+        }
     };
 
     const toggleSelect = (id: string) => {

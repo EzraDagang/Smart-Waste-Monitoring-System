@@ -23,28 +23,16 @@ class ConfigServices {
     async updateConfig(key: string, value: any) {
         log('updateConfig', 'INFO', `Updating config for key: ${key}`);
         
-        const valueToStore = JSON.stringify(value);
-        
-        // Try to update, if not found insert
-        const { data: existing, error: fetchError } = await supabaseAdmin
+        const { error } = await supabaseAdmin
             .from('config')
-            .select('id')
-            .eq('config_key', key)
-            .maybeSingle();
-            
-        if (fetchError) throw fetchError;
+            .upsert(
+                { config_key: key, config_value: value },
+                { onConflict: 'config_key' }
+            );
 
-        if (existing) {
-            const { error: updateError } = await supabaseAdmin
-                .from('config')
-                .update({ config_value: valueToStore })
-                .eq('config_key', key);
-            if (updateError) throw updateError;
-        } else {
-            const { error: insertError } = await supabaseAdmin
-                .from('config')
-                .insert({ config_key: key, config_value: valueToStore });
-            if (insertError) throw insertError;
+        if (error) {
+            log('updateConfig', 'ERROR', `Error upserting config for ${key}`, error);
+            throw error;
         }
         
         log('updateConfig', 'INFO', `Successfully updated config for key: ${key}`);

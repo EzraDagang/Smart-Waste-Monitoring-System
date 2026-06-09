@@ -58,7 +58,7 @@ export const SubmissionDetails = () => {
     return (
         <div className="dashboard-card">
             <h2 className="green-header">
-                {isBatch ? `Batch Submission Review: ${batchId}` : `Submission Review: ${submissions[0].id}`}
+                {isBatch ? `Batch Submission Review: ${batchId}` : `Submission Review: ${submissions[0].main_collection_area}`}
             </h2>
             
             {isBatch && (

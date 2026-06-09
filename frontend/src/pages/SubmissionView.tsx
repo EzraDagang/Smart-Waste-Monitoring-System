@@ -39,7 +39,7 @@ export const SubmissionView = () => {
     return (
         <div className="dashboard-card">
             <h2 className="green-header">
-                {isBatch ? `Batch Submission View: ${batchId}` : `Submission View: ${submissions[0].id}`}
+                {isBatch ? `Batch Submission View: ${batchId}` : `Submission View: ${submissions[0].main_collection_area}`}
             </h2>
             
             <div style={{ marginTop: '1rem', overflowX: 'auto' }}>
