@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import * as userApiService from '../services/userService';
+import * as configService from '../services/configService';
 
 export const ManageAccounts: React.FC = () => {
     const [activeTab, setActiveTab] = useState<'accounts' | 'roles'>('accounts');
@@ -10,6 +11,11 @@ export const ManageAccounts: React.FC = () => {
 
     // Data State
     const [accounts, setAccounts] = useState<any[]>([]);
+    const [rolesData, setRolesData] = useState<any[]>([
+        { name: 'Super Admin', value: 'super_admin', permissions: ['Dashboard', 'Data Submission', 'Submission Review', 'Data Management', 'Audit Logs', 'Public Transparency', 'Accounts & Roles'] },
+        { name: 'Admin', value: 'admin', permissions: ['Dashboard', 'Submission Review', 'Data Management', 'Audit Logs', 'Public Transparency'] },
+        { name: 'PTJ', value: 'ptj', permissions: ['Data Submission'] }
+    ]);
 
     // State for Permissions (Roles Tab)
     const [selectedRoleForPerms, setSelectedRoleForPerms] = useState<string | null>(null);
@@ -25,11 +31,27 @@ export const ManageAccounts: React.FC = () => {
     const [isManageAccountOpen, setIsManageAccountOpen] = useState(false);
     const [selectedAccount, setSelectedAccount] = useState<any>(null);
 
-    const rolesData = [
-        { name: 'Super Admin', value: 'super_admin', permissions: ['Manage Accounts', 'Configure Roles', 'Approve Submissions', 'Delete Data', 'View Reports'] },
-        { name: 'Admin', value: 'admin', permissions: ['Approve Submissions', 'View Reports', 'Edit Submission Details'] },
-        { name: 'PTJ', value: 'ptj', permissions: ['Submit Weighing Data', 'View Own Submissions'] }
+    // Available permissions to choose from
+    const availablePermissions = [
+        'Dashboard',
+        'Data Submission',
+        'Submission Review',
+        'Data Management',
+        'Audit Logs',
+        'Public Transparency',
+        'Accounts & Roles'
     ];
+
+    const fetchPermissions = useCallback(async () => {
+        try {
+            const data = await configService.getConfig('role_permissions');
+            if (data && Array.isArray(data)) {
+                setRolesData(data);
+            }
+        } catch (error) {
+            console.error('Failed to fetch permissions, using defaults');
+        }
+    }, []);
 
     const fetchAccounts = useCallback(async () => {
         setIsLoading(true);
@@ -45,13 +67,40 @@ export const ManageAccounts: React.FC = () => {
     }, []);
 
     useEffect(() => {
+        fetchPermissions();
         if (activeTab === 'accounts') {
             fetchAccounts();
         }
-    }, [activeTab, fetchAccounts]);
+    }, [activeTab, fetchAccounts, fetchPermissions]);
 
-    const openPermissions = (roleName: string) => {
-        setSelectedRoleForPerms(roleName);
+    const togglePermission = (roleValue: string, perm: string) => {
+        setRolesData(prev => prev.map(role => {
+            if (role.value === roleValue) {
+                const hasPerm = role.permissions.includes(perm);
+                const newPerms = hasPerm 
+                    ? role.permissions.filter((p: string) => p !== perm)
+                    : [...role.permissions, perm];
+                return { ...role, permissions: newPerms };
+            }
+            return role;
+        }));
+    };
+
+    const handleSavePermissions = async () => {
+        setIsLoading(true);
+        try {
+            await configService.updateConfig('role_permissions', rolesData);
+            alert('Permissions saved successfully!');
+            closePermissions();
+        } catch (error: any) {
+            setErrorMessage(error.message);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const openPermissions = (roleValue: string) => {
+        setSelectedRoleForPerms(roleValue);
         setIsPermissionsOpen(true);
     };
 
@@ -401,16 +450,34 @@ export const ManageAccounts: React.FC = () => {
                             <button onClick={closePermissions} style={{ background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer', color: 'var(--text)' }}>✕</button>
                         </div>
                         <div style={{ flex: 1, overflowY: 'auto' }}>
+                            <p style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '1rem' }}>
+                                Select the pages and features this role can access:
+                            </p>
                             <ul style={{ listStyle: 'none', padding: 0 }}>
-                                {rolesData.find(r => r.name === selectedRoleForPerms)?.permissions.map(perm => (
-                                    <li key={perm} style={{ padding: '1rem', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '0.75rem', color: 'var(--text)' }}>
-                                        <span style={{ color: 'var(--sidebar-primary)' }}>✓</span> {perm}
-                                    </li>
-                                ))}
+                                {availablePermissions.map(perm => {
+                                    const role = rolesData.find(r => r.name === selectedRoleForPerms);
+                                    const isChecked = role?.permissions.includes(perm);
+                                    return (
+                                        <li key={perm} style={{ padding: '0.75rem', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '0.75rem', color: 'var(--text)' }}>
+                                            <input 
+                                                type="checkbox" 
+                                                checked={isChecked}
+                                                onChange={() => role && togglePermission(role.value, perm)}
+                                                style={{ width: '18px', height: '18px', cursor: 'pointer' }}
+                                            />
+                                            <span style={{ fontSize: '0.95rem' }}>{perm}</span>
+                                        </li>
+                                    );
+                                })}
                             </ul>
                         </div>
-                        <button className="btn-action btn-approve" style={{ marginTop: '1rem', width: '100%', border: 'none' }} onClick={closePermissions}>
-                            Save Configuration
+                        <button 
+                            className="btn-action btn-approve" 
+                            style={{ marginTop: '1rem', width: '100%', border: 'none', padding: '12px' }} 
+                            onClick={handleSavePermissions}
+                            disabled={isLoading}
+                        >
+                            {isLoading ? 'Saving...' : 'Save Configuration'}
                         </button>
                     </div>
                 </>

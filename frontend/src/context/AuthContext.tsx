@@ -6,6 +6,7 @@ import {supabase} from '../config/supabaseClient'; // Ensure your path is correc
 interface AuthContextType {
     user: User | null;
     role: string | null;
+    permissions: string[];
     requiresPasswordChange: boolean;
     isLoading: boolean;
 }
@@ -13,6 +14,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType>({
     user: null,
     role: null,
+    permissions: [],
     requiresPasswordChange: false,
     isLoading: true,
 });
@@ -20,6 +22,7 @@ const AuthContext = createContext<AuthContextType>({
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({children}) => {
     const [user, setUser] = useState<User | null>(null);
     const [role, setRole] = useState<string | null>(null);
+    const [permissions, setPermissions] = useState<string[]>([]);
     const [requiresPasswordChange, setRequiresPasswordChange] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
 
@@ -39,30 +42,58 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({children}
             return data.role;
         };
 
-        // 2. Check active session on initial load
+        // 2. Helper function to fetch permissions for a role
+        const fetchPermissions = async (roleValue: string) => {
+            try {
+                const response = await fetch('http://localhost:5000/api/config/role_permissions');
+                if (response.ok) {
+                    const allPermissions = await response.json();
+                    const roleConfig = allPermissions.find((r: any) => r.value === roleValue);
+                    return roleConfig ? roleConfig.permissions : [];
+                }
+            } catch (error) {
+                console.error('Error fetching dynamic permissions:', error);
+            }
+            
+            // Fallbacks if config fails
+            const fallbacks: Record<string, string[]> = {
+                'super_admin': ['Dashboard', 'Data Submission', 'Submission Review', 'Data Management', 'Audit Logs', 'Public Transparency', 'Accounts & Roles'],
+                'admin': ['Dashboard', 'Submission Review', 'Data Management', 'Audit Logs', 'Public Transparency'],
+                'ptj': ['Data Submission']
+            };
+            return fallbacks[roleValue] || [];
+        };
+
+        const initializeAuth = async (authUser: User) => {
+            setUser(authUser);
+            setRequiresPasswordChange(authUser.user_metadata?.requires_password_change === true);
+            const userRole = await fetchRole(authUser.id);
+            setRole(userRole);
+            if (userRole) {
+                const perms = await fetchPermissions(userRole);
+                setPermissions(perms);
+            }
+        };
+
+        // Check active session on initial load
         supabase.auth.getSession().then(async ({data: {session}}) => {
             if (session?.user) {
-                setUser(session.user);
-                setRequiresPasswordChange(session.user.user_metadata?.requires_password_change === true);
-                const userRole = await fetchRole(session.user.id);
-                setRole(userRole);
+                await initializeAuth(session.user);
             }
-            setIsLoading(false); // Stop loading once the initial check is done
+            setIsLoading(false);
         });
 
-        // 3. Set up the listener for future logins/logouts
+        // Set up the listener for future logins/logouts
         const {data: authListener} = supabase.auth.onAuthStateChange(
             async (event, session) => {
                 if ((event === 'SIGNED_IN' || event === 'USER_UPDATED') && session?.user) {
-                    setIsLoading(true); // Pause app rendering while we fetch the role
-                    setUser(session.user);
-                    setRequiresPasswordChange(session.user.user_metadata?.requires_password_change === true);
-                    const userRole = await fetchRole(session.user.id);
-                    setRole(userRole);
+                    setIsLoading(true);
+                    await initializeAuth(session.user);
                     setIsLoading(false);
                 } else if (event === 'SIGNED_OUT') {
                     setUser(null);
                     setRole(null);
+                    setPermissions([]);
                     setRequiresPasswordChange(false);
                 }
             }
@@ -75,7 +106,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({children}
     }, []);
 
     return (
-        <AuthContext.Provider value={{user, role, requiresPasswordChange, isLoading}}>
+        <AuthContext.Provider value={{user, role, permissions, requiresPasswordChange, isLoading}}>
             {children}
         </AuthContext.Provider>
     );

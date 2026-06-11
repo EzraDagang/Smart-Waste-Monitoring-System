@@ -71,31 +71,45 @@ const AppRoutes = () => {
 
             {/* Authenticated Layout Wrapper */}
             <Route element={<MainLayout headerTitle={getTitle()} />}>
-                {/* ALL AUTHORIZED ROLES */}
-                <Route element={<ProtectedRoute allowedRoles={['ptj', 'admin', 'super_admin']} />}>
-                    {/* Role-based Landing Page */}
-                    <Route path="/" element={
-                        role === 'ptj' ? <Navigate to="/submit" replace /> : <Dashboard />
-                    } />
+                
+                {/* DASHBOARD ACCESS */}
+                <Route element={<ProtectedRoute requiredPermission="Dashboard" />}>
+                    <Route path="/" element={<Dashboard />} />
+                </Route>
+
+                {/* DATA SUBMISSION ACCESS */}
+                <Route element={<ProtectedRoute requiredPermission="Data Submission" />}>
                     <Route path="/submit" element={<DataSubmission />} />
                     <Route path="/view/:id" element={<SubmissionView />} />
                     <Route path="/view/batch/:batchId" element={<SubmissionView />} />
+                    {/* If PTJ lands on root, send to submit */}
+                    {role === 'ptj' && <Route path="/" element={<Navigate to="/submit" replace />} />}
                 </Route>
 
-                {/* ADMIN & SUPER ADMIN ONLY */}
-                <Route element={<ProtectedRoute allowedRoles={['admin', 'super_admin']} />}>
-                    {/* If we wanted a separate /dashboard path, we could add it here, 
-                        but for now, '/' serves as the dashboard for admins. */}
+                {/* SUBMISSION REVIEW ACCESS */}
+                <Route element={<ProtectedRoute requiredPermission="Submission Review" />}>
                     <Route path="/approve" element={<SubmissionList />} />
                     <Route path="/approve/:id" element={<SubmissionDetails />} />
                     <Route path="/approve/batch/:batchId" element={<SubmissionDetails />} />
+                </Route>
+
+                {/* DATA MANAGEMENT ACCESS */}
+                <Route element={<ProtectedRoute requiredPermission="Data Management" />}>
                     <Route path="/data" element={<DataManagement />} />
+                </Route>
+
+                {/* AUDIT LOGS ACCESS */}
+                <Route element={<ProtectedRoute requiredPermission="Audit Logs" />}>
                     <Route path="/audit-logs" element={<AuditLogs />} />
+                </Route>
+
+                {/* PUBLIC TRANSPARENCY ACCESS */}
+                <Route element={<ProtectedRoute requiredPermission="Public Transparency" />}>
                     <Route path="/transparency" element={<PublicTransparency />} />
                 </Route>
 
-                {/* SUPER ADMIN ONLY */}
-                <Route element={<ProtectedRoute allowedRoles={['super_admin']} />}>
+                {/* ACCOUNTS & ROLES ACCESS */}
+                <Route element={<ProtectedRoute requiredPermission="Accounts & Roles" />}>
                     <Route path="/settings" element={<ManageAccounts />} />
                 </Route>
 

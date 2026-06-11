@@ -5,19 +5,19 @@ import { useAuth } from '../context/AuthContext';
 export const Sidebar = () => {
     const location = useLocation();
     const navigate = useNavigate();
-    const { user, role } = useAuth();
+    const { user, permissions } = useAuth();
 
     const navItems = [
-        { name: 'Dashboard', path: '/', roles: ['admin', 'super_admin'] },
-        { name: 'Data Submission', path: '/submit', roles: ['ptj', 'admin', 'super_admin'] },
-        { name: 'Submission Review', path: '/approve', roles: ['admin', 'super_admin'] },
-        { name: 'Data Management', path: '/data', roles: ['admin', 'super_admin'] },
-        { name: 'Public Transparency', path: '/transparency', roles: ['admin', 'super_admin'] },
-        { name: 'Account Settings', path: '/settings', roles: ['super_admin'] },
-        { name: 'Audit Logs', path: '/audit-logs', roles: ['admin', 'super_admin'] },
+        { name: 'Dashboard', path: '/', permission: 'Dashboard' },
+        { name: 'Data Submission', path: '/submit', permission: 'Data Submission' },
+        { name: 'Submission Review', path: '/approve', permission: 'Submission Review' },
+        { name: 'Data Management', path: '/data', permission: 'Data Management' },
+        { name: 'Public Transparency', path: '/transparency', permission: 'Public Transparency' },
+        { name: 'Account Settings', path: '/settings', permission: 'Accounts & Roles' },
+        { name: 'Audit Logs', path: '/audit-logs', permission: 'Audit Logs' },
     ];
 
-    const filteredNavItems = navItems.filter(item => role && item.roles.includes(role));
+    const filteredNavItems = navItems.filter(item => permissions.includes(item.permission));
 
     const handleLogout = async () => {
         const { error } = await supabase.auth.signOut();

@@ -3,11 +3,11 @@ import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 interface ProtectedRouteProps {
-    allowedRoles: string[];
+    requiredPermission: string;
 }
 
-const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles }) => {
-    const { user, role, requiresPasswordChange, isLoading } = useAuth();
+const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ requiredPermission }) => {
+    const { user, role, permissions, requiresPasswordChange, isLoading } = useAuth();
 
     // 1. Show a loading state while Supabase verifies the session
     if (isLoading) {
@@ -24,8 +24,9 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles }) => {
         return <Navigate to="/reset-password" replace />;
     }
 
-    // 4. If they are logged in but don't have the right role, block them
-    if (!allowedRoles.includes(role)) {
+    // 4. Dynamic Permission Check
+    // If the required permission is not in the user's permission list, block them
+    if (!permissions.includes(requiredPermission)) {
         return <Navigate to="/unauthorized" replace />;
     }
 
