@@ -1,0 +1,150 @@
+@startuml
+
+skinparam class {
+    BackgroundColor White
+    ArrowColor Black
+    BorderColor Black
+}
+
+' ==========================================
+' ENUMS & TYPES
+' ==========================================
+
+enum Role {
+    SUPER_ADMIN
+    ADMIN
+    PTJ
+}
+
+enum SubmissionStatus {
+    PENDING
+    APPROVED
+    REJECTED
+}
+
+enum ActionType {
+    INSERT
+    UPDATE
+    DELETE
+    ADD_COLUMN
+    DROP_COLUMN
+    RESTORE
+}
+
+enum DataResource {
+    MANUAL_ENTRY
+    AUTOMATED
+}
+
+' ==========================================
+' MODELS / DTOs
+' ==========================================
+
+class UserResponse {
+    + id: string
+    + email: string
+    + role: string
+}
+
+class UserProvisioningPayload {
+    + email: string
+    + role: Role
+    + password?: string
+}
+
+class WasteSubmission {
+    + id: string
+    + date: string
+    + wet_waste_mix: number
+    + dry_waste_landscape: number
+    + food_waste_compost_open_air: number
+    + food_waste_anaerobic_digestion: number
+    + green_waste_compost_open_air: number
+    + textile_waste_recycled_reused: number
+    + waste_separated_collected: number
+    + used_cooking_oil: number
+    + aerobic_composting: number
+    + anaerobic_composting: number
+    + waste_composted: number
+    + waste_to_landfill: number
+    + main_disposal_method: string
+    + main_collection_area: string
+    + batch_id?: string
+    + data_resource: DataResource
+    + status: SubmissionStatus
+    + submitted_by: string
+    + reviewed_by: string
+}
+
+class AuditLogEntry {
+    + performed_by: string
+    + action_type: ActionType
+    + record_id?: string | string[]
+    + old_data?: JSON
+    + new_data?: JSON
+}
+
+' ==========================================
+' SERVICES
+' ==========================================
+
+class UserService {
+    + provisionUser(payload: UserProvisioningPayload): Promise<UserResponse>
+    + getAllUsers(): Promise<UserResponse[]>
+    + updateUser(id: string, payload: UserUpdatePayload): Promise<UserResponse>
+    + deleteUser(id: string): Promise<void>
+}
+
+class SubmissionServices {
+    + submitData(data: WasteSubmission, performedBy: string): Promise<any>
+    + updateStatus(id: string, status: SubmissionStatus, performedBy: string): Promise<any>
+    + getBatchSubmissions(batchId: string): Promise<WasteSubmission[]>
+    + getAllSubmissions(submittedBy?: string): Promise<any[]>
+    + getPendingSubmissions(): Promise<any[]>
+    + getSubmissions(id: string): Promise<WasteSubmission>
+}
+
+class AuditService {
+    + getLogs(page, pageSize, filters): Promise<any>
+    + logAction(entry: AuditLogEntry): Promise<void>
+    + restoreRecords(ids: string[], logId: string, performedBy: string): Promise<any>
+    + addColumn(columnName: string, columnType: string, performedBy: string): Promise<void>
+    + dropColumn(columnName: string, performedBy: string): Promise<void>
+}
+
+class ConfigServices {
+    + getConfig(key: string): Promise<any>
+    + updateConfig(key: string, value: any): Promise<boolean>
+}
+
+class DataManagementServices {
+    + getAllData(page, pageSize, filters): Promise<any>
+    + addData(newData: WasteSubmission, performedBy: string): Promise<WasteSubmission>
+    + updateData(id: string, updatedData: Partial<WasteSubmission>, performedBy: string): Promise<WasteSubmission>
+    + deleteData(id: string, performedBy: string): Promise<boolean>
+    + deleteMultipleData(ids: string[], performedBy: string): Promise<boolean>
+    + getSummaryByYear(year: string): Promise<any[]>
+}
+
+' ==========================================
+' RELATIONSHIPS
+' ==========================================
+
+' Services usage of AuditService
+SubmissionServices ..> AuditService : uses >
+DataManagementServices ..> AuditService : uses >
+
+' Services working with Models
+UserService ..> UserResponse : returns >
+SubmissionServices ..> WasteSubmission : manages >
+DataManagementServices ..> WasteSubmission : manages >
+AuditService ..> AuditLogEntry : uses >
+
+' Infrastructure (Supabase)
+UserService ..> "supabaseAdmin" : uses >
+SubmissionServices ..> "supabaseAdmin" : uses >
+AuditService ..> "supabaseAdmin" : uses >
+ConfigServices ..> "supabaseAdmin" : uses >
+DataManagementServices ..> "supabaseAdmin" : uses >
+
+@enduml

@@ -18,6 +18,11 @@ Smart-Waste-Monitoring-System/
 │   ├── package-lock.json
 │   ├── package.json
 │   └── tsconfig.json
+├── diagrams/
+│   ├── bulk_upload_sequence.puml
+│   ├── class_diagram.puml
+│   ├── erd.puml
+│   └── File_Structure.md
 ├── frontend/
 │   ├── Example/
 │   │   ├── Component/

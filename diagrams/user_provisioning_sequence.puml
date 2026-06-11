@@ -1,0 +1,73 @@
+@startuml
+!theme plain
+autonumber
+
+actor "Super Admin" as Admin
+actor "New User" as User
+participant "Frontend" as Frontend
+participant "Backend API" as API
+participant "UserService" as Service
+participant "Supabase Auth" as Auth
+database "Supabase DB" as DB
+
+== Phase 1: Account Creation & Role Provisioning ==
+
+Admin -> Frontend: Enters user details (email, role, temp_password)
+Admin -> Frontend: Clicks "Create Account"
+activate Frontend
+
+Frontend -> API: POST /api/users/provision
+activate API
+
+API -> Service: provisionUser(payload)
+activate Service
+
+Service -> Auth: admin.createUser({\n  email, password,\n  user_metadata: { requires_password_change: true }\n})
+activate Auth
+Auth --> Service: Returns { user: { id }, error }
+deactivate Auth
+
+alt Auth Success
+    Service -> DB: Insert into 'user_roles' { id, email, role }
+    activate DB
+    DB --> Service: Returns success
+    deactivate DB
+    Service --> API: Success (UserResponse)
+else Auth Failure
+    Service --> API: Throw Auth Error
+end
+
+deactivate Service
+
+API --> Frontend: JSON success response
+deactivate API
+
+Frontend --> Admin: Display "User provisioned successfully"
+deactivate Frontend
+
+== Phase 2: New User Login & Mandatory Password Reset ==
+
+User -> Frontend: Enters email & temporary password
+activate Frontend
+
+Frontend -> Auth: signInWithPassword(email, password)
+activate Auth
+Auth --> Frontend: Returns Session (user.metadata.requires_password_change = true)
+deactivate Auth
+
+Frontend -> Frontend: AuthContext detects requires_password_change
+Frontend -> Frontend: ProtectedRoute redirects to /reset-password
+
+User -> Frontend: Enters new password
+User -> Frontend: Clicks "Update & Access Dashboard"
+
+Frontend -> Auth: updateUser({\n  password: new_password,\n  data: { requires_password_change: false }\n})
+activate Auth
+Auth --> Frontend: Returns success
+deactivate Auth
+
+Frontend -> Frontend: Redirect to Dashboard (/)
+Frontend --> User: Access Dashboard
+deactivate Frontend
+
+@enduml

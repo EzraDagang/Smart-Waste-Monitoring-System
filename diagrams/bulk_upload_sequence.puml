@@ -1,0 +1,74 @@
+@startuml
+!theme plain
+autonumber
+
+actor "PTJ User" as User
+participant "Frontend (DataSubmission)" as Frontend
+participant "SubmissionService" as Service
+participant "Backend API (SubmissionRouter)" as API
+participant "SubmissionServices (Backend)" as BackendSvc
+participant "AuditService" as Audit
+database "Supabase DB" as DB
+
+== CSV Selection & Validation ==
+
+User -> Frontend: Selects CSV File
+activate Frontend
+
+Frontend -> Frontend: Read CSV content (FileReader)
+Frontend -> Frontend: validateCSV(text)
+note right
+  Validates:
+  - Header structure
+  - Data types (numeric, date)
+  - Allowed values (methods, areas)
+end note
+
+alt Validation Fails
+    Frontend --> User: Display validation errors
+else Validation Success
+    Frontend -> Frontend: Generate unique batchId
+    
+    == Sequential Upload Loop ==
+    
+    loop For each data row in CSV
+        Frontend -> Service: submitData(row + batchId, userEmail)
+        activate Service
+        
+        Service -> API: POST /api/submissions
+        activate API
+        
+        API -> BackendSvc: submitData(data, performedBy)
+        activate BackendSvc
+        
+        BackendSvc -> DB: Insert into 'waste_submissions'\n(status: 'Pending')
+        activate DB
+        DB --> BackendSvc: Insertion success (id)
+        deactivate DB
+        
+        BackendSvc -> Audit: logAction(performer, 'INSERT', id)
+        activate Audit
+        Audit -> DB: Insert into 'audit_logs'
+        activate DB
+        DB --> Audit: Success
+        deactivate DB
+        Audit --> BackendSvc: Log success
+        deactivate Audit
+        
+        BackendSvc --> API: Success (insertedData)
+        deactivate BackendSvc
+        
+        API --> Service: JSON response (success: true)
+        deactivate API
+        
+        Service --> Frontend: Success
+        deactivate Service
+    end
+    
+    Frontend --> User: Show success message\n("Successfully uploaded batch...")
+    Frontend -> Frontend: Redirect to 'history' tab
+end
+
+deactivate Frontend
+
+@enduml
