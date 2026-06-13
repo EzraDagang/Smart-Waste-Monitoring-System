@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { getAllData, deleteData, updateData, deleteMultipleData, addData } from '../services/dataManagementService.ts';
 import { getConfig, updateConfig } from '../services/configService.ts';
 import { useAuth } from '../context/AuthContext.tsx';
+import { useNotification } from '../context/NotificationContext';
 //TODO: Bug-Register Audit multiple times if press enter.
 const ALL_FIELDS = [
     { value: 'date', label: 'Date', type: 'date' },
@@ -141,9 +142,14 @@ export const DataManagement = () => {
         setConfig(newConfig);
         try {
             await updateConfig('submissionForm', newConfig);
+            showToast('Configuration updated successfully!');
         } catch (error) {
             console.error("Error updating config:", error);
-            alert("Failed to update configuration. Reverting change.");
+            showModal({
+                title: 'Update Failed',
+                message: 'Failed to update configuration. Reverting change.',
+                type: 'error'
+            });
             setConfig(oldConfig);
         }
     };
@@ -273,20 +279,6 @@ export const DataManagement = () => {
 
     return (
         <div className="dashboard-card" style={{ maxWidth: '100%', minWidth: 0 }}>
-            {modalConfig && (
-                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-                    <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '0.5rem', minWidth: '300px' }}>
-                        <h3>Confirm Action</h3>
-                        <p>{modalConfig.message}</p>
-                        <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
-                            <button onClick={handleConfirm} disabled={countdown > 0} className="btn-action btn-reject" style={{ opacity: countdown > 0 ? 0.5 : 1 }}>
-                                {countdown > 0 ? `Confirm (${countdown}s)` : 'Confirm'}
-                            </button>
-                            <button onClick={handleCancel} className="btn-action">Cancel</button>
-                        </div>
-                    </div>
-                </div>
-            )}
             {isInsertModalOpen && (
                 <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
                     <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '0.5rem', minWidth: '400px', maxHeight: '80vh', overflowY: 'auto' }}>

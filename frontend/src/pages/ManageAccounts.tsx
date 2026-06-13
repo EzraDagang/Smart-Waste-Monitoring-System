@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import * as userApiService from '../services/userService';
 import * as configService from '../services/configService';
+import { useNotification } from '../context/NotificationContext';
 
 export const ManageAccounts: React.FC = () => {
+    const { showToast, showModal } = useNotification();
     const [activeTab, setActiveTab] = useState<'accounts' | 'roles'>('accounts');
     
     // UI State
@@ -90,7 +92,7 @@ export const ManageAccounts: React.FC = () => {
         setIsLoading(true);
         try {
             await configService.updateConfig('role_permissions', rolesData);
-            alert('Permissions saved successfully!');
+            showToast('Permissions saved successfully!');
             closePermissions();
         } catch (error: any) {
             setErrorMessage(error.message);
@@ -168,19 +170,26 @@ export const ManageAccounts: React.FC = () => {
 
     const handleDeleteAccount = async () => {
         if (!selectedAccount) return;
-        if (window.confirm(`Are you sure you want to delete account: ${selectedAccount.email}?`)) {
-            setIsLoading(true);
-            setErrorMessage(null);
-            try {
-                await userApiService.deleteAccount(selectedAccount.id);
-                setIsManageAccountOpen(false);
-                await fetchAccounts();
-            } catch (error: any) {
-                setErrorMessage(error.message);
-            } finally {
-                setIsLoading(false);
+        
+        showModal({
+            title: 'Confirm Delete',
+            message: `Are you sure you want to delete account: ${selectedAccount.email}?`,
+            type: 'warning',
+            confirmText: 'Delete Account',
+            onConfirm: async () => {
+                setIsLoading(true);
+                setErrorMessage(null);
+                try {
+                    await userApiService.deleteAccount(selectedAccount.id);
+                    setIsManageAccountOpen(false);
+                    await fetchAccounts();
+                } catch (error: any) {
+                    setErrorMessage(error.message);
+                } finally {
+                    setIsLoading(false);
+                }
             }
-        }
+        });
     };
 
     const copyToClipboard = () => {

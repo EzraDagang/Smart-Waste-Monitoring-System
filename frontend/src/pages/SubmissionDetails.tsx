@@ -2,9 +2,11 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { getSubmissionById, updateSubmissionStatus, getBatchSubmissions } from '../services/submissionService.ts';
 import { useAuth } from '../context/AuthContext.tsx';
+import { useNotification } from '../context/NotificationContext';
 
 export const SubmissionDetails = () => {
     const { user } = useAuth();
+    const { showToast, showModal } = useNotification();
     const { id, batchId } = useParams<{ id?: string, batchId?: string }>();
     const navigate = useNavigate();
     const [submissions, setSubmissions] = useState<any[]>([]);
@@ -42,11 +44,15 @@ export const SubmissionDetails = () => {
             // Note: The backend logic has been updated to automatically apply 
             // the status change to the entire batch if the record has a batch_id.
             await updateSubmissionStatus(targetId, status, user?.email || 'System');
-            alert(`Submission(s) ${status} successfully!`);
+            showToast(`Submission(s) ${status} successfully!`);
             navigate('/approve');
         } catch (error) {
             console.error(`Error ${status}ing submission:`, error);
-            alert(`Failed to ${status} submission.`);
+            showModal({
+                title: 'Update Failed',
+                message: `Failed to ${status} submission.`,
+                type: 'error'
+            });
         }
     };
 

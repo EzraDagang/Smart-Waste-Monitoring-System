@@ -5,11 +5,13 @@ import {BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveC
 } from 'recharts';
 import { toPng } from 'html-to-image';
 import { saveAs } from 'file-saver';
+import { useNotification } from '../context/NotificationContext';
 
 type MainTab = 'diversion' | 'recycled' | 'breakdown';
 type SubTab = 'table' | 'graph';
 
 const Dashboard: React.FC = () => {
+    const { showToast, showModal } = useNotification();
     const [rawSubmissions, setRawSubmissions] = useState<any[]>([]);
     const [summaryData, setSummaryData] = useState<any[]>([]);
     const [selectedYear, setSelectedYear] = useState<string>(new Date().getFullYear().toString());
@@ -92,7 +94,11 @@ const Dashboard: React.FC = () => {
             saveAs(dataUrl, `dashboard-${activeMainTab}-${selectedYear}.png`);
         } catch (err) {
             console.error('Failed to export PNG:', err);
-            alert('Failed to export image. Please try again.');
+            showModal({
+                title: 'Export Failed',
+                message: 'Failed to export image. Please try again.',
+                type: 'error'
+            });
         }
     };
 
@@ -110,10 +116,14 @@ const Dashboard: React.FC = () => {
             })];
 
             await navigator.clipboard.write(data);
-            alert('Table copied to clipboard!');
+            showToast('Table copied to clipboard!');
         } catch (err) {
             console.error('Failed to copy table:', err);
-            alert('Failed to copy table.');
+            showModal({
+                title: 'Copy Failed',
+                message: 'Failed to copy table.',
+                type: 'error'
+            });
         }
     };
 

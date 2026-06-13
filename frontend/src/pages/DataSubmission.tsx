@@ -3,9 +3,11 @@ import {Link, useLocation} from 'react-router-dom';
 import {getAllSubmissions, submitData} from '../services/submissionService.ts';
 import {getConfig} from '../services/configService.ts';
 import {useAuth} from '../context/AuthContext.tsx';
+import { useNotification } from '../context/NotificationContext';
 
 export const DataSubmission = () => {
     const { user } = useAuth();
+    const { showToast, showModal } = useNotification();
     const location = useLocation();
     const [activeTab, setActiveTab] = useState<'submit' | 'upload' | 'history'>('submit');
     const [history, setHistory] = useState<any[]>([]);
@@ -86,7 +88,7 @@ export const DataSubmission = () => {
     const handleSubmit = async () => {
         try {
             await submitData(formData, user?.email || 'Unknown');
-            alert("Data submitted successfully!");
+            showToast("Data submitted successfully!");
             // Reset form
             setFormData({
                 wet_waste_mix: 0,
@@ -106,7 +108,11 @@ export const DataSubmission = () => {
             });
         } catch (error) {
             console.error("Submission failed:", error);
-            alert("Failed to submit data.");
+            showModal({
+                title: 'Submission Failed',
+                message: 'Failed to submit data.',
+                type: 'error'
+            });
         }
     };
 
@@ -260,7 +266,7 @@ export const DataSubmission = () => {
                 for (const row of data) {
                     await submitData({ ...row, batch_id: batchId }, user?.email || 'Unknown');
                 }
-                alert(`Successfully uploaded batch with ${data.length} records!`);
+                showToast(`Successfully uploaded batch with ${data.length} records!`);
                 handleRemoveFile();
                 setActiveTab('history');
             } catch (err: any) {

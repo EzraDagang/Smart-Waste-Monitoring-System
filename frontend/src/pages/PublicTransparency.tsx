@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { getConfig, updateConfig } from '../services/configService';
+import { useNotification } from '../context/NotificationContext';
 
 const CATEGORIES = {
     diversion: [
@@ -26,6 +27,7 @@ const CATEGORIES = {
 };
 
 const PublicTransparency: React.FC = () => {
+    const { showToast, showModal } = useNotification();
     const [config, setConfig] = useState<any>({
         enabled_tabs: ['diversion', 'recycled', 'breakdown'],
         enabled_subtabs: ['table', 'graph'],
@@ -130,11 +132,11 @@ const PublicTransparency: React.FC = () => {
         try {
             await updateConfig('public_transparency_config', config);
             setSavedConfig(config);
-            if (!silent) alert('Configuration saved successfully!');
+            if (!silent) showToast('Configuration saved successfully!');
             return true;
         } catch (error) {
             console.error('Failed to save config:', error);
-            if (!silent) alert('Failed to save configuration.');
+            if (!silent) showModal({ title: 'Save Failed', message: 'Failed to save configuration.', type: 'error' });
             return false;
         } finally {
             setSaving(false);
@@ -257,7 +259,7 @@ const PublicTransparency: React.FC = () => {
                             <button 
                                 onClick={() => {
                                     navigator.clipboard.writeText(publicUrl);
-                                    alert('Link copied to clipboard!');
+                                    showToast('Link copied to clipboard!');
                                 }}
                                 style={{ padding: '0.5rem 1rem', borderRadius: '0.4rem', border: '1px solid #0369a1', background: 'white', color: '#0369a1', cursor: 'pointer' }}
                             >

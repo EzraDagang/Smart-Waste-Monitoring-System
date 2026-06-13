@@ -7,6 +7,7 @@ import {
 } from 'recharts';
 import { toPng } from 'html-to-image';
 import { saveAs } from 'file-saver';
+import { useNotification } from '../context/NotificationContext';
 
 type MainTab = 'diversion' | 'recycled' | 'breakdown';
 type SubTab = 'table' | 'graph';
@@ -35,6 +36,7 @@ const CATEGORIES_DATA = {
 };
 
 const PublicDashboard: React.FC = () => {
+    const { showToast } = useNotification();
     const [config, setConfig] = useState<any>(null);
     const [summaryData, setSummaryData] = useState<any[]>([]);
     const [selectedYear, setSelectedYear] = useState<string>(new Date().getFullYear().toString());
@@ -132,7 +134,7 @@ const PublicDashboard: React.FC = () => {
                 'text/plain': new Blob([tableRef.current.innerText], { type: 'text/plain' })
             })];
             await navigator.clipboard.write(data);
-            alert('Table copied to clipboard!');
+            showToast('Table copied to clipboard!');
         } catch (err) {
             console.error('Failed to copy table:', err);
         }

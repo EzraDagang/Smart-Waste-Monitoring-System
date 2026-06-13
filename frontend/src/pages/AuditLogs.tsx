@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getAuditLogs, restoreRecords } from '../services/auditService';
 import { useAuth } from '../context/AuthContext';
+import { useNotification } from '../context/NotificationContext';
 
 export const AuditLogs = () => {
     const { user } = useAuth();
+    const { showToast, showModal } = useNotification();
     const [logs, setLogs] = useState([]);
     const [totalItems, setTotalItems] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
@@ -41,21 +43,27 @@ export const AuditLogs = () => {
         const count = ids.length;
         const message = count === 1 ? `restore record ${ids[0]}` : `restore ${count} records`;
         
-        if (!window.confirm(`Are you sure you want to ${message}?`)) {
-            return;
-        }
-
-        setIsSubmitting(true);
-        try {
-            await restoreRecords(ids, deleteLogId, user?.email || 'System');
-            alert('Records restored successfully!');
-            await fetchLogs(); // Refresh logs to show the RESTORE action
-        } catch (error: any) {
-            console.error('Error restoring records:', error);
-            alert(`Failed to restore records: ${error.message}`);
-        } finally {
-            setIsSubmitting(false);
-        }
+        showModal({
+            title: 'Confirm Restore',
+            message: `Are you sure you want to ${message}?`,
+            onConfirm: async () => {
+                setIsSubmitting(true);
+                try {
+                    await restoreRecords(ids, deleteLogId, user?.email || 'System');
+                    showToast('Records restored successfully!');
+                    await fetchLogs(); // Refresh logs to show the RESTORE action
+                } catch (error: any) {
+                    console.error('Error restoring records:', error);
+                    showModal({
+                        title: 'Restore Failed',
+                        message: `Failed to restore records: ${error.message}`,
+                        type: 'error'
+                    });
+                } finally {
+                    setIsSubmitting(false);
+                }
+            }
+        });
     };
 
     const addFilter = () => setFilters([...filters, { field: '', operator: '', value: '' }]);
