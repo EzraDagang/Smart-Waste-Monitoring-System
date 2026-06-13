@@ -42,7 +42,11 @@ export default function Login() {
                                   d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path>
                         </svg>
                     </div>
-                    <h2 className="login-title">WasteMS Login</h2>
+                    {/* Option A: Using block spans for clean line breaks */}
+                    <h2 className="login-title">
+                        <span className="title-main">UMZWC Waste Monitoring System</span>
+                        <span className="title-sub">Login</span>
+                    </h2>
                     <p className="login-subtitle">Enter your provisioned credentials to access the system</p>
                 </div>
 
@@ -66,12 +70,19 @@ export default function Login() {
                     </div>
 
                     <div className="form-group">
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
                             <label className="form-label">Password</label>
-                            <button 
+                            <button
                                 type="button"
                                 onClick={() => navigate('/forgot-password')}
-                                style={{ background: 'none', border: 'none', color: '#16a34a', fontSize: '0.875rem', cursor: 'pointer', padding: 0 }}
+                                style={{
+                                    background: 'none',
+                                    border: 'none',
+                                    color: '#16a34a',
+                                    fontSize: '0.875rem',
+                                    cursor: 'pointer',
+                                    padding: 0
+                                }}
                             >
                                 Forgot Password?
                             </button>

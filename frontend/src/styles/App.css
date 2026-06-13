@@ -340,8 +340,20 @@
   font-size: 1.5rem;
   font-weight: 600;
   color: #111827;
-  margin: 0;
+  margin: 0 0 0.5rem 0; /* Added a tiny bit of bottom margin to separate it from the subtitle */
   letter-spacing: -0.025em;
+  text-align: center; /* Centers the text */
+}
+
+/* Forces each span onto its own line */
+.login-title span {
+  display: block;
+}
+
+/* Optional: If you want "Login" to be slightly smaller or a different weight, you can style it like this: */
+.login-title .title-sub {
+  font-weight: 500;
+  margin-top: 0.25rem;
 }
 
 .login-subtitle {
