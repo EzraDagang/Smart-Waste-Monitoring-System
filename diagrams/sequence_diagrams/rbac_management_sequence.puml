@@ -1,0 +1,81 @@
+@startuml
+!theme plain
+autonumber
+
+actor "Super Admin" as Admin
+participant "ManageAccounts Page" as Frontend
+participant "Backend API" as API
+participant "UserService / ConfigService" as Service
+database "Supabase DB" as DB
+
+== Account Management ==
+
+Admin -> Frontend: Navigate to Account Settings
+activate Frontend
+
+Frontend -> API: GET /api/users/ (Fetch all accounts)
+activate API
+API -> Service: fetchAllAccounts()
+activate Service
+Service -> DB: Query 'user_roles'
+activate DB
+DB --> Service: Account list
+deactivate DB
+Service --> API: UserResponse[]
+deactivate Service
+API --> Frontend: JSON array
+deactivate API
+
+Admin -> Frontend: Select account & change role (e.g., PTJ -> Admin)
+Admin -> Frontend: Click "Update Role"
+
+Frontend -> API: PUT /api/users/:id (Update account)
+activate API
+API -> Service: updateAccount(id, payload)
+activate Service
+Service -> DB: Update 'user_roles' table
+activate DB
+DB --> Service: Success
+deactivate DB
+Service --> API: Updated UserResponse
+deactivate Service
+API --> Frontend: Success
+deactivate API
+Frontend --> Admin: Refresh list & show success
+
+== Role & Permission Management ==
+
+Admin -> Frontend: Switch to "Roles" tab
+Frontend -> API: GET /api/config/role_permissions
+activate API
+API -> Service: getConfig('role_permissions')
+activate Service
+Service -> DB: Query 'config' table
+activate DB
+DB --> Service: Permissions JSON
+deactivate DB
+Service --> API: RolesData[]
+deactivate Service
+API --> Frontend: JSON array
+deactivate API
+
+Admin -> Frontend: Toggle permissions for a role\n(e.g., enable "Audit Logs" for Admin)
+Admin -> Frontend: Click "Save Configuration"
+
+Frontend -> API: POST /api/config/role_permissions
+activate API
+API -> Service: updateConfig('role_permissions', rolesData)
+activate Service
+Service -> DB: Upsert into 'config'
+activate DB
+DB --> Service: Success
+deactivate DB
+Service --> API: Success
+deactivate Service
+API --> Frontend: Success
+deactivate API
+Frontend --> Admin: Show "Permissions saved successfully"
+
+deactivate Frontend
+
+@enduml

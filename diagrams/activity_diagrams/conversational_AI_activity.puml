@@ -1,0 +1,24 @@
+@startuml
+|User|
+start
+:Access AI Insights Module;
+:Submit Conversational Query;
+
+|System|
+:Log Incoming Query;
+:Identify Required Data Context based on query;
+:Retrieve Waste Collection Data from Database;
+:Construct Prompt (Query + DB Context);
+
+|AI Engine|
+:Process Prompt;
+:Generate Analytical Insight;
+
+|System|
+:Log Generated AI Response;
+:Format Output Text for UI;
+
+|User|
+:View AI Insight Response;
+stop
+@enduml

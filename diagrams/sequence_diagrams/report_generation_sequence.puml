@@ -1,0 +1,58 @@
+@startuml
+!theme plain
+autonumber
+skinparam {
+    BackgroundColor White
+    ArrowColor Black
+    BorderColor Black
+    ParticipantPadding 20
+}
+
+actor "Authorized User" as User
+participant "Frontend" as Frontend
+participant "ReportService" as ReportService
+participant "DataManagement\nServices" as DataService
+database "Supabase DB" as DB
+participant "File Storage\n(Supabase Storage)" as Storage
+
+User -> Frontend: Selects Template & Filters, clicks "Export Report"
+activate Frontend
+
+Frontend -> ReportService: POST /api/reports/generate\n{ template_id, filters, format }
+activate ReportService
+
+par Fetch Data and Template Concurrently
+    ReportService -> DB: Fetch ReportTemplate config
+    activate DB
+    DB --> ReportService: Return Template Layout JSON
+    deactivate DB
+else
+    ReportService -> DataService: Fetch data based on filters
+    activate DataService
+    DataService -> DB: Query 'waste_submissions'
+    activate DB
+    DB --> DataService: Return matching records
+    deactivate DB
+    DataService --> ReportService: Return filtered data
+    deactivate DataService
+end
+
+ReportService -> ReportService: Map data to Template components\n(Charts, Tables)
+ReportService -> ReportService: Compile & Generate File (PDF/XLSX buffer)
+
+ReportService -> Storage: Upload generated file
+activate Storage
+Storage --> ReportService: Return secure file_url
+deactivate Storage
+
+ReportService -> DB: Insert GeneratedReport log\n{ template_id, url, format }
+activate DB
+DB --> ReportService: Success
+deactivate DB
+
+ReportService --> Frontend: Return GeneratedReport { file_url }
+deactivate ReportService
+
+Frontend --> User: Trigger browser file download
+deactivate Frontend
+@enduml

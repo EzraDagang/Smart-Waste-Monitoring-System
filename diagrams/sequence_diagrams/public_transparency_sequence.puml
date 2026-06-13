@@ -1,0 +1,79 @@
+@startuml
+!theme plain
+autonumber
+
+actor "Admin User" as Admin
+actor "Public Visitor" as Visitor
+participant "Frontend" as Frontend
+participant "Backend API" as API
+participant "ConfigService" as ConfigSvc
+database "Supabase DB" as DB
+
+== Phase 1: Admin Configuration ==
+
+Admin -> Frontend: Navigate to Public Transparency
+activate Frontend
+
+Frontend -> API: GET /api/config/public_transparency_config
+activate API
+API -> ConfigSvc: getConfig('public_transparency_config')
+activate ConfigSvc
+ConfigSvc -> DB: Select from 'config' where key = ...
+activate DB
+DB --> ConfigSvc: Config JSON
+deactivate DB
+ConfigSvc --> API: Config Object
+deactivate ConfigSvc
+API --> Frontend: JSON Response
+deactivate API
+
+Admin -> Frontend: Update Visibility Settings\n(Tabs, Categories, Year Range)
+Admin -> Frontend: Toggle "Publish Dashboard"
+Admin -> Frontend: Click "Save Configuration"
+
+Frontend -> API: POST /api/config/public_transparency_config
+activate API
+API -> ConfigSvc: updateConfig('public_transparency_config', value)
+activate ConfigSvc
+ConfigSvc -> DB: Upsert into 'config'
+activate DB
+DB --> ConfigSvc: Success
+deactivate DB
+ConfigSvc --> API: Success
+deactivate ConfigSvc
+API --> Frontend: JSON Success
+deactivate API
+Frontend --> Admin: Show "Saved Successfully"
+deactivate Frontend
+
+== Phase 2: Public Access ==
+
+Visitor -> Frontend: Navigate to /public-dashboard
+activate Frontend
+
+Frontend -> API: GET /api/config/public_transparency_config
+activate API
+API -> ConfigSvc: getConfig(...)
+activate ConfigSvc
+ConfigSvc -> DB: Select ...
+activate DB
+DB --> ConfigSvc: Config (is_published: true)
+deactivate DB
+ConfigSvc --> API: Config Object
+deactivate ConfigSvc
+API --> Frontend: JSON Response
+deactivate API
+
+alt Dashboard is Published
+    Frontend -> API: GET /api/data-management/summary?year=...
+    activate API
+    API --> Frontend: Summary Data
+    deactivate API
+    Frontend --> Visitor: Render Dashboard with Configured Charts
+else Dashboard is NOT Published
+    Frontend --> Visitor: Show "Not publicly available" Error
+end
+
+deactivate Frontend
+
+@enduml

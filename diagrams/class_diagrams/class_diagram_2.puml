@@ -1,0 +1,118 @@
+@startuml
+
+skinparam class {
+    BackgroundColor White
+    ArrowColor Black
+    BorderColor Black
+}
+
+' ==========================================
+' ENUMS & TYPES
+' ==========================================
+
+enum FileFormat {
+    XLSX
+}
+
+' ==========================================
+' MODELS / DTOs
+' ==========================================
+
+class WasteSubmission {
+    + id: string
+    + date: string
+    + status: SubmissionStatus
+    + ... (waste metrics fields)
+}
+
+class ReportTemplate {
+    + id: string
+    + name: string
+    + components_config: JSON
+    + created_by: string
+}
+
+class GeneratedReport {
+    + id: string
+    + template_id: string
+    + generated_date: string
+    + format: FileFormat
+    + file_url: string
+}
+
+class TransparencyConfig {
+    + id: string
+    + is_published: boolean
+    + public_url_slug: string
+    + active_filters: string[]
+    + visible_charts: JSON
+}
+
+class AIQueryLog {
+    + id: string
+    + user_id: string
+    + query_text: string
+    + generated_response: string
+    + created_at: string
+}
+
+class AIInsight {
+    + id: string
+    + insight_summary: string
+    + relevant_data_ids: string[]
+    + generated_at: string
+}
+
+' ==========================================
+' SERVICES
+' ==========================================
+
+class DataManagementServices {
+    + getAllData(page, pageSize, filters): Promise<any>
+    + getSummaryByYear(year: string): Promise<any[]>
+    + ... (CRUD operations)
+}
+
+class DashboardService {
+    + getVisualizations(filters: JSON): Promise<any>
+    + exportDiagram(format: FileFormat, chartId: string): Promise<string>
+}
+
+class ReportService {
+    + createTemplate(config: JSON): Promise<ReportTemplate>
+    + generateReport(templateId: string, dataFilters: JSON, format: FileFormat): Promise<GeneratedReport>
+    + exportReport(reportId: string): Promise<string>
+    + getReportHistory(): Promise<GeneratedReport[]>
+}
+
+class TransparencyService {
+    + updateTransparencyConfig(config: TransparencyConfig): Promise<boolean>
+    + publishPage(status: boolean): Promise<string>
+    + getPublicData(filters: JSON): Promise<any>
+}
+
+class AIInsightsService {
+    + generateSystemInsights(): Promise<AIInsight[]>
+    + submitConversationalQuery(userId: string, query: string): Promise<AIQueryLog>
+    + getQueryHistory(userId: string): Promise<AIQueryLog[]>
+}
+
+' ==========================================
+' RELATIONSHIPS
+' ==========================================
+
+DataManagementServices ..> WasteSubmission : manages >
+ReportService ..> ReportTemplate : manages >
+ReportService ..> GeneratedReport : creates >
+TransparencyService ..> TransparencyConfig : manages >
+AIInsightsService ..> AIQueryLog : creates >
+AIInsightsService ..> AIInsight : generates >
+
+DashboardService ..> DataManagementServices : fetches data >
+ReportService ..> DataManagementServices : fetches data >
+TransparencyService ..> DataManagementServices : fetches public data >
+AIInsightsService ..> DataManagementServices : analyzes data >
+
+DataManagementServices ..> "supabaseAdmin" : uses >
+
+@enduml

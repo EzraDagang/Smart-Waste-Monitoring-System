@@ -1,0 +1,37 @@
+@startuml
+|Admin User|
+start
+:Access Public Transparency Page;
+:Configure Visible Components;
+note right
+  - Enable/Disable Main Tabs
+  - Enable/Disable Sub-tabs (Table/Graph)
+  - Select Visible Categories per Tab
+  - Set Year Range (Start/End)
+end note
+:Toggle "Publish Dashboard";
+:Click "Save Configuration";
+
+|System (Backend)|
+:Upsert 'public_transparency_config' in 'config' table;
+
+|Public Visitor|
+:Navigate to /public-dashboard;
+
+|System (Frontend)|
+:Fetch 'public_transparency_config';
+
+if (Is Dashboard Published?) then (yes)
+  :Set UI state based on config\n(Available tabs, range, etc.);
+  :Fetch Summary Data for latest year in range;
+  :Render Public Dashboard;
+  
+  |Public Visitor|
+  :View Filtered Waste Data;
+  :Switch Tabs / Export PNG;
+else (no)
+  |System (Frontend)|
+  :Display "Dashboard not publicly available" error;
+endif
+stop
+@enduml

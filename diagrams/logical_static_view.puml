@@ -1,0 +1,103 @@
+@startuml
+!theme plain
+skinparam linetype ortho
+skinparam package {
+    BackgroundColor White
+    BorderColor Black
+}
+
+title UMZWC System Architecture - Logical View (Layered)
+
+' ==========================================
+' PRESENTATION LAYER (UI Components)
+' ==========================================
+package "Presentation Layer (Frontend)" {
+    [Auth Pages] as AuthUI
+    [Admin Dashboard] as AdminDash
+    [Data Entry / Upload UI] as DataUI
+    [Report Builder UI] as ReportUI
+    [AI Insights Chat] as AIUI
+    [Public Transparency Page] as PublicUI
+}
+
+' ==========================================
+' APPLICATION / BUSINESS LOGIC LAYER
+' ==========================================
+package "Application Logic Layer (Backend API)" {
+
+    package "User & Security Subsystem" {
+        [Auth Middleware] as AuthMid
+        [UserService] as UserSvc
+        [RoleManagementService] as RoleSvc
+    }
+
+    package "Core Waste Subsystem" {
+        [DataManagementService] as DataSvc
+        [SubmissionService] as SubSvc
+        [DataIntegrationService] as ImportSvc
+    }
+
+    package "Analytics & Presentation Subsystem" {
+        [DashboardService] as DashSvc
+        [ReportService] as ReportSvc
+        [TransparencyService] as TransSvc
+        [AIInsightsService] as AISvc
+    }
+
+    package "Cross-Cutting Services" {
+        [AuditService] as AuditSvc
+    }
+}
+
+' ==========================================
+' DATA / INFRASTRUCTURE LAYER
+' ==========================================
+package "Data & Infrastructure Layer" {
+    database "Supabase PostgREST DB" as DB {
+        [Core Tables] as Tables
+        [Audit/Recovery Tables] as LogTables
+    }
+    [Supabase Auth Engine] as SupaAuth
+    [Supabase Blob Storage] as Storage
+    [External AI API] as ExtAI
+}
+
+' ==========================================
+' LOGICAL CONNECTIONS / DEPENDENCIES
+' ==========================================
+
+' UI to Backend dependencies
+AuthUI --> AuthMid
+AdminDash --> DashSvc
+AdminDash --> RoleSvc
+DataUI --> ImportSvc
+DataUI --> SubSvc
+ReportUI --> ReportSvc
+AIUI --> AISvc
+PublicUI --> TransSvc
+
+' Core sub-system orchestrations
+ImportSvc --> SubSvc : parses into
+DashSvc --> DataSvc : aggregates
+ReportSvc --> DataSvc : extracts context
+TransSvc --> DataSvc : fetches approved data
+AISvc --> DataSvc : reads history
+
+' Cross-cutting logging
+SubSvc ..> AuditSvc : triggers logs
+DataSvc ..> AuditSvc : triggers logs
+ImportSvc ..> AuditSvc : triggers logs
+
+' Backend to Infrastructure Layer
+AuthMid --> SupaAuth : verifies tokens
+UserSvc --> SupaAuth : provisions accounts
+RoleSvc --> Tables : reads/writes rules
+
+DataSvc --> Tables : CRUD
+SubSvc --> Tables : Inserts
+AuditSvc --> LogTables : appends
+
+ReportSvc --> Storage : stores generated PDFs
+AISvc --> ExtAI : streams context prompts
+
+@enduml

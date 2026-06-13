@@ -1,0 +1,61 @@
+@startuml
+|User|
+start
+:Enter Email and Password;
+:Click Login;
+
+|System (Auth)|
+:Validate Credentials in Supabase;
+if (Credentials Valid?) then (yes)
+  :Check metadata for 'requires_password_change';
+
+  if (Password Change Required?) then (yes)
+    |User|
+    :Redirect to /reset-password;
+    :Enter and Confirm New Password;
+    |System (Auth)|
+    :Update Password;
+    :Clear 'requires_password_change' flag;
+  else (no)
+  endif
+
+  |System (Backend)|
+  :Retrieve User Role from 'user_roles' table;
+  :Fetch Global Permissions for Role from 'config' table;
+
+  |System (Frontend)|
+  :Update AuthContext with User & Permissions;
+  :Verify access via ProtectedRoute(permission);
+
+  if (Has Permission?) then (yes)
+    |User|
+    :Access Protected Page\n(e.g., Dashboard, Data Management);
+  else (no)
+    |User|
+    :View "Unauthorized" Page;
+  endif
+
+else (no)
+  |System (Auth)|
+  :Return Error Message;
+  |User|
+  :View Login Error;
+endif
+stop
+
+|Super Admin|
+start
+:Navigate to Account Settings;
+if (Choose Action) then (Provision Account)
+  :Provision New Account;
+  |System (Backend)|
+  :Create Auth User;
+  :Insert into 'user_roles';
+else (Manage Permissions)
+  |Super Admin|
+  :Manage Role Permissions;
+  |System (Backend)|
+  :Update 'role_permissions' in 'config' table;
+endif
+stop
+@enduml

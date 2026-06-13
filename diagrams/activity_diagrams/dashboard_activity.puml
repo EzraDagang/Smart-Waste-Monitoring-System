@@ -1,0 +1,47 @@
+@startuml
+|Admin User|
+start
+:Navigate to Dashboard;
+
+|System (Frontend)|
+:Initialize Dashboard;
+:Fetch Summary Data for Current Year;
+:Fetch All Raw Submissions (for Metrics);
+
+|Admin User|
+:View Dashboard Overview;
+
+if (Choose Action) then (Change Tab)
+  :Select Main Tab\n(Diversion / Recycled / Breakdown);
+  |System (Frontend)|
+  :Update Category Options;
+  :Reset Sub-category filter to "All";
+  :Update Visualizations;
+
+elseif (Choose Action) then (Change Year)
+  |Admin User|
+  :Change Year Filter;
+  |System (Backend)|
+  :Fetch Summary Data for Selected Year;
+  |System (Frontend)|
+  :Update 'summaryData' state;
+  :Update Visualizations;
+
+elseif (Choose Action) then (Change Sub-category)
+  |Admin User|
+  :Select Sub-category Filter\n(e.g., Food Waste);
+  |System (Frontend)|
+  :Filter current 'summaryData' in memory;
+  :Update Visualizations;
+
+else (Export / Copy)
+  |Admin User|
+  :Click Export (PNG) or Copy (Table);
+  |System (Frontend)|
+  :Generate Image from Chart\nor Copy HTML to Clipboard;
+endif
+
+|Admin User|
+:View Updated Stats & Charts;
+stop
+@enduml

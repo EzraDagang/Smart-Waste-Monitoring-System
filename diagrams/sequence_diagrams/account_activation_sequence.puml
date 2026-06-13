@@ -1,0 +1,34 @@
+@startuml
+!theme plain
+autonumber
+
+actor "New User" as User
+participant "Frontend" as Frontend
+participant "Supabase Auth" as Auth
+
+== Phase 2: New User Login & Mandatory Password Reset ==
+
+User -> Frontend: Enters email & temporary password
+activate Frontend
+
+Frontend -> Auth: signInWithPassword(email, password)
+activate Auth
+Auth --> Frontend: Returns Session (user.metadata.requires_password_change = true)
+deactivate Auth
+
+Frontend -> Frontend: AuthContext detects requires_password_change
+Frontend -> Frontend: ProtectedRoute redirects to /reset-password
+
+User -> Frontend: Enters new password
+User -> Frontend: Clicks "Update & Access Dashboard"
+
+Frontend -> Auth: updateUser({\n  password: new_password,\n  data: { requires_password_change: false }\n})
+activate Auth
+Auth --> Frontend: Returns success
+deactivate Auth
+
+Frontend -> Frontend: Redirect to Dashboard (/)
+Frontend --> User: Access Dashboard
+deactivate Frontend
+
+@enduml

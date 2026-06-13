@@ -1,0 +1,35 @@
+@startuml
+!theme plain
+autonumber
+
+actor "Admin User" as User
+participant "Frontend (Dashboard)" as Dashboard
+participant "Recharts (Graph/Table)" as Visualization
+
+== Sub-Category Filtering (Non-Year Filter) ==
+
+User -> Dashboard: Choose Sub-Category from dropdown\n(e.g., "Food Waste", "Green Waste")
+activate Dashboard
+
+Dashboard -> Dashboard: setSelectedCategory(categoryKey)
+note right
+    Update local state 'selectedCategory'.
+    No backend call is triggered because the 
+    full year's summary data is already 
+    loaded in 'summaryData'.
+end note
+
+Dashboard -> Dashboard: Trigger Re-render
+
+Dashboard -> Visualization: Apply filter to display data
+note right
+    renderGraph() logic:
+    Iterates through categories and only 
+    renders the <Bar /> matching the key 
+    (or all if "all" is selected).
+end note
+
+Visualization --> Dashboard: Updated Chart/Table View
+Dashboard --> User: Display Filtered Data
+
+@enduml

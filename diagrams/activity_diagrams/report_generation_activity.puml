@@ -1,0 +1,26 @@
+@startuml
+|Authorized User|
+start
+:Access Report Module;
+:Select Report Template;
+:Set Data Filters (Date Range, Area, etc.);
+
+|System|
+:Retrieve Filtered Waste Data;
+:Map Data to Template Components (Charts, Tables);
+:Compile Report Preview;
+
+|Authorized User|
+:Review Report Preview;
+:Select Export Format (PDF/XLSX);
+:Click Export;
+
+|System|
+:Generate Output File;
+:Save Generated Report Log to Database;
+:Provide Download Link;
+
+|Authorized User|
+:Download File;
+stop
+@enduml

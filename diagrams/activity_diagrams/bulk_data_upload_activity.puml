@@ -1,0 +1,47 @@
+@startuml
+|Authorized User|
+start
+:Navigate to Data Submission;
+:Select "Upload CSV" tab;
+:Download Template Package (Optional);
+:Select or Drag & Drop CSV File;
+
+|System (Frontend)|
+:Read CSV file content;
+:Validate CSV Header Structure;
+
+if (Header Valid?) then (yes)
+  :Parse and Validate Data Rows;
+
+
+  if (All Rows Valid?) then (yes)
+    :Generate Unique Batch ID;
+    
+    |System (Backend)|
+    while (Has next row in CSV?) is (yes)
+      :POST /api/submissions;
+      :Insert row into 'waste_submissions'\n(status: 'Pending');
+      :Log Action in 'audit_logs';
+    endwhile (no)
+    
+    |System (Frontend)|
+    :Show Success Alert;
+    :Redirect to "Previous Submissions" tab;
+    
+    |Authorized User|
+    :View Submission History;
+  else (no)
+    |System (Frontend)|
+    :Display Validation Error Table;
+    |Authorized User|
+    :Correct CSV and Re-upload;
+  endif
+
+else (no)
+  |System (Frontend)|
+  :Show Header Error Message;
+  |Authorized User|
+  :Fix Template and Re-upload;
+endif
+stop
+@enduml

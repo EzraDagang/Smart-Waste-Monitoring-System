@@ -1,0 +1,40 @@
+@startuml
+!theme plain
+autonumber
+
+actor "Admin User" as User
+participant "Frontend (Dashboard)" as Dashboard
+participant "DataManagementService" as Service
+participant "Backend API" as API
+participant "DataManagementServices" as BackendSvc
+database "Supabase DB" as DB
+
+== Dashboard Initialization ==
+
+User -> Dashboard: Navigate to Dashboard
+activate Dashboard
+
+Dashboard -> Dashboard: useEffect (on mount/year change)
+
+Dashboard -> Service: getSummaryByYear(selectedYear)
+activate Service
+Service -> API: GET /api/data-management/summary?year=...
+activate API
+API -> BackendSvc: getSummaryByYear(year)
+activate BackendSvc
+BackendSvc -> DB: Query 'waste_submissions'\n(status: 'Approved', within year)
+activate DB
+DB --> BackendSvc: Results
+deactivate DB
+BackendSvc -> BackendSvc: Aggregate results by Month
+BackendSvc --> API: Monthly summary array
+deactivate BackendSvc
+API --> Service: JSON response
+deactivate API
+Service --> Dashboard: Set summaryData
+deactivate Service
+
+Dashboard -> Dashboard: Calculate Top-level Metrics\n(Total, Pending, Weight, Active PTJs)
+Dashboard --> User: Display Stats & Diversion Chart (Table View)
+
+@enduml

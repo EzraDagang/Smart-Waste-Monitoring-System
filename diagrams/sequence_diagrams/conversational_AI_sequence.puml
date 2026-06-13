@@ -1,0 +1,55 @@
+@startuml
+!theme plain
+autonumber
+skinparam {
+    BackgroundColor White
+    ArrowColor Black
+    BorderColor Black
+    ParticipantPadding 20
+}
+
+actor "Authorized User" as User
+participant "Frontend" as Frontend
+participant "AIInsightsService" as AIService
+participant "DataManagement\nServices" as DataService
+database "Supabase DB" as DB
+participant "External AI Engine\n(e.g., OpenAI)" as AIEngine
+
+User -> Frontend: Submits query (e.g., "Summarize last month's food waste")
+activate Frontend
+
+Frontend -> AIService: POST /api/ai/query { query_text }
+activate AIService
+
+AIService -> DB: Insert AIQueryLog (status: processing)
+activate DB
+DB --> AIService: Return Log ID
+deactivate DB
+
+AIService -> DataService: Determine context & fetch relevant data
+activate DataService
+DataService -> DB: Query 'waste_submissions'
+activate DB
+DB --> DataService: Return filtered data records
+deactivate DB
+DataService --> AIService: Return JSON data context
+deactivate DataService
+
+AIService -> AIService: Construct system prompt\n(User Query + Data Context)
+
+AIService -> AIEngine: Send Prompt via API
+activate AIEngine
+AIEngine --> AIService: Return Generated Insight text
+deactivate AIEngine
+
+AIService -> DB: Update AIQueryLog (response, generated_at)
+activate DB
+DB --> AIService: Success
+deactivate DB
+
+AIService --> Frontend: Return AIInsight Response
+deactivate AIService
+
+Frontend --> User: Display generated insight
+deactivate Frontend
+@enduml

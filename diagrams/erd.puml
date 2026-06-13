@@ -3,11 +3,26 @@
 hide circle
 skinparam linetype ortho
 
-entity "user_roles" as users {
+' ==========================================
+' EXISTING ENTITIES (Updated where necessary)
+' ==========================================
+
+entity "roles" as roles {
   * id : uuid <<PK>>
   --
+  * role_name : varchar <<unique>>
+  * permissions : jsonb
+  * created_at : timestamp
+  * updated_at : timestamp
+}
+
+entity "user_roles" as users {
+  * id : uuid <<PK>> (Auth UUID)
+  --
   * email : varchar <<unique>>
-  * role : varchar
+  * role_id : uuid <<FK>>
+  * custom_permissions : jsonb <<optional>>
+  * created_at : timestamp
 }
 
 entity "waste_submissions" as submissions {
@@ -28,10 +43,11 @@ entity "waste_submissions" as submissions {
   * waste_to_landfill : float
   * main_disposal_method : varchar
   * main_collection_area : varchar
+  * batch_id : varchar <<FK>> <<optional>>
   * data_resource : varchar
   * status : varchar
-  * submitted_by : varchar <<FK>>
-  * reviewed_by : varchar <<FK>>
+  * submitted_by : varchar <<FK>> (User Email)
+  * reviewed_by : varchar <<FK>> (User Email)
   * created_at : timestamp
   * updated_at : timestamp
 }
@@ -39,33 +55,13 @@ entity "waste_submissions" as submissions {
 entity "waste_submissions_recovery" as recovery {
   * id : uuid <<PK>>
   --
-  * date : date
-  * wet_waste_mix : float
-  * dry_waste_landscape : float
-  * food_waste_compost_open_air : float
-  * food_waste_anaerobic_digestion : float
-  * green_waste_compost_open_air : float
-  * textile_waste_recycled_reused : float
-  * waste_separated_collected : float
-  * used_cooking_oil : float
-  * aerobic_composting : float
-  * anaerobic_composting : float
-  * waste_composted : float
-  * waste_to_landfill : float
-  * main_disposal_method : varchar
-  * main_collection_area : varchar
-  * data_resource : varchar
-  * status : varchar
-  * submitted_by : varchar <<FK>>
-  * reviewed_by : varchar <<FK>>
-  * created_at : timestamp
-  * updated_at : timestamp
+  * (Contains exact columns as submissions)
 }
 
 entity "audit_logs" as logs {
   * id : uuid <<PK>>
   --
-  * performed_by : varchar <<FK>>
+  * performed_by : varchar <<FK>> (User Email)
   * action_type : varchar
   * record_id : text/uuid
   * old_data : jsonb
@@ -81,58 +77,85 @@ entity "config" as config {
 }
 
 ' ==========================================
-' NEW TABLES FOR EXTRA MODULES
+' NEW ENTITIES (Based on FRs)
 ' ==========================================
 
-entity "collection_points" as collections {
+entity "upload_batches" as batches {
+  * id : varchar <<PK>> (Batch ID)
+  --
+  * uploaded_by : varchar <<FK>> (User Email)
+  * status : varchar (Processing / Completed / Failed)
+  * success_count : int
+  * error_count : int
+  * error_details : jsonb <<optional>>
+  * created_at : timestamp
+}
+
+entity "report_templates" as templates {
   * id : uuid <<PK>>
   --
   * name : varchar
-  * location_coordinates : varchar
-  * current_fill_level : float
-  * status : varchar
-  * last_updated_by : uuid <<FK>>
+  * components_config : jsonb
+  * created_by : varchar <<FK>> (User Email)
+  * created_at : timestamp
   * updated_at : timestamp
 }
 
-entity "kpi_targets" as kpis {
+entity "generated_reports" as reports {
   * id : uuid <<PK>>
   --
-  * target_name : varchar
-  * metric_type : varchar
-  * target_value : float
-  * current_value : float
-  * start_date : date
-  * end_date : date
-  * managed_by : uuid <<FK>>
+  * template_id : uuid <<FK>>
+  * generated_by : varchar <<FK>> (User Email)
+  * format : varchar (PDF/XLSX)
+  * file_url : text
+  * generated_at : timestamp
+}
+
+entity "transparency_configs" as transparency {
+  * id : uuid <<PK>>
+  --
+  * public_url_slug : varchar <<unique>>
+  * is_published : boolean
+  * active_filters : jsonb
+  * visible_charts : jsonb
+  * updated_by : varchar <<FK>> (User Email)
   * updated_at : timestamp
 }
 
+entity "ai_queries" as ai {
+  * id : uuid <<PK>>
+  --
+  * user_email : varchar <<FK>>
+  * query_text : text
+  * generated_response : text
+  * relevant_data_context : jsonb <<optional>>
+  * created_at : timestamp
+}
+
 ' ==========================================
-' EXISTING RELATIONSHIPS
+' RELATIONSHIPS
 ' ==========================================
 
-users ||--o{ submissions : "submits"
-users ||--o{ submissions : "reviews"
-users ||--o{ logs : "performs"
+' User / Role Management
+roles ||--o{ users : "defines base permissions"
 
+' Submissions & Core
+users ||--o{ submissions : "submits/reviews"
+users ||--o{ logs : "performs actions"
 submissions ||--o{ logs : "tracked in"
-logs ||--o{ recovery : "recovers from / tracks deletion"
-recovery ||--o{ logs : "logged in"
+logs ||--o{ recovery : "recovers from"
 
-users ||--o{ recovery : "originally submitted by"
-config }o..|| users : "managed by"
+' Data Integration (Bulk Uploads)
+users ||--o{ batches : "uploads"
+batches ||--o{ submissions : "groups (batch_id)"
 
-' ==========================================
-' NEW RELATIONSHIPS (Side Branching)
-' ==========================================
+' Report Generation
+users ||--o{ templates : "creates template"
+templates ||--o{ reports : "formats output"
+users ||--o{ reports : "generates file"
 
-' Collection Module Links
-users ||--o{ collections : "manages / updates"
-collections ||--o{ logs : "tracked in"
-
-' KPI Monitoring Module Links
-users ||--o{ kpis : "defines / tracks"
-kpis ||--o{ logs : "tracked in"
+' AI & Transparency
+users ||--o{ ai : "submits query"
+users ||--|| transparency : "manages public page"
 
 @enduml

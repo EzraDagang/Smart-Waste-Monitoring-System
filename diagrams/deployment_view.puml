@@ -1,0 +1,93 @@
+@startuml
+!theme plain
+skinparam linetype ortho
+skinparam node {
+    BackgroundColor White
+    BorderColor Black
+}
+skinparam database {
+    BackgroundColor White
+    BorderColor Black
+}
+
+title UMZWC System Architecture - Deployment View
+
+' ==========================================
+' CLIENT ENVIRONMENT
+' ==========================================
+node "Client Browser / Device" as ClientNode {
+    node "Web Browser Engine" {
+        artifact "React SPA (HTML/JS/CSS Bundle)" as ReactApp
+    }
+}
+
+' ==========================================
+' STATIC HOSTING (FRONTEND DEPLOYMENT)
+' ==========================================
+cloud "Vercel / Netlify CDN Platform" as FrontendCloud {
+    node "Edge Server Node" {
+        storage "Static Assets Repository" as StaticAssets
+    }
+}
+
+' ==========================================
+' BACKEND RUNTIME (API DEPLOYMENT)
+' ==========================================
+cloud "Cloud Computing Platform (e.g., Vercel Functions / AWS EC2)" as BackendCloud {
+    node "Node.js Environment" as ServerlessNode {
+        artifact "Express / Next.js API Executable" as APIApp
+    }
+}
+
+' ==========================================
+' MANAGED INFRASTRUCTURE LAYER
+' ==========================================
+cloud "Supabase Cloud Platform (PaaS)" as SupabaseCloud {
+    boundary "API Gateway / PostgREST Engine" as SupaGateway
+
+    node "Managed Database Node" {
+        database "PostgreSQL Instance" as PostgresDB
+    }
+
+    node "Authentication Server" {
+        component "GoTrue Auth Engine" as GoTrue
+    }
+
+    node "Storage Server" {
+        storage "Blob Object Storage" as SupaStorage
+    }
+}
+
+' ==========================================
+' THIRD PARTY AI PROVIDER
+' ==========================================
+cloud "External AI Platform" as ExternalAI {
+    node "AI Model Server" {
+        component "LLM Inference API" as OpenAI
+    }
+}
+
+' ==========================================
+' PHYSICAL NETWORKING & DEPLOYMENT LINKS
+' ==========================================
+
+' Frontend Delivery
+ReactApp <.. StaticAssets : "Downloaded / Cached via HTTPS"
+ClientNode -- FrontendCloud : "Initial Page Request"
+
+' Frontend runtime interactions
+ReactApp --> GoTrue : "HTTPS / JWT Auth Requests"
+ReactApp --> SupaGateway : "Direct Reads for Dashboard / Public Data"
+
+' Application Traffic Routing
+ReactApp --> APIApp : "REST API Requests (HTTPS / JSON)"
+
+' Backend Processing & Data Storage Connections
+APIApp --> SupaGateway : "Database Transactions (via Supabase SDK Client)"
+SupaGateway --> PostgresDB : "Internal SQL Execution"
+APIApp --> SupaStorage : "Upload Compiled Reports / Templates"
+
+' AI Model Orchestration
+APIApp --> OpenAI : "Secure API Request / Vector Prompt Injection (HTTPS)"
+
+@enduml
