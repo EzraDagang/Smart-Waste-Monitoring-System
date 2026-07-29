@@ -3,7 +3,7 @@ import { getAllData, deleteData, updateData, deleteMultipleData, addData } from 
 import { getConfig, updateConfig } from '../services/configService.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
-//TODO: Bug-Register Audit multiple times if press enter.
+
 const ALL_FIELDS = [
     { value: 'date', label: 'Date', type: 'date' },
     { value: 'wet_waste_mix', label: 'Wet Waste Mix', type: 'number' },
@@ -36,6 +36,7 @@ const NON_EDITABLE_FIELDS = ['id', 'date', 'reviewed_by', 'submitted_by'];
 
 export const DataManagement = () => {
     const { user } = useAuth();
+    const { showToast, showModal } = useNotification();
     const [activeTab, setActiveTab] = useState<'data' | 'config'>('data');
     const [config, setConfig] = useState<Record<string, boolean>>({});
     const [data, setData] = useState<any[]>([]);
@@ -63,6 +64,8 @@ export const DataManagement = () => {
         const currentDate = new Date().toISOString().split('T')[0];
         ALL_FIELDS.forEach(field => {
             if (field.value === 'date') defaults[field.value] = currentDate;
+            else if (field.value === 'data_resource') defaults[field.value] = 'Manual Entry';
+            else if (field.value === 'main_disposal_method') defaults[field.value] = 'Landfill';
             else if (field.type === 'number') defaults[field.value] = 0;
             else defaults[field.value] = '';
         });
@@ -128,9 +131,15 @@ export const DataManagement = () => {
             await addData(dataToSubmit, user?.email || 'System');
             setNewRowData({});
             setIsInsertModalOpen(false);
+            showToast('Data inserted successfully!');
             await fetchData();
         } catch (error) {
             console.error("Error inserting data:", error);
+            showModal({
+                title: 'Insertion Failed',
+                message: 'Failed to insert data. Please try again.',
+                type: 'error'
+            });
         } finally {
             setIsSubmitting(false);
         }
@@ -171,10 +180,16 @@ export const DataManagement = () => {
                 case 'delete': await deleteData(modalConfig.data.id, user?.email || 'System'); await fetchData(); break;
                 case 'deleteMultiple': await deleteMultipleData(modalConfig.data.ids, user?.email || 'System'); setSelectedIds([]); await fetchData(); break;
             }
+            showToast(`${modalConfig.action.charAt(0).toUpperCase() + modalConfig.action.slice(1)} completed successfully!`);
             setModalConfig(null);
             setCountdown(3);
         } catch (error) {
             console.error("Error confirming action:", error);
+            showModal({
+                title: 'Action Failed',
+                message: `Failed to perform ${modalConfig.action}. Please try again.`,
+                type: 'error'
+            });
         } finally {
             setIsSubmitting(false);
         }
@@ -286,17 +301,57 @@ export const DataManagement = () => {
                         {ALL_FIELDS.filter(f => f.value !== 'date').map(field => (
                             <div key={field.value} style={{ marginBottom: '1rem' }}>
                                 <label style={{ display: 'block' }}>{field.label}</label>
-                                <input 
-                                    type={field.type} 
-                                    value={newRowData[field.value] ?? ''}
-                                    onChange={(e) => setNewRowData({ ...newRowData, [field.value]: field.type === 'number' ? parseFloat(e.target.value) : e.target.value })} 
-                                    style={{ width: '100%', padding: '0.5rem' }} 
-                                />
+                                {field.value === 'main_disposal_method' ? (
+                                    <select 
+                                        value={newRowData[field.value] ?? ''} 
+                                        onChange={(e) => setNewRowData({ ...newRowData, [field.value]: e.target.value })}
+                                        style={{ width: '100%', padding: '0.5rem' }}
+                                    >
+                                        <option value="Landfill">Landfill</option>
+                                        <option value="Composting">Composting</option>
+                                        <option value="Anaerobic Digestion">Anaerobic Digestion</option>
+                                        <option value="Recycling">Recycling</option>
+                                    </select>
+                                ) : field.value === 'data_resource' ? (
+                                    <select 
+                                        value={newRowData[field.value] ?? ''} 
+                                        onChange={(e) => setNewRowData({ ...newRowData, [field.value]: e.target.value })}
+                                        style={{ width: '100%', padding: '0.5rem' }}
+                                    >
+                                        <option value="Manual Entry">Manual Entry</option>
+                                        <option value="Automated">Automated</option>
+                                    </select>
+                                ) : (
+                                    <input 
+                                        type={field.type} 
+                                        value={newRowData[field.value] ?? ''}
+                                        onChange={(e) => setNewRowData({ ...newRowData, [field.value]: field.type === 'number' ? parseFloat(e.target.value) : e.target.value })} 
+                                        style={{ width: '100%', padding: '0.5rem' }} 
+                                    />
+                                )}
                             </div>
                         ))}
                         <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
                             <button onClick={handleInsert} className="btn-action btn-approve">Insert</button>
                             <button onClick={() => setIsInsertModalOpen(false)} className="btn-action">Cancel</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+            {modalConfig?.isOpen && (
+                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+                    <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '0.5rem', minWidth: '400px' }}>
+                        <h3>Confirm Action</h3>
+                        <p>{modalConfig.message}</p>
+                        <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
+                            <button 
+                                onClick={handleConfirm} 
+                                className="btn-action btn-approve"
+                                disabled={countdown > 0 || isSubmitting}
+                            >
+                                {isSubmitting ? 'Processing...' : (countdown > 0 ? `Wait (${countdown}s)` : 'Confirm')}
+                            </button>
+                            <button onClick={handleCancel} className="btn-action" disabled={isSubmitting}>Cancel</button>
                         </div>
                     </div>
                 </div>

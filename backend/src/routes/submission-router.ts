@@ -50,7 +50,6 @@ router.get("/batch/:batchId", async (req, res) => {
 router.get("/:id", async (req, res) => {
     const { id } = req.params;
     const submission = await submissionServices.getSubmissions(id)
-    console.log("return: " + JSON.stringify(submission))
     res.json(submission);
 });
 

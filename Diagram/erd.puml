@@ -1,0 +1,138 @@
+    @startuml
+    !theme plain
+    hide circle
+    skinparam linetype ortho
+
+    entity "user_roles" as users {
+      * id : uuid <<PK>>
+      --
+      * email : varchar <<unique>>
+      * role : varchar
+    }
+
+    entity "waste_submissions" as submissions {
+      * id : uuid <<PK>>
+      --
+      * date : date
+      * wet_waste_mix : float
+      * dry_waste_landscape : float
+      * food_waste_compost_open_air : float
+      * food_waste_anaerobic_digestion : float
+      * green_waste_compost_open_air : float
+      * textile_waste_recycled_reused : float
+      * waste_separated_collected : float
+      * used_cooking_oil : float
+      * aerobic_composting : float
+      * anaerobic_composting : float
+      * waste_composted : float
+      * waste_to_landfill : float
+      * main_disposal_method : varchar
+      * main_collection_area : varchar
+      * data_resource : varchar
+      * status : varchar
+      * submitted_by : varchar <<FK>>
+      * reviewed_by : varchar <<FK>>
+      * created_at : timestamp
+      * updated_at : timestamp
+    }
+
+    entity "waste_submissions_recovery" as recovery {
+      * id : uuid <<PK>>
+      --
+      * date : date
+      * wet_waste_mix : float
+      * dry_waste_landscape : float
+      * food_waste_compost_open_air : float
+      * food_waste_anaerobic_digestion : float
+      * green_waste_compost_open_air : float
+      * textile_waste_recycled_reused : float
+      * waste_separated_collected : float
+      * used_cooking_oil : float
+      * aerobic_composting : float
+      * anaerobic_composting : float
+      * waste_composted : float
+      * waste_to_landfill : float
+      * main_disposal_method : varchar
+      * main_collection_area : varchar
+      * data_resource : varchar
+      * status : varchar
+      * submitted_by : varchar <<FK>>
+      * reviewed_by : varchar <<FK>>
+      * created_at : timestamp
+      * updated_at : timestamp
+    }
+
+    entity "audit_logs" as logs {
+      * id : uuid <<PK>>
+      --
+      * performed_by : varchar <<FK>>
+      * action_type : varchar
+      * record_id : text/uuid
+      * old_data : jsonb
+      * new_data : jsonb
+      * created_at : timestamp
+    }
+
+    entity "config" as config {
+      * id : uuid <<PK>>
+      --
+      * config_key : varchar <<unique>>
+      * config_value : jsonb
+    }
+
+    ' ==========================================
+    ' NEW TABLES FOR EXTRA MODULES
+    ' ==========================================
+
+    entity "collection_points" as collections {
+      * id : uuid <<PK>>
+      --
+      * name : varchar
+      * location_coordinates : varchar
+      * current_fill_level : float
+      * status : varchar
+      * last_updated_by : uuid <<FK>>
+      * updated_at : timestamp
+    }
+
+    entity "kpi_targets" as kpis {
+      * id : uuid <<PK>>
+      --
+      * target_name : varchar
+      * metric_type : varchar
+      * target_value : float
+      * current_value : float
+      * start_date : date
+      * end_date : date
+      * managed_by : uuid <<FK>>
+      * updated_at : timestamp
+    }
+
+    ' ==========================================
+    ' EXISTING RELATIONSHIPS
+    ' ==========================================
+
+    users ||--o{ submissions : "submits"
+    users ||--o{ submissions : "reviews"
+    users ||--o{ logs : "performs"
+
+    submissions ||--o{ logs : "tracked in"
+    logs ||--o{ recovery : "recovers from / tracks deletion"
+    recovery ||--o{ logs : "logged in"
+
+    users ||--o{ recovery : "originally submitted by"
+    config }o..|| users : "managed by"
+
+    ' ==========================================
+    ' NEW RELATIONSHIPS (Side Branching)
+    ' ==========================================
+
+    ' Collection Module Links
+    users ||--o{ collections : "manages / updates"
+    collections ||--o{ logs : "tracked in"
+
+    ' KPI Monitoring Module Links
+    users ||--o{ kpis : "defines / tracks"
+    kpis ||--o{ logs : "tracked in"
+
+    @enduml

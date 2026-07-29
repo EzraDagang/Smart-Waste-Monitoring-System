@@ -1,0 +1,129 @@
+@startuml
+
+
+skinparam class {
+    BackgroundColor White
+    ArrowColor Black
+    BorderColor Black
+}
+
+enum Role {
+    SUPER_ADMIN
+    ADMIN
+    PTJ
+}
+
+enum SubmissionStatus {
+    PENDING
+    APPROVED
+    REJECTED
+}
+
+enum ActionType {
+    INSERT
+    UPDATE
+    DELETE
+    ADD_COLUMN
+    DROP_COLUMN
+    RESTORE
+}
+
+class User {
+    + id: string
+    + email: string
+    + role: Role
+}
+
+class WasteSubmission {
+    + id: string
+    + date: Date
+    + wet_waste_mix: float
+    + dry_waste_landscape: float
+    + food_waste_compost_open_air: float
+    + food_waste_anaerobic_digestion: float
+    + green_waste_compost_open_air: float
+    + textile_waste_recycled_reused: float
+    + waste_separated_collected: float
+    + used_cooking_oil: float
+    + aerobic_composting: float
+    + anaerobic_composting: float
+    + waste_composted: float
+    + waste_to_landfill: float
+    + main_disposal_method: string
+    + main_collection_area: string
+    + data_resource: string
+    + status: SubmissionStatus
+    + submitted_by: string
+    + reviewed_by: string
+}
+
+class AuditLog {
+    + id: string
+    + performed_by: string
+    + action_type: ActionType
+    + record_id: string
+    + old_data: JSON
+    + new_data: JSON
+    + created_at: Timestamp
+}
+
+class Config {
+    + id: string
+    + config_key: string
+    + config_value: JSON
+}
+
+class SubmissionForm {
+    + fields: JSON
+    + fetchData(): void
+    + submit(data: JSON): void
+}
+
+' ==========================================
+' NEW CLASSES FOR EXTRA MODULES
+' ==========================================
+
+class CollectionPoint {
+    + id: string
+    + name: string
+    + location_coordinates: string
+    + current_fill_level: float
+    + status: string
+    + last_updated: Timestamp
+}
+
+class KPITarget {
+    + id: string
+    + target_name: string
+    + metric_type: string
+    + target_value: float
+    + current_value: float
+    + start_date: Date
+    + end_date: Date
+}
+
+class KPIDashboard {
+    + fetchMetrics(): void
+    + generateProgressCharts(): void
+    + downloadReport(): Blob
+}
+
+' ==========================================
+' RELATIONSHIPS
+' ==========================================
+
+User "1" -- "0..*" WasteSubmission : submits >
+User "1" -- "0..*" WasteSubmission : reviews >
+User "1" -- "0..*" AuditLog : performs action >
+AuditLog "0..*" -- "0..1" WasteSubmission : references >
+SubmissionForm ..> Config : uses configuration >
+SubmissionForm ..> WasteSubmission : creates >
+User "1" -- "1" SubmissionForm : interacts with >
+
+' New module relationships
+User "1" -- "0..*" CollectionPoint : manages/updates/views >
+User "1" -- "0..*" KPITarget : manages targets >
+User "1" -- "1" KPIDashboard : views progress & downloads charts >
+KPIDashboard ..> KPITarget : visualizes >
+
+@enduml

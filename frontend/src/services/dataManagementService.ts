@@ -32,6 +32,9 @@ export const addData = async (data: any, userEmail?: string) => {
         },
         body: JSON.stringify(data),
     });
+    if (!response.ok) {
+        throw new Error(`Failed to add record: ${response.statusText}`);
+    }
     return response.json();
 };
 
@@ -44,20 +47,26 @@ export const updateData = async (id: string, data: any, userEmail?: string) => {
         },
         body: JSON.stringify(data),
     });
+    if (!response.ok) {
+        throw new Error(`Failed to update record: ${response.statusText}`);
+    }
     return response.json();
 };
 
 export const deleteData = async (id: string, userEmail?: string) => {
-    await fetch(`${API_BASE_URL}/data-management/${id}`, {
+    const response = await fetch(`${API_BASE_URL}/data-management/${id}`, {
         method: 'DELETE',
         headers: {
             ...(userEmail && { 'x-user-email': userEmail })
         }
     });
+    if (!response.ok) {
+        throw new Error(`Failed to delete record: ${response.statusText}`);
+    }
 };
 
 export const deleteMultipleData = async (ids: string[], userEmail?: string) => {
-    await fetch(`${API_BASE_URL}/data-management/`, {
+    const response = await fetch(`${API_BASE_URL}/data-management/`, {
         method: 'DELETE',
         headers: {
             'Content-Type': 'application/json',
@@ -65,4 +74,7 @@ export const deleteMultipleData = async (ids: string[], userEmail?: string) => {
         },
         body: JSON.stringify({ ids }),
     });
+    if (!response.ok) {
+        throw new Error(`Failed to delete multiple records: ${response.statusText}`);
+    }
 };

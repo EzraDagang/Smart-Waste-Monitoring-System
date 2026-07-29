@@ -61,13 +61,13 @@ class DataManagementServices {
     }
 
     async addData(newData: WasteSubmission, performedBy: string = 'System') {
-        log('addData', 'INFO', 'Adding new data', newData);
+        console.log(performedBy + "Test jee")
         const dataToInsert = {
             ...newData,
-            submitted_by: newData.submitted_by || 'System',
+            submitted_by: performedBy || 'System',
             status: newData.status || 'Approved'
         };
-
+        log('addData', 'INFO', 'Adding new data', JSON.stringify(dataToInsert));
         const { data, error } = await supabaseAdmin
             .from('waste_submissions')
             .insert([dataToInsert])

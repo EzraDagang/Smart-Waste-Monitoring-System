@@ -36,6 +36,7 @@ router.get("/", async (req, res) => {
 router.post("/", async (req, res) => {
     const performedBy = req.headers['x-user-email'] as string || 'System';
     console.log("POST /data-management/ - Adding new data", req.body);
+    console.log("POST /data-management/ - Submitted By", performedBy);
     try {
         const newData = await dataManagementServices.addData(req.body, performedBy);
         res.status(201).json(newData);
