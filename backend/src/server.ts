@@ -5,7 +5,7 @@ import { setupCleanupCron } from "./cleanup-cron.js";
 import userRoutes from "./routes/userRoutes.js";
 
 import submissionRouter from "./routes/submission-router.js";
-import dataManagementRouter from "./routes/data-management-router.js";
+import dataManagementRouter from "./routes/dataManagementRouter.js";
 import auditRouter from "./routes/audit-logs-router.js";
 import configRouter from "./routes/config-router.js";
 dotenv.config();

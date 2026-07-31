@@ -6,7 +6,7 @@ const log = (method: string, level: 'INFO' | 'ERROR', message: string, data?: an
     console.log(`[${new Date().toISOString()}] [DataManagementServices.${method}] [${level}] - ${message} ${data ? '| Data: ' + JSON.stringify(data) : ''}`);
 };
 
-class DataManagementServices {
+class DataManagementService {
     async getAllData(page?: number, pageSize?: number, filters?: { field: string, operator: string, value: any }[]) {
         log('getAllData', 'INFO', `Fetching approved data ${page ? '(Page: ' + page + ', Size: ' + pageSize + ')' : 'all'}`);
         
@@ -129,6 +129,21 @@ class DataManagementServices {
         }
         log('updateData', 'INFO', `Successfully updated data for id: ${id}`);
         return data ? data[0] : null;
+    }
+
+    async addColumn(colName: string, colType: string){
+        const {error} = await supabaseAdmin.rpc("add_column_safely", {
+            col_name: colName,
+            col_type: colType
+        })
+
+        if(error){
+            log("addColumn", "ERROR", "Failed to add a new column with name: " + colName + ", type: " + colType, error);
+            return false
+        }
+
+        log("addColumn", "INFO", "Successfully added a new column with name: " + colName + ", type: " + colType);
+        return true
     }
 
     async deleteData(id: string, performedBy: string = 'System') {
@@ -269,23 +284,35 @@ class DataManagementServices {
             const monthIndex = date.getMonth();
             const key = monthNames[monthIndex];
 
+            // @ts-ignore
             if (summary[key]) {
-                summary[key].foodWaste += (parseFloat(entry.food_waste_compost_open_air) || 0) + 
+                // @ts-ignore
+                summary[key].foodWaste += (parseFloat(entry.food_waste_compost_open_air) || 0) +
                                          (parseFloat(entry.food_waste_anaerobic_digestion) || 0);
-                summary[key].greenWaste += (parseFloat(entry.green_waste_compost_open_air) || 0) + 
+                // @ts-ignore
+                summary[key].greenWaste += (parseFloat(entry.green_waste_compost_open_air) || 0) +
                                           (parseFloat(entry.dry_waste_landscape) || 0);
+                // @ts-ignore
                 summary[key].textileWaste += parseFloat(entry.textile_waste_recycled_reused) || 0;
+                // @ts-ignore
                 summary[key].recyclables += parseFloat(entry.waste_separated_collected) || 0;
                 
                 // New metrics
+                // @ts-ignore
                 summary[key].wetWaste += parseFloat(entry.wet_waste_mix) || 0;
+                // @ts-ignore
                 summary[key].dryWaste += parseFloat(entry.dry_waste_landscape) || 0;
+                // @ts-ignore
                 summary[key].wasteComposted += parseFloat(entry.waste_composted) || 0;
+                // @ts-ignore
                 summary[key].wasteToLandfill += parseFloat(entry.waste_to_landfill) || 0;
 
                 // Tab 2 Specific fields
+                // @ts-ignore
                 summary[key].greenWasteOpenAir += parseFloat(entry.green_waste_compost_open_air) || 0;
+                // @ts-ignore
                 summary[key].foodWasteAnaerobic += parseFloat(entry.food_waste_anaerobic_digestion) || 0;
+                // @ts-ignore
                 summary[key].foodWasteOpenAir += parseFloat(entry.food_waste_compost_open_air) || 0;
             }
         });
@@ -295,4 +322,4 @@ class DataManagementServices {
     }
 }
 
-export default new DataManagementServices();
+export default new DataManagementService();
