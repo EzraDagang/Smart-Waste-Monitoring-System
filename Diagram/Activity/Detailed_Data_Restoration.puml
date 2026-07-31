@@ -1,0 +1,14 @@
+    @startuml
+start
+:Admin selects deleted record;
+:System checks if within 30 days;
+if (Within 30 days?) then (yes)
+  :Fetch record details from audit logs/trash;
+  :Insert back to 'waste_data' table;
+  :Update status in audit logs to 'Restored';
+  :Display Success;
+else (no)
+  :Display Error: Cannot restore (older than 30 days);
+endif
+stop
+@enduml

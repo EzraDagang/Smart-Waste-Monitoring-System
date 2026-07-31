@@ -1,0 +1,31 @@
+@startuml
+
+participant User as us
+
+participant "Frontend (React)" as UI
+
+participant "General Controller" as Ctrl
+
+participant "General Service" as Svc
+
+participant Supabase as DB
+
+
+
+us-> UI: GetData (currentPage, pageSize, filters)
+
+UI -> Ctrl: GET /api/data
+
+Ctrl -> Svc: getAllData(page, pageSize, filters)
+
+Svc -> DB: SELECT * from audit_logs WHERE ...
+
+DB --> Svc: Returns filtered data
+
+Svc --> Ctrl: data
+
+Ctrl --> UI: JSON Response
+
+UI -> us: Display Filtered Data
+
+@enduml

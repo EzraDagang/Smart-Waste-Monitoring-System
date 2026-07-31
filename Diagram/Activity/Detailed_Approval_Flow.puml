@@ -1,0 +1,15 @@
+@startuml
+start
+:Admin opens Submission Approval Page;
+:System queries 'submissions' table where status='Pending';
+:Display list of pending submissions;
+:Admin selects submission;
+if (Decision?) then (Approve)
+  :Update status to 'Approved';
+  :Record action in Audit;
+else (Reject)
+  :Update status to 'Rejected';
+  :Record action in Audit;
+endif
+stop
+@enduml

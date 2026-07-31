@@ -1,0 +1,16 @@
+@startuml
+participant Admin
+participant "Frontend (React)" as UI
+participant "Submission Controller" as Ctrl
+participant "Submission Service" as Svc
+participant Supabase as DB
+
+Admin -> UI: Add/Edit/Delete Data
+UI -> Ctrl: POST/PUT/DELETE /api/data
+Ctrl -> Svc: performAction()
+Svc -> DB: Execute SQL (INSERT/UPDATE/DELETE)
+DB --> Svc: Result
+Svc -> Ctrl: Success/Failure
+Ctrl --> UI: Response
+UI -> Admin: Refresh Table
+@enduml

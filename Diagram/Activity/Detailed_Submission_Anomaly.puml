@@ -1,0 +1,21 @@
+    @startuml
+    start
+    :PTJ inputs waste type and weight;
+    :Frontend validates input format;
+    if (Format Valid?) then (yes)
+      :Submit to Backend;
+      :Backend receives data;
+      :Backend triggers Anomaly Detection Service;
+      :Service compares with historical data;
+      if (Anomalous?) then (yes)
+        :Flag submission as "Suspicious";
+        :Save with Status: Flagged;
+      else (no)
+        :Save with Status: Pending;
+      endif
+      :Return Success;
+    else (no)
+      :Display Validation Errors;
+    endif
+    stop
+    @enduml
