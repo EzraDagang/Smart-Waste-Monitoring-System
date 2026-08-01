@@ -11,6 +11,7 @@ router.post('/', dataManagementController.addData);
 router.post('/column', isAdmin, dataManagementController.addColumn)
 router.put('/:id', dataManagementController.updateData);
 router.delete('/', dataManagementController.deleteMultipleData);
+router.delete('/column', isAdmin, dataManagementController.dropColumn)
 router.delete('/:id', dataManagementController.deleteData);
 
 export default router;

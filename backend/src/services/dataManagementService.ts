@@ -131,19 +131,34 @@ class DataManagementService {
         return data ? data[0] : null;
     }
 
-    async addColumn(colName: string, colType: string){
-        const {error} = await supabaseAdmin.rpc("add_column_safely", {
+    async addColumn(colName: string, colType: string, defaultVal: string){
+        const {error} = await supabaseAdmin.rpc("add_waste_data_column", {
             col_name: colName,
-            col_type: colType
+            col_type: colType,
+            default_val: defaultVal
         })
 
         if(error){
             log("addColumn", "ERROR", "Failed to add a new column with name: " + colName + ", type: " + colType, error);
-            return false
+            return error
         }
 
         log("addColumn", "INFO", "Successfully added a new column with name: " + colName + ", type: " + colType);
-        return true
+        return error
+    }
+
+    async dropAllowedColumn(colName: string){
+        const {error} = await supabaseAdmin.rpc("drop_allowed_waste_data_column", {
+            col_name: colName
+        })
+
+        if(error){
+            log("dropAllowedColumn", "ERROR", "Failed to drop a column with name: " + colName);
+            return error
+        }
+
+        log("dropAllowedColumn", "INFO", "Successfully dropped a column with name: " + colName);
+        return error
     }
 
     async deleteData(id: string, performedBy: string = 'System') {

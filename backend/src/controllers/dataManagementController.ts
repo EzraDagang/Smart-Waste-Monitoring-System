@@ -47,22 +47,39 @@ export const addData = async (req: Request, res: Response) => {
     }
 };
 
-//TODO: add logs to this service
 export const addColumn = async (req: Request, res: Response)=> {
     const performedBy = (req.headers['x-user-email'] as string) || 'System';
     try{
         console.log("POST /data-management/ - Adding new column", req.body);
         console.log("POST /data-management/ - Submitted By", performedBy);
-        const updated = await dataManagementServices.addColumn(req.body.colName, req.body.colType);
-        if (updated) {
-            res.json(updated);
+        const error = await dataManagementServices.addColumn(req.body.colName, req.body.colType, req.body.defaultVal);
+        if (error) {
+            console.warn(`POST /data-management/ - Data not found`);
+            res.status(404).json({ message: "Fail to add column", error});
         } else {
-            console.warn(`POST /data-management/${req.params.id} - Data not found`);
-            res.status(404).json({ message: "Data not found" });
+            res.json(true);
         }
     } catch (error) {
         console.error("Error in POST /data-management/:", error);
-        res.status(500).json({ message: "Error adding data", error });
+        res.status(500).json({ message: "Error adding column", error });
+    }
+}
+
+export const dropColumn = async(req: Request, res: Response)=> {
+    const performedBy = (req.headers['x-user-email'] as string) || 'System';
+    try{
+        console.log("DELETE /data-management/ - Dropping a column", req.body);
+        console.log("DELETE /data-management/ - Submitted By", performedBy);
+        const error = await dataManagementServices.dropAllowedColumn(req.body.colName);
+        if (error) {
+            console.warn(`DELETE /data-management/column - Data not found`);
+            res.status(404).json({ message: "Failed to drop column", error });
+        } else {
+            res.json(true);
+        }
+    } catch (error) {
+        console.error("Error in DELETE /data-management/column:", error);
+        res.status(500).json({ message: "Error removing column", error });
     }
 }
 
