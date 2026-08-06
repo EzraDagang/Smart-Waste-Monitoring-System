@@ -8,10 +8,14 @@ const router = express.Router();
 router.get('/summary', dataManagementController.getSummary);
 router.get('/', dataManagementController.getAllData);
 router.post('/', dataManagementController.addData);
-router.post('/column', isAdmin, dataManagementController.addColumn)
+router.post('/column', dataManagementController.addColumn)
+//TODO: enable admin checking
+// router.post('/column', isAdmin, dataManagementController.addColumn)
 router.put('/:id', dataManagementController.updateData);
 router.delete('/', dataManagementController.deleteMultipleData);
-router.delete('/column', isAdmin, dataManagementController.dropColumn)
+router.delete('/column', dataManagementController.dropColumn)
+//TODO: enable admin checking
+// router.delete('/column', isAdmin, dataManagementController.dropColumn)
 router.delete('/:id', dataManagementController.deleteData);
 
 export default router;

@@ -292,6 +292,19 @@ export const DataManagement = () => {
         borderTop: 'none', borderLeft: 'none', borderRight: 'none', fontSize: '1rem', transition: 'all 0.2s ease'
     });
 
+    const snakeToCapitalCase = (str: string): string => {
+        if (!str) return '';
+
+        return str
+            .trim()                           // Remove leading/trailing spaces
+            .split('_')                       // Split by underscores
+            .filter(Boolean)                  // Remove empty strings (handles '__' or trailing '_')
+            .map(word =>
+                word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+            )                                 // Capitalize first letter of each word
+            .join(' ');                       // Join back with spaces
+    }
+
     return (
         <div className="dashboard-card" style={{ maxWidth: '100%', minWidth: 0 }}>
             {isInsertModalOpen && (
@@ -369,7 +382,7 @@ export const DataManagement = () => {
                             <li key={field} style={{ padding: '0.5rem 0', borderBottom: '1px solid var(--border)' }}>
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
                                     <input type="checkbox" checked={enabled} onChange={() => toggleField(field)} />
-                                    {field.replace(/_/g, ' ').toUpperCase()}
+                                    {snakeToCapitalCase(field)}
                                 </label>
                             </li>
                         ))}

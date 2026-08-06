@@ -1,10 +1,13 @@
 import { supabaseAdmin } from "../config/supabase.js";
 import AuditService from "./audit-service.js";
 import type {WasteSubmission} from "../types/DTO/waste-dto.js";
+import ConfigServices from "./config-services.js";
 
 const log = (method: string, level: 'INFO' | 'ERROR', message: string, data?: any) => {
     console.log(`[${new Date().toISOString()}] [DataManagementServices.${method}] [${level}] - ${message} ${data ? '| Data: ' + JSON.stringify(data) : ''}`);
 };
+
+const SUBMISSION_FORM_CONFIG_KEY = "submissionForm"
 
 class DataManagementService {
     async getAllData(page?: number, pageSize?: number, filters?: { field: string, operator: string, value: any }[]) {
@@ -132,10 +135,16 @@ class DataManagementService {
     }
 
     async addColumn(colName: string, colType: string, defaultVal: string){
+
+        let columnConfig = await ConfigServices.getConfig(SUBMISSION_FORM_CONFIG_KEY)
+
+        columnConfig[colName] = false;
+
         const {error} = await supabaseAdmin.rpc("add_waste_data_column", {
             col_name: colName,
             col_type: colType,
-            default_val: defaultVal
+            default_val: defaultVal,
+            new_config: columnConfig
         })
 
         if(error){
@@ -143,13 +152,21 @@ class DataManagementService {
             return error
         }
 
-        log("addColumn", "INFO", "Successfully added a new column with name: " + colName + ", type: " + colType);
+        log("addColumn", "INFO", "Successfully added a new column with name: " + colName + ", type: " + colType)
+
+
+
         return error
     }
 
     async dropAllowedColumn(colName: string){
+        let columnConfig = await ConfigServices.getConfig(SUBMISSION_FORM_CONFIG_KEY)
+
+        delete columnConfig[colName]
+
         const {error} = await supabaseAdmin.rpc("drop_allowed_waste_data_column", {
-            col_name: colName
+            col_name: colName,
+            new_config: columnConfig
         })
 
         if(error){
