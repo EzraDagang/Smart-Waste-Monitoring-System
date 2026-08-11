@@ -134,7 +134,7 @@ class DataManagementService {
         return data ? data[0] : null;
     }
 
-    async addColumn(colName: string, colType: string, defaultVal: string){
+    async addColumn(colName: string, colType: string, defaultVal: string, performedBy: string){
 
         let columnConfig = await ConfigServices.getConfig(SUBMISSION_FORM_CONFIG_KEY)
 
@@ -154,12 +154,15 @@ class DataManagementService {
 
         log("addColumn", "INFO", "Successfully added a new column with name: " + colName + ", type: " + colType)
 
-
-
+        await AuditService.logAction({
+            performed_by: performedBy,
+            action_type: 'ADD_COLUMN',
+            new_data: { column_name: colName, column_type: colType }
+        });
         return error
     }
 
-    async dropAllowedColumn(colName: string){
+    async dropAllowedColumn(colName: string, performedBy: string){
         let columnConfig = await ConfigServices.getConfig(SUBMISSION_FORM_CONFIG_KEY)
 
         delete columnConfig[colName]
@@ -175,6 +178,13 @@ class DataManagementService {
         }
 
         log("dropAllowedColumn", "INFO", "Successfully dropped a column with name: " + colName);
+
+        await AuditService.logAction({
+            performed_by: performedBy,
+            action_type: 'DROP_COLUMN',
+            old_data: { column_name: colName }
+        });
+
         return error
     }
 

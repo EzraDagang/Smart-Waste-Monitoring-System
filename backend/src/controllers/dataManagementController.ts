@@ -52,7 +52,7 @@ export const addColumn = async (req: Request, res: Response)=> {
     try{
         console.log("POST /data-management/ - Adding new column", req.body);
         console.log("POST /data-management/ - Submitted By", performedBy);
-        const error = await dataManagementServices.addColumn(req.body.colName, req.body.colType, req.body.defaultVal);
+        const error = await dataManagementServices.addColumn(req.body.colName, req.body.colType, req.body.defaultVal, performedBy);
         if (error) {
             console.warn(`POST /data-management/ - Data not found`);
             res.status(404).json({ message: "Fail to add column", error});
@@ -70,7 +70,7 @@ export const dropColumn = async(req: Request, res: Response)=> {
     try{
         console.log("DELETE /data-management/ - Dropping a column", req.body);
         console.log("DELETE /data-management/ - Submitted By", performedBy);
-        const error = await dataManagementServices.dropAllowedColumn(req.body.colName);
+        const error = await dataManagementServices.dropAllowedColumn(req.body.colName, performedBy);
         if (error) {
             console.warn(`DELETE /data-management/column - Data not found`);
             res.status(404).json({ message: "Failed to drop column", error });
@@ -86,6 +86,7 @@ export const dropColumn = async(req: Request, res: Response)=> {
 export const updateData = async (req: Request, res: Response) => {
     const performedBy = (req.headers['x-user-email'] as string) || 'System';
     console.log(`PUT /data-management/${req.params.id} - Updating data`, req.body);
+
     try {
         const updated = await dataManagementServices.updateData(<string>req.params.id, req.body, performedBy);
         if (updated) {
