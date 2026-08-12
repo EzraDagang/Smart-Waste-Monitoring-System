@@ -50,7 +50,7 @@ export const updateUser = async (id: string | string[], payload: UserUpdatePaylo
 
     // 1. Update Auth if email is provided
     if (email) {
-        const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(id, { email });
+        const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(<string>id, { email });
         if (authError) throw authError;
     }
 
@@ -78,7 +78,7 @@ export const updateUser = async (id: string | string[], payload: UserUpdatePaylo
 export const deleteUser = async (id: string | string[]): Promise<void> => {
     // 1. Delete from Auth (this usually triggers cascaded delete if RLS/Triggers are set, 
     // but in Supabase it's safer to delete both manually or rely on Auth delete)
-    const { error: authError } = await supabaseAdmin.auth.admin.deleteUser(id);
+    const { error: authError } = await supabaseAdmin.auth.admin.deleteUser(<string>id);
     if (authError) throw authError;
 
     // 2. Explicitly delete from user_roles just in case

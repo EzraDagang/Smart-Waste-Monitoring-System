@@ -1,4 +1,4 @@
-import { supabase } from '../config/supabaseClient';
+import {supabase} from '../config/supabaseClient';
 
 const API_BASE_URL = 'http://localhost:5000/api';
 
@@ -30,3 +30,15 @@ export const updateConfig = async (key: string, value: any) => {
     }
     return response.json();
 };
+
+export const getColumnConfig = async () => {
+    const response = await fetch(`${API_BASE_URL}/config/column`);
+    if (!response.ok) {
+        throw new Error('Failed to fetch config');
+    }
+
+    return await response.json();
+
+}
+
+

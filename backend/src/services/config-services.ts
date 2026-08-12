@@ -38,6 +38,20 @@ class ConfigServices {
         log('updateConfig', 'INFO', `Successfully updated config for key: ${key}`);
         return true;
     }
+
+    async getColumnConfig(){
+        log('getColumnConfig', 'INFO', `Getting all column configurations`);
+        const { data, error } = await supabaseAdmin
+            .from("waste_columns")
+            .select("*");
+
+        if (error) {
+            log('getColumnConfig', 'ERROR', `Error getting column configurations`, error);
+            throw error;
+        }
+
+        return data
+    }
 }
 
 export default new ConfigServices();
