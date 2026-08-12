@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getAllData, deleteData, updateData, deleteMultipleData, addData } from '../services/dataManagementService.ts';
-import { getConfig, updateConfig } from '../services/configService.ts';
+import { getConfig, updateConfig, getColumnConfig } from '../services/configService.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
 
@@ -23,18 +23,16 @@ const ALL_FIELDS = [
     { value: 'data_resource', label: 'Resource', type: 'text' },
 ];
 
-const COLUMNS = [
-    { key: 'index', label: '#' },
-    { key: 'id', label: 'ID' },
-    ...ALL_FIELDS.map(f => ({ key: f.value, label: f.label })),
-    { key: 'reviewed_by', label: 'Reviewed By' },
-    { key: 'submitted_by', label: 'Submitted By' },
-    { key: 'actions', label: 'Actions' },
-];
-
 const NON_EDITABLE_FIELDS = ['id', 'date', 'reviewed_by', 'submitted_by'];
 
 export const DataManagement = () => {
+
+    interface FieldConfig {
+        key: string;
+        label: string;
+        type: 'date' | 'number' | 'text';
+    }
+
     const { user } = useAuth();
     const { showToast, showModal } = useNotification();
     const [activeTab, setActiveTab] = useState<'data' | 'config'>('data');
@@ -51,6 +49,8 @@ export const DataManagement = () => {
     const [isInsertModalOpen, setIsInsertModalOpen] = useState(false);
     const [newRowData, setNewRowData] = useState<any>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isConfigLoaded, setIsConfigLoaded] = useState(false);
+    const [fields, setFields] = useState<FieldConfig[]>([])
 
     // Pagination State
     const [currentPage, setCurrentPage] = useState(1);
@@ -109,12 +109,46 @@ export const DataManagement = () => {
         return () => clearTimeout(timer);
     }, [modalConfig, countdown]);
 
+    //Fetch The config
+    useEffect(()=>{
+        let isMounted = true;
+
+        async function loadConfig(){
+            try{
+                const data = await getColumnConfig();
+                const columnConfig = data.map((d: { column_name: string; label: string; type: string; }) => ({
+                    key: d.column_name,
+                    label: d.label,
+                    type: d.type
+                }));
+                const columns = [
+                    { key: 'index', label: '#' },
+                    { key: 'id', label: 'ID' },
+                        ...columnConfig,
+                    { key: 'reviewed_by', label: 'Reviewed By' },
+                    { key: 'submitted_by', label: 'Submitted By' },
+                    { key: 'actions', label: 'Actions' },
+                ];
+
+                setFields(columns);
+                setIsConfigLoaded(true);
+            } catch (error) {
+                console.error("failed to fetch column config: ",error);
+            }
+        }
+
+        loadConfig();
+
+        return () => {isMounted = false;};
+    }, []);
+
     const fetchData = useCallback(async () => {
         const result = await getAllData(currentPage, pageSize, filters);
         setData(result.data);
         setTotalItems(result.total);
         setFilteredData(result.data);
-    }, [currentPage, pageSize, filters]);
+    }, [currentPage, pageSize, filters, isConfigLoaded]);
+
 
     useEffect(() => {
         fetchData();
@@ -201,7 +235,7 @@ export const DataManagement = () => {
 
     const handleEditSave = async (id: string, field: string) => {
         if (isSubmitting || !editingCell) return;
-        
+
         const itemToUpdate = data.find(item => item.id === id);
         if (!itemToUpdate) {
             setEditingCell(null);
@@ -230,7 +264,7 @@ export const DataManagement = () => {
                 setIsSubmitting(false);
             }
         }
-        
+
         setEditingCell(null);
         setEditValue('');
     };
@@ -253,26 +287,26 @@ export const DataManagement = () => {
     };
     const removeFilter = (index: number) => setFilters(filters.filter((_, i) => i !== index));
 
-    const renderCellContent = (item: any, column: typeof COLUMNS[0], index: number) => {
+    const renderCellContent = (item: any, column: typeof fields[0], index: number) => {
         if (column.key === 'index') return (currentPage - 1) * pageSize + index + 1;
         if (column.key === 'actions') return <button className="btn-action btn-reject" onClick={() => handleDelete(item.id)} disabled={isSubmitting}>Delete</button>;
         if (editingCell?.id === item.id && editingCell?.field === column.key) return (
-            <input 
-                value={editValue} 
-                onChange={(e) => setEditValue(e.target.value)} 
-                onBlur={() => !isSubmitting && handleEditSave(item.id, column.key)} 
-                onKeyDown={(e) => { 
+            <input
+                value={editValue}
+                onChange={(e) => setEditValue(e.target.value)}
+                onBlur={() => !isSubmitting && handleEditSave(item.id, column.key)}
+                onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                         e.preventDefault();
                         e.stopPropagation();
-                        handleEditSave(item.id, column.key); 
+                        handleEditSave(item.id, column.key);
                     }
                     if (e.key === 'Escape') {
                         setEditingCell(null);
                         setEditValue('');
                     }
-                }} 
-                autoFocus 
+                }}
+                autoFocus
                 disabled={isSubmitting}
             />
         );
@@ -305,6 +339,7 @@ export const DataManagement = () => {
             .join(' ');                       // Join back with spaces
     }
 
+
     return (
         <div className="dashboard-card" style={{ maxWidth: '100%', minWidth: 0 }}>
             {isInsertModalOpen && (
@@ -315,8 +350,8 @@ export const DataManagement = () => {
                             <div key={field.value} style={{ marginBottom: '1rem' }}>
                                 <label style={{ display: 'block' }}>{field.label}</label>
                                 {field.value === 'main_disposal_method' ? (
-                                    <select 
-                                        value={newRowData[field.value] ?? ''} 
+                                    <select
+                                        value={newRowData[field.value] ?? ''}
                                         onChange={(e) => setNewRowData({ ...newRowData, [field.value]: e.target.value })}
                                         style={{ width: '100%', padding: '0.5rem' }}
                                     >
@@ -326,8 +361,8 @@ export const DataManagement = () => {
                                         <option value="Recycling">Recycling</option>
                                     </select>
                                 ) : field.value === 'data_resource' ? (
-                                    <select 
-                                        value={newRowData[field.value] ?? ''} 
+                                    <select
+                                        value={newRowData[field.value] ?? ''}
                                         onChange={(e) => setNewRowData({ ...newRowData, [field.value]: e.target.value })}
                                         style={{ width: '100%', padding: '0.5rem' }}
                                     >
@@ -335,11 +370,11 @@ export const DataManagement = () => {
                                         <option value="Automated">Automated</option>
                                     </select>
                                 ) : (
-                                    <input 
-                                        type={field.type} 
+                                    <input
+                                        type={field.type}
                                         value={newRowData[field.value] ?? ''}
-                                        onChange={(e) => setNewRowData({ ...newRowData, [field.value]: field.type === 'number' ? parseFloat(e.target.value) : e.target.value })} 
-                                        style={{ width: '100%', padding: '0.5rem' }} 
+                                        onChange={(e) => setNewRowData({ ...newRowData, [field.value]: field.type === 'number' ? parseFloat(e.target.value) : e.target.value })}
+                                        style={{ width: '100%', padding: '0.5rem' }}
                                     />
                                 )}
                             </div>
@@ -357,8 +392,8 @@ export const DataManagement = () => {
                         <h3>Confirm Action</h3>
                         <p>{modalConfig.message}</p>
                         <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
-                            <button 
-                                onClick={handleConfirm} 
+                            <button
+                                onClick={handleConfirm}
                                 className="btn-action btn-approve"
                                 disabled={countdown > 0 || isSubmitting}
                             >
@@ -402,8 +437,8 @@ export const DataManagement = () => {
 
                         return (
                             <div key={index} style={{ marginBottom: '0.5rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                                <select 
-                                    value={filter.field} 
+                                <select
+                                    value={filter.field}
                                     onChange={(e) => updateFilter(index, 'field', e.target.value)}
                                     style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
                                 >
@@ -415,8 +450,8 @@ export const DataManagement = () => {
                                 </select>
 
                                 {filter.field && isNumericalOrDate && (
-                                    <select 
-                                        value={filter.operator} 
+                                    <select
+                                        value={filter.operator}
                                         onChange={(e) => updateFilter(index, 'operator', e.target.value)}
                                         style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
                                     >
@@ -438,12 +473,12 @@ export const DataManagement = () => {
                                 )}
 
                                 {filter.field && (!isNumericalOrDate || filter.operator) && (
-                                    <input 
+                                    <input
                                         type={fieldType === 'date' ? 'date' : (fieldType === 'number' ? 'number' : 'text')}
-                                        value={filter.value} 
-                                        onChange={(e) => updateFilter(index, 'value', e.target.value)} 
-                                        placeholder="Value" 
-                                        style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }} 
+                                        value={filter.value}
+                                        onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                        placeholder="Value"
+                                        style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
                                     />
                                 )}
 
@@ -456,7 +491,7 @@ export const DataManagement = () => {
                             <thead>
                                 <tr>
                                     <th style={{ width: '50px' }}><input type="checkbox" onChange={toggleSelectAll} checked={selectedIds.length === filteredData.length && filteredData.length > 0} /></th>
-                                    {COLUMNS.map(column => (
+                                    {fields.map(column => (
                                         <th key={column.key} style={{ width: columnWidths[column.key] || '150px' }}>
                                             {column.label}
                                             <div onMouseDown={(e) => startResizing(e, column.key)} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: '5px', cursor: 'col-resize', background: 'transparent' }} />
@@ -468,7 +503,7 @@ export const DataManagement = () => {
                                 {filteredData.map((item, index) => (
                                     <tr key={item.id}>
                                         <td><input type="checkbox" checked={selectedIds.includes(item.id)} onChange={() => toggleSelect(item.id)} /></td>
-                                        {COLUMNS.map(column => (
+                                        {fields.map(column => (
                                             <td key={column.key} style={{ width: columnWidths[column.key] || '150px', overflowWrap: 'break-word', wordWrap: 'break-word', whiteSpace: 'normal' }}>
                                                 {renderCellContent(item, column, index)}
                                             </td>
