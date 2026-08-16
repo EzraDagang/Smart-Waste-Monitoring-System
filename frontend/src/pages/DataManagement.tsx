@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getAllData, deleteData, updateData, deleteMultipleData, addData } from '../services/dataManagementService.ts';
-import { getConfig, updateConfig, getColumnConfig } from '../services/configService.ts';
+import { updateConfig, getColumnConfig } from '../services/configService.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
 
@@ -30,13 +30,14 @@ export const DataManagement = () => {
     interface FieldConfig {
         key: string;
         label: string;
-        type: 'date' | 'number' | 'text';
+        type?: 'date' | 'numeric' | 'text' |'integer' | 'boolean';
+        isInForm?: boolean;
+        isDeletable?: boolean;
     }
 
     const { user } = useAuth();
     const { showToast, showModal } = useNotification();
     const [activeTab, setActiveTab] = useState<'data' | 'config'>('data');
-    const [config, setConfig] = useState<Record<string, boolean>>({});
     const [data, setData] = useState<any[]>([]);
     const [filteredData, setFilteredData] = useState<any[]>([]);
     const [filters, setFilters] = useState<{ field: string; operator: string; value: string }[]>([]);
@@ -50,7 +51,7 @@ export const DataManagement = () => {
     const [newRowData, setNewRowData] = useState<any>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isConfigLoaded, setIsConfigLoaded] = useState(false);
-    const [fields, setFields] = useState<FieldConfig[]>([])
+    const [fieldConfigs, setFieldConfigs] = useState<FieldConfig[]>([])
 
     // Pagination State
     const [currentPage, setCurrentPage] = useState(1);
@@ -74,34 +75,6 @@ export const DataManagement = () => {
     };
 
     useEffect(() => {
-        const DEFAULT_CONFIG = {
-            wet_waste_mix: true,
-            dry_waste_landscape: true,
-            food_waste_compost_open_air: true,
-            food_waste_anaerobic_digestion: true,
-            green_waste_compost_open_air: true,
-            textile_waste_recycled_reused: true,
-            waste_separated_collected: true,
-            used_cooking_oil: true,
-            aerobic_composting: true,
-            anaerobic_composting: true,
-            waste_composted: true,
-            waste_to_landfill: true,
-            main_collection_area: true,
-            main_disposal_method: true,
-        };
-
-        getConfig('submissionForm')
-            .then(data => {
-                // Merge fetched data with defaults to ensure new fields are included
-                setConfig({ ...DEFAULT_CONFIG, ...data });
-            })
-            .catch(() => {
-                setConfig(DEFAULT_CONFIG);
-            });
-    }, []);
-
-    useEffect(() => {
         let timer: any;
         if (modalConfig?.isOpen && countdown > 0) {
             timer = setTimeout(() => setCountdown(countdown - 1), 1000);
@@ -113,35 +86,39 @@ export const DataManagement = () => {
     useEffect(()=>{
         let isMounted = true;
 
-        async function loadConfig(){
+        async function loadFieldConfig(){
             try{
                 const data = await getColumnConfig();
-                const columnConfig = data.map((d: { column_name: string; label: string; type: string; }) => ({
+                const newColumnConfig: FieldConfig[] = data.map((d: { column_name: string; label: string; type: string, is_in_form: boolean, is_deletable : boolean; }) => ({
                     key: d.column_name,
                     label: d.label,
-                    type: d.type
+                    type: d.type,
+                    isInForm: d.is_in_form,
+                    isDeletable: d.is_deletable,
                 }));
-                const columns = [
-                    { key: 'index', label: '#' },
-                    { key: 'id', label: 'ID' },
-                        ...columnConfig,
-                    { key: 'reviewed_by', label: 'Reviewed By' },
-                    { key: 'submitted_by', label: 'Submitted By' },
-                    { key: 'actions', label: 'Actions' },
-                ];
 
-                setFields(columns);
+                setFieldConfigs(newColumnConfig);
                 setIsConfigLoaded(true);
             } catch (error) {
                 console.error("failed to fetch column config: ",error);
             }
         }
 
-        loadConfig();
+        loadFieldConfig();
 
         return () => {isMounted = false;};
     }, []);
 
+    const getAllFields = () => {
+        return [
+            { key: 'index', label: '#' },
+            { key: 'id', label: 'ID' },
+                ...fieldConfigs,
+            { key: 'reviewed_by', label: 'Reviewed By' },
+            { key: 'submitted_by', label: 'Submitted By' },
+            { key: 'actions', label: 'Actions' },
+        ];
+    }
     const fetchData = useCallback(async () => {
 
         if(isConfigLoaded) {
@@ -290,7 +267,7 @@ export const DataManagement = () => {
     };
     const removeFilter = (index: number) => setFilters(filters.filter((_, i) => i !== index));
 
-    const renderCellContent = (item: any, column: typeof fields[0], index: number) => {
+    const renderCellContent = (item: any, column: typeof fieldConfigs[0], index: number) => {
         if (column.key === 'index') return (currentPage - 1) * pageSize + index + 1;
         if (column.key === 'actions') return <button className="btn-action btn-reject" onClick={() => handleDelete(item.id)} disabled={isSubmitting}>Delete</button>;
         if (editingCell?.id === item.id && editingCell?.field === column.key) return (
@@ -328,19 +305,6 @@ export const DataManagement = () => {
         color: activeTab === tab ? 'var(--sidebar-primary)' : 'var(--text)', fontWeight: activeTab === tab ? 600 : 400, backgroundColor: 'transparent',
         borderTop: 'none', borderLeft: 'none', borderRight: 'none', fontSize: '1rem', transition: 'all 0.2s ease'
     });
-
-    const snakeToCapitalCase = (str: string): string => {
-        if (!str) return '';
-
-        return str
-            .trim()                           // Remove leading/trailing spaces
-            .split('_')                       // Split by underscores
-            .filter(Boolean)                  // Remove empty strings (handles '__' or trailing '_')
-            .map(word =>
-                word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
-            )                                 // Capitalize first letter of each word
-            .join(' ');                       // Join back with spaces
-    }
 
 
     return (
@@ -416,11 +380,11 @@ export const DataManagement = () => {
                 <div style={{ padding: '1rem' }}>
                     <h3 className="green-header">Select Fields for Submission Form</h3>
                     <ul style={{ listStyle: 'none', padding: 0 }}>
-                        {Object.entries(config).map(([field, enabled]) => (
-                            <li key={field} style={{ padding: '0.5rem 0', borderBottom: '1px solid var(--border)' }}>
+                        {Object.values(fieldConfigs).map(c => (
+                            <li key={c.key} style={{ padding: '0.5rem 0', borderBottom: '1px solid var(--border)' }}>
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
-                                    <input type="checkbox" checked={enabled} onChange={() => toggleField(field)} />
-                                    {snakeToCapitalCase(field)}
+                                    <input type="checkbox" checked={c.isInForm} onChange={() => toggleField(c.key)} />
+                                    {c.label}
                                 </label>
                             </li>
                         ))}
@@ -494,7 +458,7 @@ export const DataManagement = () => {
                             <thead>
                                 <tr>
                                     <th style={{ width: '50px' }}><input type="checkbox" onChange={toggleSelectAll} checked={selectedIds.length === filteredData.length && filteredData.length > 0} /></th>
-                                    {fields.map(column => (
+                                    {getAllFields().map(column => (
                                         <th key={column.key} style={{ width: columnWidths[column.key] || '150px' }}>
                                             {column.label}
                                             <div onMouseDown={(e) => startResizing(e, column.key)} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: '5px', cursor: 'col-resize', background: 'transparent' }} />
@@ -506,7 +470,7 @@ export const DataManagement = () => {
                                 {filteredData.map((item, index) => (
                                     <tr key={item.id}>
                                         <td><input type="checkbox" checked={selectedIds.includes(item.id)} onChange={() => toggleSelect(item.id)} /></td>
-                                        {fields.map(column => (
+                                        {getAllFields().map(column => (
                                             <td key={column.key} style={{ width: columnWidths[column.key] || '150px', overflowWrap: 'break-word', wordWrap: 'break-word', whiteSpace: 'normal' }}>
                                                 {renderCellContent(item, column, index)}
                                             </td>

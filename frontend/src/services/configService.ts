@@ -34,6 +34,7 @@ export const updateConfig = async (key: string, value: any) => {
 export const getColumnConfig = async () => {
     const response = await fetch(`${API_BASE_URL}/config/column`);
     if (!response.ok) {
+        console.error('Failed to fetch column config');
         throw new Error('Failed to fetch config');
     }
 
