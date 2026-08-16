@@ -134,17 +134,30 @@ class DataManagementService {
         return data ? data[0] : null;
     }
 
-    async addColumn(colName: string, colType: string, defaultVal: string, performedBy: string){
+    async addColumn(colLabel: string, colType: string, defaultVal: string, performedBy: string){
 
-        let columnConfig = await ConfigServices.getConfig(SUBMISSION_FORM_CONFIG_KEY)
+        //TODO: Remove when finish updating
+        //
+        // let columnConfig = await ConfigServices.getConfig(SUBMISSION_FORM_CONFIG_KEY)
+        //
+        // columnConfig[colName] = false;
 
-        columnConfig[colName] = false;
+        const toSnakeCase = (colLabel: string) => {
+            return colLabel
+                .trim()
+                .replace(/([a-z0-9])([A-Z])/g, '$1_$2') // Handle camelCase / PascalCase
+                .replace(/[\s\-_]+/g, '_')               // Replace spaces, hyphens, existing underscores
+                .replace(/[^\w]/g, '')                   // Remove non-word characters
+                .toLowerCase();
+        }
+
+        const colName = toSnakeCase(colLabel);
 
         const {error} = await supabaseAdmin.rpc("add_waste_data_column", {
             col_name: colName,
             col_type: colType,
             default_val: defaultVal,
-            new_config: columnConfig
+            col_label: colLabel
         })
 
         if(error){
@@ -163,13 +176,14 @@ class DataManagementService {
     }
 
     async dropAllowedColumn(colName: string, performedBy: string){
-        let columnConfig = await ConfigServices.getConfig(SUBMISSION_FORM_CONFIG_KEY)
+        //TODO: remove when finish updating
 
-        delete columnConfig[colName]
+        // let columnConfig = await ConfigServices.getConfig(SUBMISSION_FORM_CONFIG_KEY)
+        //
+        // delete columnConfig[colName]
 
         const {error} = await supabaseAdmin.rpc("drop_allowed_waste_data_column", {
             col_name: colName,
-            new_config: columnConfig
         })
 
         if(error){

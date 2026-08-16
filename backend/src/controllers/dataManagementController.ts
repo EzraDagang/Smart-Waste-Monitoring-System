@@ -52,7 +52,7 @@ export const addColumn = async (req: Request, res: Response)=> {
     try{
         console.log("POST /data-management/ - Adding new column", req.body);
         console.log("POST /data-management/ - Submitted By", performedBy);
-        const error = await dataManagementServices.addColumn(req.body.colName, req.body.colType, req.body.defaultVal, performedBy);
+        const error = await dataManagementServices.addColumn(req.body.colLabel, req.body.colType, req.body.defaultVal, performedBy);
         if (error) {
             console.warn(`POST /data-management/ - Data not found`);
             res.status(404).json({ message: "Fail to add column", error});

@@ -143,10 +143,13 @@ export const DataManagement = () => {
     }, []);
 
     const fetchData = useCallback(async () => {
-        const result = await getAllData(currentPage, pageSize, filters);
-        setData(result.data);
-        setTotalItems(result.total);
-        setFilteredData(result.data);
+
+        if(isConfigLoaded) {
+            const result = await getAllData(currentPage, pageSize, filters);
+            setData(result.data);
+            setTotalItems(result.total);
+            setFilteredData(result.data);
+        }
     }, [currentPage, pageSize, filters, isConfigLoaded]);
 
 
