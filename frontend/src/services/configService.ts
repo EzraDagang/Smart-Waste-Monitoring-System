@@ -15,7 +15,7 @@ export const getConfig = async (key: string) => {
     if (!response.ok) {
         throw new Error('Failed to fetch config');
     }
-    return response.json();
+    return await response.json();
 };
 
 export const updateConfig = async (key: string, value: any) => {
@@ -28,7 +28,7 @@ export const updateConfig = async (key: string, value: any) => {
     if (!response.ok) {
         throw new Error('Failed to update config');
     }
-    return response.json();
+    return await response.json();
 };
 
 export const getColumnConfig = async () => {
@@ -39,7 +39,21 @@ export const getColumnConfig = async () => {
     }
 
     return await response.json();
+}
 
+export const toggleFormConfig = async(colName: string) => {
+    const headers = await getAuthHeaders();
+    const response = await fetch(`${API_BASE_URL}/config/form`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({colName: colName}),
+    });
+    const result = await response.json()
+    console.log(result)
+    if (!response.ok) {
+        throw new Error('Failed to update config');
+    }
+    return await result;
 }
 
 

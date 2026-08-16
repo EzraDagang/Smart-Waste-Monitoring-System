@@ -53,6 +53,20 @@ class ConfigServices {
 
         return data
     }
+
+    async toggleFormConfig(colName: string){
+        log('toggleFormConfig', 'INFO', `toggling the config for column: ` + colName);
+        const { data, error } = await supabaseAdmin.rpc("toggle_field_is_in_form", {
+            col_name: colName
+        })
+
+        if (error) {
+            log('toggleFormConfig', 'ERROR', `Error toggling the config for column: ` + colName, error);
+            throw error;
+        }
+
+        return data
+    }
 }
 
 export default new ConfigServices();

@@ -47,3 +47,15 @@ export const fetchColumnConfig = async (req: Request, res: Response): Promise<vo
         res.status(500).json({ error: 'Failed to fetch waste columns' });
     }
 };
+
+export const toggleFormConfig = async (req: Request, res: Response): Promise<void> => {
+    console.log("PUT /config/form - toggle form config");
+    try {
+        // Calling your service layer for waste columns
+        const columns = await configServices.toggleFormConfig(req.body.colName)
+        res.status(200).json(columns);
+    } catch (error: any) {
+        console.error('toggle form config error:', error.message);
+        res.status(500).json({ error: 'fail to toggle form config for column ' + req.body.colName });
+    }
+};

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getAllData, deleteData, updateData, deleteMultipleData, addData } from '../services/dataManagementService.ts';
-import { updateConfig, getColumnConfig } from '../services/configService.ts';
+import { toggleFormConfig, getColumnConfig } from '../services/configService.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
 
@@ -82,6 +82,22 @@ export const DataManagement = () => {
         return () => clearTimeout(timer);
     }, [modalConfig, countdown]);
 
+    const parseFieldConfigs = (config: any[]): FieldConfig[] => {
+        if (!Array.isArray(config)) return [];
+        return config.map((d: {
+            column_name: string;
+            label: string;
+            type: string;
+            is_in_form: boolean;
+            is_deletable: boolean;
+        }) => ({
+            key: d.column_name,
+            label: d.label,
+            type: d.type as FieldConfig['type'],
+            isInForm: d.is_in_form,
+            isDeletable: d.is_deletable,
+        }));
+    };
     //Fetch The config
     useEffect(()=>{
         let isMounted = true;
@@ -89,16 +105,11 @@ export const DataManagement = () => {
         async function loadFieldConfig(){
             try{
                 const data = await getColumnConfig();
-                const newColumnConfig: FieldConfig[] = data.map((d: { column_name: string; label: string; type: string, is_in_form: boolean, is_deletable : boolean; }) => ({
-                    key: d.column_name,
-                    label: d.label,
-                    type: d.type,
-                    isInForm: d.is_in_form,
-                    isDeletable: d.is_deletable,
-                }));
-
-                setFieldConfigs(newColumnConfig);
-                setIsConfigLoaded(true);
+                const newColumnConfig: FieldConfig[] = parseFieldConfigs(data)
+                if(isMounted) {
+                    setFieldConfigs(newColumnConfig);
+                    setIsConfigLoaded(true);
+                }
             } catch (error) {
                 console.error("failed to fetch column config: ",error);
             }
@@ -159,12 +170,11 @@ export const DataManagement = () => {
         }
     };
 
-    const toggleField = async (field: string) => {
-        const oldConfig = { ...config };
-        const newConfig = { ...config, [field]: !config[field] };
-        setConfig(newConfig);
+    const toggleField = async (colName: string) => {
         try {
-            await updateConfig('submissionForm', newConfig);
+            const unformatedFieldConfig = await toggleFormConfig(colName);
+            const newFieldConfig: FieldConfig[] = parseFieldConfigs(unformatedFieldConfig)
+            setFieldConfigs(newFieldConfig);
             showToast('Configuration updated successfully!');
         } catch (error) {
             console.error("Error updating config:", error);
@@ -173,7 +183,6 @@ export const DataManagement = () => {
                 message: 'Failed to update configuration. Reverting change.',
                 type: 'error'
             });
-            setConfig(oldConfig);
         }
     };
 
