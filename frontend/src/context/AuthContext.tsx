@@ -54,7 +54,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({children}
             } catch (error) {
                 console.error('Error fetching dynamic permissions:', error);
             }
-            
+
             // Fallbacks if config fails
             const fallbacks: Record<string, string[]> = {
                 'super_admin': ['Dashboard', 'Data Submission', 'Submission Review', 'Data Management', 'Audit Logs', 'Public Transparency', 'Accounts & Roles'],
@@ -65,42 +65,55 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({children}
         };
 
         const initializeAuth = async (authUser: User) => {
-            setUser(authUser);
-            setRequiresPasswordChange(authUser.user_metadata?.requires_password_change === true);
             const userRole = await fetchRole(authUser.id);
-            setRole(userRole);
+            let perms: string[] = [];
             if (userRole) {
-                const perms = await fetchPermissions(userRole);
+                perms = await fetchPermissions(userRole);
+            }
+
+            // ✅ All states update at the exact same moment once all async fetches complete
+            if (isMounted) {
+                setUser(authUser);
+                setRequiresPasswordChange(authUser.user_metadata?.requires_password_change === true);
+                setRole(userRole);
                 setPermissions(perms);
             }
         };
 
-        // Check active session on initial load
-        supabase.auth.getSession().then(async ({data: {session}}) => {
-            if (session?.user) {
+        let isMounted = true;
+
+        supabase.auth.getSession().then(async ({ data: { session } }) => {
+            if (session?.user && isMounted) {
                 await initializeAuth(session.user);
             }
-            setIsLoading(false);
+            if (isMounted) {
+                setIsLoading(false);
+            }
         });
 
         // Set up the listener for future logins/logouts
         const {data: authListener} = supabase.auth.onAuthStateChange(
             async (event, session) => {
-                if ((event === 'SIGNED_IN' || event === 'USER_UPDATED') && session?.user) {
-                    setIsLoading(true);
+                if (event === 'SIGNED_IN' && session?.user) {
                     await initializeAuth(session.user);
-                    setIsLoading(false);
+                } else if (event === 'USER_UPDATED' || event === 'TOKEN_REFRESHED') {
+                    // SILENT UPDATE: No setIsLoading(true) here
+                    if (session?.user && isMounted) {
+                        setUser(session.user);
+                    }
                 } else if (event === 'SIGNED_OUT') {
                     setUser(null);
                     setRole(null);
                     setPermissions([]);
                     setRequiresPasswordChange(false);
+                    setIsLoading(false);
                 }
             }
         );
 
         // Cleanup listener on unmount
         return () => {
+            isMounted = false
             authListener.subscription.unsubscribe();
         };
     }, []);
