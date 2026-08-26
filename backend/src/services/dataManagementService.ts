@@ -136,12 +136,6 @@ class DataManagementService {
 
     async addColumn(colLabel: string, colType: string, defaultVal: string, performedBy: string){
 
-        //TODO: Remove when finish updating
-        //
-        // let columnConfig = await ConfigServices.getConfig(SUBMISSION_FORM_CONFIG_KEY)
-        //
-        // columnConfig[colName] = false;
-
         const toSnakeCase = (colLabel: string) => {
             return colLabel
                 .trim()
@@ -176,11 +170,6 @@ class DataManagementService {
     }
 
     async dropAllowedColumn(colName: string, performedBy: string){
-        //TODO: remove when finish updating
-
-        // let columnConfig = await ConfigServices.getConfig(SUBMISSION_FORM_CONFIG_KEY)
-        //
-        // delete columnConfig[colName]
 
         const {error} = await supabaseAdmin.rpc("drop_allowed_waste_data_column", {
             col_name: colName,

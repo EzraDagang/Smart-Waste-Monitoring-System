@@ -1,4 +1,5 @@
 import {supabase} from '../config/supabaseClient';
+import type {FieldConfigAPIResponse} from "../types/Config.ts";
 
 const API_BASE_URL = 'http://localhost:5000/api';
 
@@ -38,7 +39,7 @@ export const getColumnConfig = async () => {
         throw new Error('Failed to fetch config');
     }
 
-    return await response.json();
+    return await response.json() as FieldConfigAPIResponse[];
 }
 
 export const toggleFormConfig = async(colName: string) => {
@@ -48,12 +49,12 @@ export const toggleFormConfig = async(colName: string) => {
         headers,
         body: JSON.stringify({colName: colName}),
     });
-    const result = await response.json()
+    const result: FieldConfigAPIResponse[] = await response.json()
     console.log(result)
     if (!response.ok) {
         throw new Error('Failed to update config');
     }
-    return await result;
+    return result;
 }
 
 

@@ -3,6 +3,7 @@ import { getAllData, deleteData, updateData, deleteMultipleData, addData } from 
 import { toggleFormConfig, getColumnConfig } from '../services/configService.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
+import {fieldConfigAPIListTODataList, type FieldConfig} from "../types/Config.ts";
 
 const ALL_FIELDS = [
     { value: 'date', label: 'Date', type: 'date' },
@@ -26,14 +27,6 @@ const ALL_FIELDS = [
 const NON_EDITABLE_FIELDS = ['id', 'date', 'reviewed_by', 'submitted_by'];
 
 export const DataManagement = () => {
-
-    interface FieldConfig {
-        key: string;
-        label: string;
-        type?: 'date' | 'numeric' | 'text' |'integer' | 'boolean';
-        isInForm?: boolean;
-        isDeletable?: boolean;
-    }
 
     const { user } = useAuth();
     const { showToast, showModal } = useNotification();
@@ -82,22 +75,6 @@ export const DataManagement = () => {
         return () => clearTimeout(timer);
     }, [modalConfig, countdown]);
 
-    const parseFieldConfigs = (config: any[]): FieldConfig[] => {
-        if (!Array.isArray(config)) return [];
-        return config.map((d: {
-            column_name: string;
-            label: string;
-            type: string;
-            is_in_form: boolean;
-            is_deletable: boolean;
-        }) => ({
-            key: d.column_name,
-            label: d.label,
-            type: d.type as FieldConfig['type'],
-            isInForm: d.is_in_form,
-            isDeletable: d.is_deletable,
-        }));
-    };
     //Fetch The config
     useEffect(()=>{
         let isMounted = true;
@@ -105,7 +82,7 @@ export const DataManagement = () => {
         async function loadFieldConfig(){
             try{
                 const data = await getColumnConfig();
-                const newColumnConfig: FieldConfig[] = parseFieldConfigs(data)
+                const newColumnConfig: FieldConfig[] = fieldConfigAPIListTODataList(data)
                 if(isMounted) {
                     setFieldConfigs(newColumnConfig);
                     setIsConfigLoaded(true);
@@ -172,8 +149,8 @@ export const DataManagement = () => {
 
     const toggleField = async (colName: string) => {
         try {
-            const unformatedFieldConfig = await toggleFormConfig(colName);
-            const newFieldConfig: FieldConfig[] = parseFieldConfigs(unformatedFieldConfig)
+            const fieldConfigAPIResponses = await toggleFormConfig(colName);
+            const newFieldConfig: FieldConfig[] = fieldConfigAPIListTODataList(fieldConfigAPIResponses)
             setFieldConfigs(newFieldConfig);
             showToast('Configuration updated successfully!');
         } catch (error) {
@@ -299,7 +276,7 @@ export const DataManagement = () => {
                 disabled={isSubmitting}
             />
         );
-        return <div onDoubleClick={() => !NON_EDITABLE_FIELDS.includes(column.key) && handleCellDoubleClick(item.id, column.key, item[column.key])}>{item[column.key]}</div>;
+        return (<div onDoubleClick={() => !NON_EDITABLE_FIELDS.includes(column.key) && handleCellDoubleClick(item.id, column.key, item[column.key])}>{String(item[column.key])}</div>);
     };
 
     const startResizing = (e: React.MouseEvent, key: string) => {
