@@ -1,20 +1,24 @@
 import {useEffect, useState} from 'react';
 import {Link, useLocation} from 'react-router-dom';
 import {getAllSubmissions, submitData} from '../services/submissionService.ts';
-import {getConfig} from '../services/configService.ts';
+import {getColumnConfig} from '../services/configService.ts';
 import {useAuth} from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
+import {type FieldConfig, fieldConfigAPIListTODataList} from "../types/Config.ts";
 
 export const DataSubmission = () => {
+    type FormFieldValue = string | number | boolean;
+
     const { user } = useAuth();
     const { showToast, showModal } = useNotification();
     const location = useLocation();
     const [activeTab, setActiveTab] = useState<'submit' | 'upload' | 'history'>('submit');
     const [history, setHistory] = useState<any[]>([]);
-    const [config, setConfig] = useState<Record<string, boolean>>({});
+    const [config, setConfig] = useState<FieldConfig[]>([]);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [isDragging, setIsDragging] = useState(false);
     const [validationErrors, setValidationErrors] = useState<{ row: string, message: string }[]>([]);
+    const [formData, setFormData] = useState<Record<string, FormFieldValue>>({});
 
     useEffect(() => {
         const params = new URLSearchParams(location.search);
@@ -25,49 +29,55 @@ export const DataSubmission = () => {
     }, [location.search]);
 
     useEffect(() => {
-        const DEFAULT_CONFIG = {
-            wet_waste_mix: true,
-            dry_waste_landscape: true,
-            food_waste_compost_open_air: true,
-            food_waste_anaerobic_digestion: true,
-            green_waste_compost_open_air: true,
-            textile_waste_recycled_reused: true,
-            waste_separated_collected: true,
-            used_cooking_oil: true,
-            aerobic_composting: true,
-            anaerobic_composting: true,
-            waste_composted: true,
-            waste_to_landfill: true,
-            main_disposal_method: true,
-            main_collection_area: true,
-        };
-
-        getConfig('submissionForm')
+        getColumnConfig()
             .then(data => {
                 // Merge fetched data with defaults to ensure new fields are included
-                setConfig({ ...DEFAULT_CONFIG, ...data });
+                setConfig(fieldConfigAPIListTODataList(data));
             })
             .catch(() => {
-                setConfig(DEFAULT_CONFIG);
+                console.error("Failed to fetch form")
             });
     }, []);
 
-    const [formData, setFormData] = useState({
-        wet_waste_mix: 0,
-        dry_waste_landscape: 0,
-        food_waste_compost_open_air: 0,
-        food_waste_anaerobic_digestion: 0,
-        green_waste_compost_open_air: 0,
-        textile_waste_recycled_reused: 0,
-        waste_separated_collected: 0,
-        used_cooking_oil: 0,
-        aerobic_composting: 0,
-        anaerobic_composting: 0,
-        waste_composted: 0,
-        waste_to_landfill: 0,
-        main_disposal_method: '',
-        main_collection_area: '',
-    });
+
+
+    const resetFormData = (columnConfig: FieldConfig[]) => {
+        const formData = columnConfig.reduce<Record<string, FormFieldValue>>((form, c) => {
+            const key = c.key; // adjust to match your property key
+
+            if (c.type === "numeric" || c.type === "integer") form[key] = 0;
+            else if (c.type === "text") form[key] = "";
+            else if (c.type === "boolean") form[key] = false;
+            else if (c.type === "date") form[key] = new Date().toISOString().split('T')[0]
+            else form[key] = ''
+
+            return form;
+        }, {})
+
+        console.log("Form: ", formData)
+        setFormData(formData)
+    }
+
+    useEffect(()=>{
+        let isMounted = true;
+
+        async function loadFieldConfigAndResetFormData(){
+            try{
+                const data = await getColumnConfig();
+                const newColumnConfig: FieldConfig[] = fieldConfigAPIListTODataList(data)
+                if(isMounted) {
+                    setConfig(newColumnConfig);
+                    resetFormData(newColumnConfig)
+                }
+            } catch (error) {
+                console.error("failed to fetch column config: ",error);
+            }
+        }
+
+        loadFieldConfigAndResetFormData();
+
+        return () => {isMounted = false;};
+    }, []);
 
     useEffect(() => {
         if (activeTab === 'history' && user?.email) {
@@ -90,22 +100,7 @@ export const DataSubmission = () => {
             await submitData(formData, user?.email || 'Unknown');
             showToast("Data submitted successfully!");
             // Reset form
-            setFormData({
-                wet_waste_mix: 0,
-                dry_waste_landscape: 0,
-                food_waste_compost_open_air: 0,
-                food_waste_anaerobic_digestion: 0,
-                green_waste_compost_open_air: 0,
-                textile_waste_recycled_reused: 0,
-                waste_separated_collected: 0,
-                used_cooking_oil: 0,
-                aerobic_composting: 0,
-                anaerobic_composting: 0,
-                waste_composted: 0,
-                waste_to_landfill: 0,
-                main_disposal_method: '',
-                main_collection_area: '',
-            });
+            resetFormData(config)
         } catch (error) {
             console.error("Submission failed:", error);
             showModal({
@@ -301,138 +296,89 @@ export const DataSubmission = () => {
             {activeTab === 'submit' && (
                 <div className="form-grid">
                     <div className="form-box">
-                        {config.wet_waste_mix && (
-                            <>
-                                <label className="form-label" style={{ color: '#000000' }}>Wet Waste Mix (kg)</label>
-                                <input type="number" name="wet_waste_mix" value={formData.wet_waste_mix} onChange={handleChange} className="form-input" />
-                            </>
-                        )}
-                        {config.dry_waste_landscape && (
-                            <>
-                                <label className="form-label" style={{ color: '#000000' }}>Dry Waste Landscape (kg)</label>
-                                <input type="number" name="dry_waste_landscape" value={formData.dry_waste_landscape} onChange={handleChange} className="form-input" />
-                            </>
-                        )}
-                        {config.food_waste_compost_open_air && (
-                            <>
-                                <label className="form-label" style={{ color: '#000000' }}>Food Waste Compost (Open Air) (kg)</label>
-                                <input type="number" name="food_waste_compost_open_air" value={formData.food_waste_compost_open_air} onChange={handleChange} className="form-input" />
-                            </>
-                        )}
-                        {config.food_waste_anaerobic_digestion && (
-                            <>
-                                <label className="form-label" style={{ color: '#000000' }}>Food Waste Anaerobic Digestion (kg)</label>
-                                <input type="number" name="food_waste_anaerobic_digestion" value={formData.food_waste_anaerobic_digestion} onChange={handleChange} className="form-input" />
-                            </>
-                        )}
-                        {config.green_waste_compost_open_air && (
-                            <>
-                                <label className="form-label" style={{ color: '#000000' }}>Green Waste Compost (Open Air) (kg)</label>
-                                <input type="number" name="green_waste_compost_open_air" value={formData.green_waste_compost_open_air} onChange={handleChange} className="form-input" />
-                            </>
-                        )}
-                        {config.textile_waste_recycled_reused && (
-                            <>
-                                <label className="form-label" style={{ color: '#000000' }}>Textile Waste Recycled/Reused (kg)</label>
-                                <input type="number" name="textile_waste_recycled_reused" value={formData.textile_waste_recycled_reused} onChange={handleChange} className="form-input" />
-                            </>
-                        )}
-                        {config.waste_separated_collected && (
-                            <>
-                                <label className="form-label" style={{ color: '#000000' }}>Waste Separated Collected (kg)</label>
-                                <input type="number" name="waste_separated_collected" value={formData.waste_separated_collected} onChange={handleChange} className="form-input" />
-                            </>
-                        )}
-                        {config.used_cooking_oil && (
-                            <>
-                                <label className="form-label" style={{ color: '#000000' }}>Used Cooking Oil (kg)</label>
-                                <input type="number" name="used_cooking_oil" value={formData.used_cooking_oil} onChange={handleChange} className="form-input" />
-                            </>
-                        )}
-                        {config.aerobic_composting && (
-                            <>
-                                <label className="form-label" style={{ color: '#000000' }}>Aerobic Composting (kg)</label>
-                                <input type="number" name="aerobic_composting" value={formData.aerobic_composting} onChange={handleChange} className="form-input" />
-                            </>
-                        )}
-                        {config.anaerobic_composting && (
-                            <>
-                                <label className="form-label" style={{ color: '#000000' }}>Anaerobic Composting (kg)</label>
-                                <input type="number" name="anaerobic_composting" value={formData.anaerobic_composting} onChange={handleChange} className="form-input" />
-                            </>
-                        )}
-                        {config.waste_composted && (
-                            <>
-                                <label className="form-label" style={{ color: '#000000' }}>Waste Composted (kg)</label>
-                                <input type="number" name="waste_composted" value={formData.waste_composted} onChange={handleChange} className="form-input" />
-                            </>
-                        )}
-                        {config.waste_to_landfill && (
-                            <>
-                                <label className="form-label" style={{ color: '#000000' }}>Waste to Landfill (kg)</label>
-                                <input type="number" name="waste_to_landfill" value={formData.waste_to_landfill} onChange={handleChange} className="form-input" />
-                            </>
-                        )}
-                        {config.main_disposal_method && (
-                            <>
-                                <label className="form-label" style={{ color: '#000000' }}>Main Disposal Method</label>
-                                <select name="main_disposal_method" value={formData.main_disposal_method} onChange={handleChange} className="form-input">
-                                    <option value="">Select Method</option>
-                                    <option value="Composting">Composting</option>
-                                    <option value="Anaerobic Digestion">Anaerobic Digestion</option>
-                                    <option value="Recycling">Recycling</option>
-                                    <option value="Landfill">Landfill</option>
-                                </select>
-                            </>
-                        )}
-                        {config.main_collection_area && (
-                            <>
-                                <label className="form-label" style={{ color: '#000000' }}>Main Collection Area</label>
-                                <select name="main_collection_area" value={formData.main_collection_area} onChange={handleChange} className="form-input">
-                                    <option value="">Select Area</option>
-                                    <option value="1st Residential College (Kolej Kediaman Tuanku Abdul Rahman)">1st Residential College</option>
-                                    <option value="2nd Residential College (Kolej Kediaman Tuanku Bahiyah)">2nd Residential College</option>
-                                    <option value="3rd Residential College (Kolej Kediaman Tuanku Kurshiah)">3rd Residential College</option>
-                                    <option value="4th Residential College (Kolej Kediaman Bestari)">4th Residential College</option>
-                                    <option value="5th Residential College (Kolej Kediaman Dayasari)">5th Residential College</option>
-                                    <option value="6th Residential College (Kolej Kediaman Ibnu Sina)">6th Residential College</option>
-                                    <option value="7th Residential College (Kolej Kediaman Za'ba)">7th Residential College</option>
-                                    <option value="8th Residential College (Kolej Kediaman Kinabalu)">8th Residential College</option>
-                                    <option value="9th Residential College (Kolej Kediaman Tun Syed Zahiruddin)">9th Residential College</option>
-                                    <option value="10th Residential College (Kolej Kediaman Tun Ahmad Zaidi)">10th Residential College</option>
-                                    <option value="11th Residential College (Kolej Kediaman Ungku Aziz)">11th Residential College</option>
-                                    <option value="12th Residential College (Kolej Kediaman Raja Dr. Nazrin Shah)">12th Residential College</option>
-                                    <option value="13th Residential College (KK13)">13th Residential College</option>
-                                    <option value="Faculty of Computer Science and Information Technology (FCSIT/FSKTM)">Faculty of Computer Science and Information Technology</option>
-                                    <option value="Faculty of Engineering">Faculty of Engineering</option>
-                                    <option value="Faculty of Science">Faculty of Science</option>
-                                    <option value="Faculty of Medicine">Faculty of Medicine</option>
-                                    <option value="Faculty of Dentistry">Faculty of Dentistry</option>
-                                    <option value="Faculty of Pharmacy">Faculty of Pharmacy</option>
-                                    <option value="Faculty of Law">Faculty of Law</option>
-                                    <option value="Faculty of Business and Economics">Faculty of Business and Economics</option>
-                                    <option value="Faculty of Built Environment">Faculty of Built Environment</option>
-                                    <option value="Faculty of Arts and Social Sciences">Faculty of Arts and Social Sciences</option>
-                                    <option value="Faculty of Languages and Linguistics">Faculty of Languages and Linguistics</option>
-                                    <option value="Faculty of Education">Faculty of Education</option>
-                                    <option value="Academy of Islamic Studies">Academy of Islamic Studies</option>
-                                    <option value="Academy of Malay Studies">Academy of Malay Studies</option>
-                                    <option value="Centre for Foundation Studies (PASUM)">Centre for Foundation Studies</option>
-                                    <option value="Sports and Exercise Sciences Centre">Sports and Exercise Sciences Centre</option>
-                                    <option value="Cultural Centre (Pusat Kebudayaan)">Cultural Centre</option>
-                                    <option value="Universiti Malaya Centre for Continuing Education (UMCCeD)">Universiti Malaya Centre for Continuing Education</option>
-                                    <option value="Chancellery (Pansor)">Chancellery</option>
-                                    <option value="Universiti Malaya Medical Centre (UMMC/PPUM)">Universiti Malaya Medical Centre</option>
-                                    <option value="Main Library (Universiti Malaya Library)">Main Library</option>
-                                    <option value="Institute for Advanced Studies (IAS)">Institute for Advanced Studies</option>
-                                    <option value="Asia-Europe Institute (AEI)">Asia-Europe Institute</option>
-                                    <option value="International Institute of Public Policy and Management (INPUMA)">International Institute of Public Policy and Management</option>
-                                    <option value="Perdanasiswa Complex (Student Affairs Department/HEP)">Perdanasiswa Complex</option>
-                                    <option value="Dewan Tunku Canselor (DTC)">Dewan Tunku Canselor</option>
-                                    <option value="UM Arena Complex / Varsity Stadium">UM Arena Complex / Varsity Stadium</option>
-                                </select>
-                            </>
-                        )}
+                        {config.map(({key, label, type, isInForm}) => {
+                            if (!isInForm) return null;
+                            const value = formData[key]
+                            // 2. Map custom FieldConfig types to standard HTML input types
+                            const inputType = (type === 'numeric' || type === 'integer') ? 'number' : (type === 'date' ? 'date' : 'text');
+
+                            // 3. MUST include 'return' and a top-level 'key' prop
+                            return (
+                                <div key={key} className="form-group">
+                                    <label className="form-label" style={{ color: '#000000' }}>{label}</label>
+                                    {type === 'boolean' ? (
+                                        <select
+                                            name={key}
+                                            value={formData[key] === true ? 'true' : 'false'}
+                                            onChange={(e) => {
+                                                const isTrue = e.target.value === 'true';
+                                                setFormData((prev) => ({ ...prev, [key]: isTrue }));
+                                            }}
+                                            className="form-input"
+                                        >
+                                            <option value="true">True</option>
+                                            <option value="false">False</option>
+                                        </select>
+                                    ) : key === 'main_collection_area' ? (
+                                        <select name={key} value={String(formData[key]) || ''} onChange={handleChange} className="form-input">
+                                            <option value="">Select Area</option>
+                                            <option value="1st Residential College (Kolej Kediaman Tuanku Abdul Rahman)">1st Residential College</option>
+                                            <option value="2nd Residential College (Kolej Kediaman Tuanku Bahiyah)">2nd Residential College</option>
+                                            <option value="3rd Residential College (Kolej Kediaman Tuanku Kurshiah)">3rd Residential College</option>
+                                            <option value="4th Residential College (Kolej Kediaman Bestari)">4th Residential College</option>
+                                            <option value="5th Residential College (Kolej Kediaman Dayasari)">5th Residential College</option>
+                                            <option value="6th Residential College (Kolej Kediaman Ibnu Sina)">6th Residential College</option>
+                                            <option value="7th Residential College (Kolej Kediaman Za'ba)">7th Residential College</option>
+                                            <option value="8th Residential College (Kolej Kediaman Kinabalu)">8th Residential College</option>
+                                            <option value="9th Residential College (Kolej Kediaman Tun Syed Zahiruddin)">9th Residential College</option>
+                                            <option value="10th Residential College (Kolej Kediaman Tun Ahmad Zaidi)">10th Residential College</option>
+                                            <option value="11th Residential College (Kolej Kediaman Ungku Aziz)">11th Residential College</option>
+                                            <option value="12th Residential College (Kolej Kediaman Raja Dr. Nazrin Shah)">12th Residential College</option>
+                                            <option value="13th Residential College (KK13)">13th Residential College</option>
+                                            <option value="Faculty of Computer Science and Information Technology (FCSIT/FSKTM)">Faculty of Computer Science and Information Technology</option>
+                                            <option value="Faculty of Engineering">Faculty of Engineering</option>
+                                            <option value="Faculty of Science">Faculty of Science</option>
+                                            <option value="Faculty of Medicine">Faculty of Medicine</option>
+                                            <option value="Faculty of Dentistry">Faculty of Dentistry</option>
+                                            <option value="Faculty of Pharmacy">Faculty of Pharmacy</option>
+                                            <option value="Faculty of Law">Faculty of Law</option>
+                                            <option value="Faculty of Business and Economics">Faculty of Business and Economics</option>
+                                            <option value="Faculty of Built Environment">Faculty of Built Environment</option>
+                                            <option value="Faculty of Arts and Social Sciences">Faculty of Arts and Social Sciences</option>
+                                            <option value="Faculty of Languages and Linguistics">Faculty of Languages and Linguistics</option>
+                                            <option value="Faculty of Education">Faculty of Education</option>
+                                            <option value="Academy of Islamic Studies">Academy of Islamic Studies</option>
+                                            <option value="Academy of Malay Studies">Academy of Malay Studies</option>
+                                            <option value="Centre for Foundation Studies (PASUM)">Centre for Foundation Studies</option>
+                                            <option value="Sports and Exercise Sciences Centre">Sports and Exercise Sciences Centre</option>
+                                            <option value="Cultural Centre (Pusat Kebudayaan)">Cultural Centre</option>
+                                            <option value="Universiti Malaya Centre for Continuing Education (UMCCeD)">Universiti Malaya Centre for Continuing Education</option>
+                                            <option value="Chancellery (Pansor)">Chancellery</option>
+                                            <option value="Universiti Malaya Medical Centre (UMMC/PPUM)">Universiti Malaya Medical Centre</option>
+                                            <option value="Main Library (Universiti Malaya Library)">Main Library</option>
+                                            <option value="Institute for Advanced Studies (IAS)">Institute for Advanced Studies</option>
+                                            <option value="Asia-Europe Institute (AEI)">Asia-Europe Institute</option>
+                                            <option value="International Institute of Public Policy and Management (INPUMA)">International Institute of Public Policy and Management</option>
+                                            <option value="Perdanasiswa Complex (Student Affairs Department/HEP)">Perdanasiswa Complex</option>
+                                            <option value="Dewan Tunku Canselor (DTC)">Dewan Tunku Canselor</option>
+                                            <option value="UM Arena Complex / Varsity Stadium">UM Arena Complex / Varsity Stadium</option>
+                                        </select>
+                                    ) : key === 'main_disposal_method' ? (
+                                        <select name={key} value={String(formData[key]) || ''} onChange={handleChange} className="form-input">
+                                            <option value="">Select Method</option>
+                                            <option value="Composting">Composting</option>
+                                            <option value="Anaerobic Digestion">Anaerobic Digestion</option>
+                                            <option value="Recycling">Recycling</option>
+                                            <option value="Landfill">Landfill</option>
+                                        </select>
+                                    ) : (
+                                        <input type={inputType} name={key} value={String(value)} onChange={handleChange} className="form-input" />
+                                    )}
+
+                                </div>
+                            );
+                        })}
+
 
                         <button 
                             onClick={handleSubmit} 
