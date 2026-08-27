@@ -1,5 +1,5 @@
 import {supabase} from '../config/supabaseClient';
-import type {FieldConfigAPIResponse} from "../types/Config.ts";
+import type {FieldConfigAPIResponse} from "../types/FieldConfig.ts";
 
 const API_BASE_URL = 'http://localhost:5000/api';
 

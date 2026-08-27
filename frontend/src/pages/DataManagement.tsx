@@ -3,7 +3,7 @@ import { getAllData, deleteData, updateData, deleteMultipleData, addData } from 
 import { toggleFormConfig, getColumnConfig } from '../services/configService.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
-import {fieldConfigAPIListTODataList, type FieldConfig} from "../types/Config.ts";
+import {fieldConfigAPIListTODataList, type FieldConfig, formatFieldType} from "../types/FieldConfig.ts";
 
 const ALL_FIELDS = [
     { value: 'date', label: 'Date', type: 'date' },
@@ -24,9 +24,9 @@ const ALL_FIELDS = [
     { value: 'data_resource', label: 'Resource', type: 'text' },
 ];
 
-const NON_EDITABLE_FIELDS = ['id', 'date', 'reviewed_by', 'submitted_by'];
+const NON_EDITABLE_FIELDS = ['id', 'date', 'reviewed_by', 'submitted_by', 'data_resource'];
 
-export const DataManagement = () => {
+const DataManagement = () => {
 
     const { user } = useAuth();
     const { showToast, showModal } = useNotification();
@@ -34,7 +34,7 @@ export const DataManagement = () => {
     const [data, setData] = useState<any[]>([]);
     const [filteredData, setFilteredData] = useState<any[]>([]);
     const [filters, setFilters] = useState<{ field: string; operator: string; value: string }[]>([]);
-    const [editingCell, setEditingCell] = useState<{ id: string; field: string } | null>(null);
+    const [editingCell, setEditingCell] = useState<{ id: string; field: FieldConfig } | null>(null);
     const [editValue, setEditValue] = useState<string>('');
     const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -235,8 +235,8 @@ export const DataManagement = () => {
         setEditValue('');
     };
 
-    const handleCellDoubleClick = (id: string, field: string, value: string) => {
-        if (NON_EDITABLE_FIELDS.includes(field) || isSubmitting) return;
+    const handleCellDoubleClick = (id: string, field: FieldConfig, value: string) => {
+        if (NON_EDITABLE_FIELDS.includes(field.key) || isSubmitting) return;
         setEditingCell({ id, field });
         setEditValue(value);
     };
@@ -256,27 +256,164 @@ export const DataManagement = () => {
     const renderCellContent = (item: any, column: typeof fieldConfigs[0], index: number) => {
         if (column.key === 'index') return (currentPage - 1) * pageSize + index + 1;
         if (column.key === 'actions') return <button className="btn-action btn-reject" onClick={() => handleDelete(item.id)} disabled={isSubmitting}>Delete</button>;
-        if (editingCell?.id === item.id && editingCell?.field === column.key) return (
-            <input
-                value={editValue}
-                onChange={(e) => setEditValue(e.target.value)}
-                onBlur={() => !isSubmitting && handleEditSave(item.id, column.key)}
-                onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        handleEditSave(item.id, column.key);
-                    }
-                    if (e.key === 'Escape') {
-                        setEditingCell(null);
-                        setEditValue('');
-                    }
-                }}
-                autoFocus
-                disabled={isSubmitting}
-            />
-        );
-        return (<div onDoubleClick={() => !NON_EDITABLE_FIELDS.includes(column.key) && handleCellDoubleClick(item.id, column.key, item[column.key])}>{String(item[column.key])}</div>);
+        if (editingCell?.id === item.id && editingCell?.field.key === column.key) {
+            const type = formatFieldType(editingCell?.field.type ?? 'text')
+            console.log(type)
+            if (editingCell?.field.type === "boolean") {
+                return (
+                    <select
+                        name={editingCell?.field.key}
+                        value={editValue}
+                        onChange={(e) => {
+                            const isTrue = e.target.value === 'true';
+                            setEditValue(String(isTrue))
+                        }}
+                        onBlur={() => {
+                            if (!isSubmitting) {
+                                handleEditSave(item.id, column.key);
+                            }
+                        }}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleEditSave(item.id, column.key);
+                            }
+                            if (e.key === 'Escape') {
+                                setEditingCell(null);
+                                setEditValue('');
+                            }
+                        }}
+                        autoFocus
+                        disabled={isSubmitting}
+                        className="form-input"
+                    >
+                        <option value="true">True</option>
+                        <option value="false">False</option>
+                    </select>
+                )
+            } else if(editingCell?.field.key === "main_collection_area"){
+                return (
+                    <select
+                        name={column.key}
+                        value={editValue}
+                        onChange={(e) => setEditValue(e.target.value)}
+                        onBlur={() => {
+                            if (!isSubmitting) handleEditSave(item.id, column.key);
+                        }}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleEditSave(item.id, column.key);
+                            }
+                            if (e.key === 'Escape') {
+                                setEditingCell(null);
+                                setEditValue('');
+                            }
+                        }}
+                        autoFocus
+                        disabled={isSubmitting}
+                        className="form-input"
+                    >
+                        <option value="">Select Area</option>
+                        <option value="1st Residential College (Kolej Kediaman Tuanku Abdul Rahman)">1st Residential College</option>
+                        <option value="2nd Residential College (Kolej Kediaman Tuanku Bahiyah)">2nd Residential College</option>
+                        <option value="3rd Residential College (Kolej Kediaman Tuanku Kurshiah)">3rd Residential College</option>
+                        <option value="4th Residential College (Kolej Kediaman Bestari)">4th Residential College</option>
+                        <option value="5th Residential College (Kolej Kediaman Dayasari)">5th Residential College</option>
+                        <option value="6th Residential College (Kolej Kediaman Ibnu Sina)">6th Residential College</option>
+                        <option value="7th Residential College (Kolej Kediaman Za'ba)">7th Residential College</option>
+                        <option value="8th Residential College (Kolej Kediaman Kinabalu)">8th Residential College</option>
+                        <option value="9th Residential College (Kolej Kediaman Tun Syed Zahiruddin)">9th Residential College</option>
+                        <option value="10th Residential College (Kolej Kediaman Tun Ahmad Zaidi)">10th Residential College</option>
+                        <option value="11th Residential College (Kolej Kediaman Ungku Aziz)">11th Residential College</option>
+                        <option value="12th Residential College (Kolej Kediaman Raja Dr. Nazrin Shah)">12th Residential College</option>
+                        <option value="13th Residential College (KK13)">13th Residential College</option>
+                        <option value="Faculty of Computer Science and Information Technology (FCSIT/FSKTM)">Faculty of Computer Science and Information Technology</option>
+                        <option value="Faculty of Engineering">Faculty of Engineering</option>
+                        <option value="Faculty of Science">Faculty of Science</option>
+                        <option value="Faculty of Medicine">Faculty of Medicine</option>
+                        <option value="Faculty of Dentistry">Faculty of Dentistry</option>
+                        <option value="Faculty of Pharmacy">Faculty of Pharmacy</option>
+                        <option value="Faculty of Law">Faculty of Law</option>
+                        <option value="Faculty of Business and Economics">Faculty of Business and Economics</option>
+                        <option value="Faculty of Built Environment">Faculty of Built Environment</option>
+                        <option value="Faculty of Arts and Social Sciences">Faculty of Arts and Social Sciences</option>
+                        <option value="Faculty of Languages and Linguistics">Faculty of Languages and Linguistics</option>
+                        <option value="Faculty of Education">Faculty of Education</option>
+                        <option value="Academy of Islamic Studies">Academy of Islamic Studies</option>
+                        <option value="Academy of Malay Studies">Academy of Malay Studies</option>
+                        <option value="Centre for Foundation Studies (PASUM)">Centre for Foundation Studies</option>
+                        <option value="Sports and Exercise Sciences Centre">Sports and Exercise Sciences Centre</option>
+                        <option value="Cultural Centre (Pusat Kebudayaan)">Cultural Centre</option>
+                        <option value="Universiti Malaya Centre for Continuing Education (UMCCeD)">Universiti Malaya Centre for Continuing Education</option>
+                        <option value="Chancellery (Pansor)">Chancellery</option>
+                        <option value="Universiti Malaya Medical Centre (UMMC/PPUM)">Universiti Malaya Medical Centre</option>
+                        <option value="Main Library (Universiti Malaya Library)">Main Library</option>
+                        <option value="Institute for Advanced Studies (IAS)">Institute for Advanced Studies</option>
+                        <option value="Asia-Europe Institute (AEI)">Asia-Europe Institute</option>
+                        <option value="International Institute of Public Policy and Management (INPUMA)">International Institute of Public Policy and Management</option>
+                        <option value="Perdanasiswa Complex (Student Affairs Department/HEP)">Perdanasiswa Complex</option>
+                        <option value="Dewan Tunku Canselor (DTC)">Dewan Tunku Canselor</option>
+                        <option value="UM Arena Complex / Varsity Stadium">UM Arena Complex / Varsity Stadium</option>
+                    </select>)
+            }else if(editingCell?.field.key === "main_disposal_method"){
+                return (
+                    <select
+                        name={column.key}
+                        value={editValue}
+                        onChange={(e) => setEditValue(e.target.value)}
+                        onBlur={() => {
+                            if (!isSubmitting) handleEditSave(item.id, column.key);
+                        }}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleEditSave(item.id, column.key);
+                            }
+                            if (e.key === 'Escape') {
+                                setEditingCell(null);
+                                setEditValue('');
+                            }
+                        }}
+                        autoFocus
+                        disabled={isSubmitting}
+                        className="form-input"
+                    >
+                        <option value="">Select Method</option>
+                        <option value="Composting">Composting</option>
+                        <option value="Anaerobic Digestion">Anaerobic Digestion</option>
+                        <option value="Recycling">Recycling</option>
+                        <option value="Landfill">Landfill</option>
+                    </select>
+                )
+            }else {
+                return (
+                    <input
+                        value={editValue}
+                        type={type}
+                        onChange={(e) => setEditValue(e.target.value)}
+                        onBlur={() => !isSubmitting && handleEditSave(item.id, column.key)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleEditSave(item.id, column.key);
+                            }
+                            if (e.key === 'Escape') {
+                                setEditingCell(null);
+                                setEditValue('');
+                            }
+                        }}
+                        autoFocus
+                        disabled={isSubmitting}
+                    />
+                );
+            }
+        }
+        return (<div onDoubleClick={() => !NON_EDITABLE_FIELDS.includes(column.key) && handleCellDoubleClick(item.id, column, item[column.key])}>{String(item[column.key])}</div>);
     };
 
     const startResizing = (e: React.MouseEvent, key: string) => {
@@ -530,3 +667,4 @@ export const DataManagement = () => {
         </div>
     );
 };
+export default DataManagement

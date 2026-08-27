@@ -24,3 +24,7 @@ export const fieldConfigAPIListTODataList = (config: FieldConfigAPIResponse[]): 
         isDeletable: d.is_deletable,
     }));
 };
+
+export const formatFieldType = (type: string) =>{
+    return (type === 'numeric' || type === 'integer') ? 'number' : (type === 'date' ? 'date' : 'text');
+}

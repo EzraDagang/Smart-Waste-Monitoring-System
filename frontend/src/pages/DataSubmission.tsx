@@ -4,7 +4,7 @@ import {getAllSubmissions, submitData} from '../services/submissionService.ts';
 import {getColumnConfig} from '../services/configService.ts';
 import {useAuth} from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
-import {type FieldConfig, fieldConfigAPIListTODataList} from "../types/Config.ts";
+import {type FieldConfig, fieldConfigAPIListTODataList, formatFieldType} from "../types/FieldConfig.ts";
 
 export const DataSubmission = () => {
     type FormFieldValue = string | number | boolean;
@@ -300,7 +300,7 @@ export const DataSubmission = () => {
                             if (!isInForm) return null;
                             const value = formData[key]
                             // 2. Map custom FieldConfig types to standard HTML input types
-                            const inputType = (type === 'numeric' || type === 'integer') ? 'number' : (type === 'date' ? 'date' : 'text');
+                            const inputType = formatFieldType(type)
 
                             // 3. MUST include 'return' and a top-level 'key' prop
                             return (
