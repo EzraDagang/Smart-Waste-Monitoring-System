@@ -1,0 +1,141 @@
+@startuml
+!theme plain
+skinparam linetype ortho
+skinparam package {
+    BackgroundColor White
+    BorderColor Black
+}
+
+title UMZWC System Architecture - Logical View (Layered)
+
+' ==========================================
+' PRESENTATION LAYER (UI Components)
+' ==========================================
+package "Presentation Layer (Frontend)" {
+    [Auth Pages]
+    [Admin Dashboard]
+    [Data Entry / Upload UI]
+    [Collection Point UI]
+    [KPI Monitoring UI]
+    [Report Builder UI]
+    [AI Insights Chat]
+    [Public Transparency Page]
+}
+
+' ==========================================
+' APPLICATION / BUSINESS LOGIC LAYER
+' ==========================================
+package "Application Logic Layer (Backend API)" {
+
+    package "User & Security Subsystem" {
+        [Auth Middleware]
+        [UserService]
+        [RoleManagementService]
+    }
+
+    package "Core Waste Subsystem" {
+        [DataManagementService]
+        [SubmissionService]
+        [DataIntegrationService]
+        [CollectionService]
+    }
+
+    package "Analytics & Presentation Subsystem" {
+        [DashboardService]
+        [KPIMonitoringService]
+        [ReportService]
+        [TransparencyService]
+        [AIInsightsService]
+    }
+
+    package "Cross-Cutting Services" {
+        [AuditService]
+    }
+}
+
+' ==========================================
+' DATA / INFRASTRUCTURE LAYER
+' ==========================================
+package "Data & Infrastructure Layer" {
+    database "Supabase PostgREST DB" {
+        [Core Tables]
+        [Audit/Recovery Tables]
+    }
+    [Supabase Auth Engine]
+    [Supabase Blob Storage]
+    [External AI API]
+}
+
+' ==========================================
+' LOGICAL CONNECTIONS / DEPENDENCIES
+' ==========================================
+
+' UI to Backend dependencies (Unlabeled as they are standard API calls)
+[Auth Pages] --> [Auth Middleware]
+[Admin Dashboard] --> [DashboardService]
+[Data Entry / Upload UI] --> [DataIntegrationService]
+[Data Entry / Upload UI] --> [SubmissionService]
+[Collection Point UI] --> [CollectionService]
+[KPI Monitoring UI] --> [KPIMonitoringService]
+[Report Builder UI] --> [ReportService]
+[AI Insights Chat] --> [AIInsightsService]
+[Public Transparency Page] --> [TransparencyService]
+
+' Core sub-system orchestrations
+[DataIntegrationService] --> [SubmissionService] : 1
+[CollectionService] --> [DataManagementService] : 2
+[DashboardService] --> [DataManagementService] : 3
+[KPIMonitoringService] --> [DataManagementService] : 4
+[ReportService] --> [DataManagementService] : 5
+[TransparencyService] --> [DataManagementService] : 6
+[AIInsightsService] --> [DataManagementService] : 7
+
+' Cross-cutting logging
+[SubmissionService] ..> [AuditService] : 8
+[DataManagementService] ..> [AuditService] : 8
+[DataIntegrationService] ..> [AuditService] : 8
+[CollectionService] ..> [AuditService] : 8
+[KPIMonitoringService] ..> [AuditService] : 8
+
+' Backend to Infrastructure Layer
+[Auth Middleware] --> [Supabase Auth Engine] : 9
+[UserService] --> [Supabase Auth Engine] : 10
+[RoleManagementService] --> [Core Tables] : 11
+
+[DataManagementService] --> [Core Tables] : 12
+[SubmissionService] --> [Core Tables] : 13
+[CollectionService] --> [Core Tables] : 14
+[KPIMonitoringService] --> [Core Tables] : 15
+[AuditService] --> [Audit/Recovery Tables] : 16
+
+[ReportService] --> [Supabase Blob Storage] : 17
+[KPIMonitoringService] --> [Supabase Blob Storage] : 18
+[AIInsightsService] --> [External AI API] : 19
+
+' ==========================================
+' LEGEND
+' ==========================================
+legend right
+  **Connection Key**
+  1: parses into
+  2: links locations
+  3: aggregates
+  4: reads live progress
+  5: extracts context
+  6: fetches approved data
+  7: reads history
+  8: triggers logs
+  9: verifies tokens
+  10: provisions accounts
+  11: reads/writes rules
+  12: CRUD data
+  13: inserts data
+  14: CRUD points/status
+  15: reads/writes targets
+  16: appends log entries
+  17: stores generated PDFs
+  18: stores chart exports
+  19: streams context prompts
+end legend
+
+@enduml

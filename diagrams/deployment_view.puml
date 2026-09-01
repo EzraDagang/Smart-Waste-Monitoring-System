@@ -9,22 +9,26 @@ skinparam database {
     BackgroundColor White
     BorderColor Black
 }
+skinparam cloud {
+    BackgroundColor White
+    BorderColor Black
+}
 
-title UMZWC System Architecture - Deployment View
+title UMZWC System Architecture - Deployment View (Web Only)
 
 ' ==========================================
 ' CLIENT ENVIRONMENT
 ' ==========================================
-node "Client Browser / Device" as ClientNode {
+node "Client Device (Desktop / Mobile)" as ClientNode {
     node "Web Browser Engine" {
-        artifact "React SPA (HTML/JS/CSS Bundle)" as ReactApp
+        artifact "React SPA\n(HTML, JS, CSS Bundle)" as ReactApp
     }
 }
 
 ' ==========================================
 ' STATIC HOSTING (FRONTEND DEPLOYMENT)
 ' ==========================================
-cloud "Vercel / Netlify CDN Platform" as FrontendCloud {
+cloud "Frontend CDN Platform\n(e.g., Vercel / Netlify)" as FrontendCloud {
     node "Edge Server Node" {
         storage "Static Assets Repository" as StaticAssets
     }
@@ -33,14 +37,14 @@ cloud "Vercel / Netlify CDN Platform" as FrontendCloud {
 ' ==========================================
 ' BACKEND RUNTIME (API DEPLOYMENT)
 ' ==========================================
-cloud "Cloud Computing Platform (e.g., Vercel Functions / AWS EC2)" as BackendCloud {
-    node "Node.js Environment" as ServerlessNode {
-        artifact "Express / Next.js API Executable" as APIApp
+cloud "Backend Cloud Provider\n(e.g., AWS EC2, Render, Heroku)" as BackendCloud {
+    node "Node.js Runtime Environment" as ServerlessNode {
+        component "Express.js API Server" as APIApp
     }
 }
 
 ' ==========================================
-' MANAGED INFRASTRUCTURE LAYER
+' MANAGED INFRASTRUCTURE LAYER (SUPABASE)
 ' ==========================================
 cloud "Supabase Cloud Platform (PaaS)" as SupabaseCloud {
     boundary "API Gateway / PostgREST Engine" as SupaGateway
@@ -75,19 +79,17 @@ cloud "External AI Platform" as ExternalAI {
 ReactApp <.. StaticAssets : "Downloaded / Cached via HTTPS"
 ClientNode -- FrontendCloud : "Initial Page Request"
 
-' Frontend runtime interactions
-ReactApp --> GoTrue : "HTTPS / JWT Auth Requests"
-ReactApp --> SupaGateway : "Direct Reads for Dashboard / Public Data"
-
-' Application Traffic Routing
-ReactApp --> APIApp : "REST API Requests (HTTPS / JSON)"
+' Client to Services Communication
+ReactApp --> GoTrue : "HTTPS (JWT Auth Requests)"
+ReactApp --> APIApp : "HTTPS / JSON (REST API Requests)"
 
 ' Backend Processing & Data Storage Connections
-APIApp --> SupaGateway : "Database Transactions (via Supabase SDK Client)"
+APIApp --> SupaGateway : "HTTPS (via Supabase SDK)"
 SupaGateway --> PostgresDB : "Internal SQL Execution"
-APIApp --> SupaStorage : "Upload Compiled Reports / Templates"
+APIApp --> SupaStorage : "HTTPS (Upload Compiled Reports / Templates)"
+ReactApp --> SupaStorage : "HTTPS (Direct File Downloads)"
 
 ' AI Model Orchestration
-APIApp --> OpenAI : "Secure API Request / Vector Prompt Injection (HTTPS)"
+APIApp --> OpenAI : "HTTPS (Secure API Request / Prompt Injection)"
 
 @enduml
