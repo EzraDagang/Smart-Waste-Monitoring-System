@@ -101,7 +101,9 @@ const DataManagement = () => {
         return [
             { key: 'index', label: '#' },
             { key: 'id', label: 'ID' },
+            { key: 'batch_id', label: 'Batch' },
                 ...fieldConfigs,
+            {key: 'data_resource', label: 'Data Resource' },
             { key: 'reviewed_by', label: 'Reviewed By' },
             { key: 'submitted_by', label: 'Submitted By' },
             { key: 'actions', label: 'Actions' },
@@ -256,9 +258,11 @@ const DataManagement = () => {
     const renderCellContent = (item: any, column: typeof fieldConfigs[0], index: number) => {
         if (column.key === 'index') return (currentPage - 1) * pageSize + index + 1;
         if (column.key === 'actions') return <button className="btn-action btn-reject" onClick={() => handleDelete(item.id)} disabled={isSubmitting}>Delete</button>;
+
         if (editingCell?.id === item.id && editingCell?.field.key === column.key) {
-            const type = formatFieldType(editingCell?.field.type ?? 'text')
-            console.log(type)
+            const type = formatFieldType(editingCell?.field.type ?? 'text');
+            console.log(type);
+
             if (editingCell?.field.type === "boolean") {
                 return (
                     <select
@@ -266,7 +270,7 @@ const DataManagement = () => {
                         value={editValue}
                         onChange={(e) => {
                             const isTrue = e.target.value === 'true';
-                            setEditValue(String(isTrue))
+                            setEditValue(String(isTrue));
                         }}
                         onBlur={() => {
                             if (!isSubmitting) {
@@ -286,13 +290,12 @@ const DataManagement = () => {
                         }}
                         autoFocus
                         disabled={isSubmitting}
-                        className="form-input"
                     >
                         <option value="true">True</option>
                         <option value="false">False</option>
                     </select>
-                )
-            } else if(editingCell?.field.key === "main_collection_area"){
+                );
+            } else if (editingCell?.field.key === "main_collection_area") {
                 return (
                     <select
                         name={column.key}
@@ -314,7 +317,6 @@ const DataManagement = () => {
                         }}
                         autoFocus
                         disabled={isSubmitting}
-                        className="form-input"
                     >
                         <option value="">Select Area</option>
                         <option value="1st Residential College (Kolej Kediaman Tuanku Abdul Rahman)">1st Residential College</option>
@@ -357,8 +359,9 @@ const DataManagement = () => {
                         <option value="Perdanasiswa Complex (Student Affairs Department/HEP)">Perdanasiswa Complex</option>
                         <option value="Dewan Tunku Canselor (DTC)">Dewan Tunku Canselor</option>
                         <option value="UM Arena Complex / Varsity Stadium">UM Arena Complex / Varsity Stadium</option>
-                    </select>)
-            }else if(editingCell?.field.key === "main_disposal_method"){
+                    </select>
+                );
+            } else if (editingCell?.field.key === "main_disposal_method") {
                 return (
                     <select
                         name={column.key}
@@ -380,7 +383,6 @@ const DataManagement = () => {
                         }}
                         autoFocus
                         disabled={isSubmitting}
-                        className="form-input"
                     >
                         <option value="">Select Method</option>
                         <option value="Composting">Composting</option>
@@ -388,8 +390,8 @@ const DataManagement = () => {
                         <option value="Recycling">Recycling</option>
                         <option value="Landfill">Landfill</option>
                     </select>
-                )
-            }else {
+                );
+            } else {
                 return (
                     <input
                         value={editValue}
@@ -409,11 +411,32 @@ const DataManagement = () => {
                         }}
                         autoFocus
                         disabled={isSubmitting}
+                        style={{
+                            width: "100%"
+                        }}
                     />
                 );
             }
         }
-        return (<div onDoubleClick={() => !NON_EDITABLE_FIELDS.includes(column.key) && handleCellDoubleClick(item.id, column, item[column.key])}>{String(item[column.key])}</div>);
+
+        const cellValue = item[column.key];
+        const displayValue = cellValue !== null && cellValue !== undefined && cellValue !== ''
+            ? String(cellValue)
+            : '\u00A0'; // Fallback to non-breaking space for empty values
+
+        return (
+            <div
+                onDoubleClick={() => !NON_EDITABLE_FIELDS.includes(column.key) && handleCellDoubleClick(item.id, column, cellValue ?? '')}
+                style={{
+                    minHeight: '1.5rem',
+                    width: '100%',
+                    display: 'block',
+                    cursor: NON_EDITABLE_FIELDS.includes(column.key) ? 'default' : 'pointer'
+                }}
+            >
+                {displayValue}
+            </div>
+        );
     };
 
     const startResizing = (e: React.MouseEvent, key: string) => {

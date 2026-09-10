@@ -97,7 +97,11 @@ export const DataSubmission = () => {
 
     const handleSubmit = async () => {
         try {
-            await submitData(formData, user?.email || 'Unknown');
+            const newFormData= {
+                ...formData,
+                data_resource: "Form Submission"
+            }
+            await submitData(newFormData, user?.email || 'Unknown');
             showToast("Data submitted successfully!");
             // Reset form
             resetFormData(config)
@@ -230,9 +234,6 @@ export const DataSubmission = () => {
                 } else if (header === 'main_collection_area') {
                     if (!allowedZones.includes(val)) { errors.push({ row: rowLabel, message: `Invalid main_collection_area "${val}". Did you spell it correctly?` }); rowHasError = true; }
                     else row[header] = val;
-                } else if (header === 'data_resource') {
-                    if (val !== 'Manual Entry' && val !== 'Automated') { errors.push({ row: rowLabel, message: `data_resource must be 'Manual Entry' or 'Automated' (found "${val}").` }); rowHasError = true; }
-                    else row[header] = val;
                 }
             });
             if (!rowHasError) payload.push(row);
@@ -257,9 +258,15 @@ export const DataSubmission = () => {
             try {
                 // Generate a unique batch ID for this upload
                 const batchId = `BATCH-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
-                
+
+                /** TODO: EZRA this part might be too slow if each row is submitted in a single request
+                 * Can create new endpoint or modify the current one to adapt to submit multiple row
+                 * Can group request into multiple groups utk prevent request too big
+                 * aku research can max row utk a single group is 500-1000
+                */
+
                 for (const row of data) {
-                    await submitData({ ...row, batch_id: batchId }, user?.email || 'Unknown');
+                    await submitData({ ...row, data_resource: "Batch Upload", batch_id: batchId}, user?.email || 'Unknown');
                 }
                 showToast(`Successfully uploaded batch with ${data.length} records!`);
                 handleRemoveFile();
