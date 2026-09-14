@@ -30,9 +30,9 @@ class DataManagementService {
                 }
 
                 // Determine if it's a numeric field or text field to apply correct Supabase filter
-                const isNumeric = !['id', 'main_disposal_method', 'main_collection_area', 'data_resource', 'reviewed_by', 'submitted_by', 'date'].includes(f.field);
+                const isComparable = !!f.operator;
                 
-                if (isNumeric) {
+                if (isComparable) {
                     if (f.operator === '>') query = query.gt(f.field, f.value);
                     else if (f.operator === '<') query = query.lt(f.field, f.value);
                     else if (f.operator === '=') query = query.eq(f.field, f.value);
@@ -40,7 +40,11 @@ class DataManagementService {
                     if (f.operator === '>') query = query.gt('date', f.value);
                     else if (f.operator === '<') query = query.lt('date', f.value);
                     else if (f.operator === '=') query = query.eq('date', f.value);
-                } else {
+                } else if(f.value=="true" || f.value == "false"){
+                    const isTrue = f.value == "true";
+                    query = query.eq(f.field, isTrue);
+                }
+                else {
                     // For other text fields, we use partial match (ilike)
                     query = query.ilike(f.field, `%${f.value}%`);
                 }
@@ -96,7 +100,7 @@ class DataManagementService {
             .select('*')
             .eq('id', id)
             .single();
-
+        updatedData.updated_at = new Date()
         const { data, error } = await supabaseAdmin
             .from('waste_submissions')
             .update(updatedData)

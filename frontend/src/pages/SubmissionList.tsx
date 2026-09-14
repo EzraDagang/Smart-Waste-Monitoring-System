@@ -66,7 +66,7 @@ export const SubmissionList = () => {
                                 <small className="d-block text-uppercase mb-1" style={{ fontSize: '1rem', fontWeight: 500, color: '#000000', opacity: 1 }}>Date Submitted: </small>
                                 <span className="fw-medium" style={{ color: 'var(--text-h)' }}>
                                     <i className="fa-regular fa-calendar-days me-2" style={{ opacity: 0.5 }}></i>
-                                    {new Date(item.date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+                                    {new Date(item.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
                                 </span>
                             </div>
 

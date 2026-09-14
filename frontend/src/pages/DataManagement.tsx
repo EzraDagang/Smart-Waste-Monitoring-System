@@ -1,30 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
-import { getAllData, deleteData, updateData, deleteMultipleData, addData } from '../services/dataManagementService.ts';
-import { toggleFormConfig, getColumnConfig } from '../services/configService.ts';
-import { useAuth } from '../context/AuthContext.tsx';
-import { useNotification } from '../context/NotificationContext';
-import {fieldConfigAPIListTODataList, type FieldConfig, formatFieldType} from "../types/FieldConfig.ts";
+import {useCallback, useEffect, useState} from 'react';
+import {addData, deleteData, deleteMultipleData, getAllData, updateData} from '../services/dataManagementService.ts';
+import {getColumnConfig, toggleFormConfig} from '../services/configService.ts';
+import {useAuth} from '../context/AuthContext.tsx';
+import {useNotification} from '../context/NotificationContext';
+import {type FieldConfig, fieldConfigAPIListTODataList} from "../types/FieldConfig.ts";
 
-const ALL_FIELDS = [
-    { value: 'date', label: 'Date', type: 'date' },
-    { value: 'wet_waste_mix', label: 'Wet Waste Mix', type: 'number' },
-    { value: 'dry_waste_landscape', label: 'Dry Waste Landscape', type: 'number' },
-    { value: 'food_waste_compost_open_air', label: 'Food Waste (Compost)', type: 'number' },
-    { value: 'food_waste_anaerobic_digestion', label: 'Food Waste (Anaerobic)', type: 'number' },
-    { value: 'green_waste_compost_open_air', label: 'Green Waste (Compost)', type: 'number' },
-    { value: 'textile_waste_recycled_reused', label: 'Textile Waste', type: 'number' },
-    { value: 'waste_separated_collected', label: 'Waste Separated', type: 'number' },
-    { value: 'used_cooking_oil', label: 'Used Cooking Oil', type: 'number' },
-    { value: 'aerobic_composting', label: 'Aerobic Compost', type: 'number' },
-    { value: 'anaerobic_composting', label: 'Anaerobic Compost', type: 'number' },
-    { value: 'waste_composted', label: 'Waste Composted', type: 'number' },
-    { value: 'waste_to_landfill', label: 'Waste to Landfill', type: 'number' },
-    { value: 'main_disposal_method', label: 'Disposal Method', type: 'text' },
-    { value: 'main_collection_area', label: 'Collection Area', type: 'text' },
-    { value: 'data_resource', label: 'Resource', type: 'text' },
-];
-
-const NON_EDITABLE_FIELDS = ['id', 'date', 'reviewed_by', 'submitted_by', 'data_resource'];
+const NON_EDITABLE_FIELDS = ['id','batch_id', 'created_at', 'updated_at', 'reviewed_by', 'submitted_by', 'data_resource'];
 
 const DataManagement = () => {
 
@@ -56,16 +37,23 @@ const DataManagement = () => {
     const openInsertModal = () => {
         const defaults: any = {};
         const currentDate = new Date().toISOString().split('T')[0];
-        ALL_FIELDS.forEach(field => {
-            if (field.value === 'date') defaults[field.value] = currentDate;
-            else if (field.value === 'data_resource') defaults[field.value] = 'Manual Entry';
-            else if (field.value === 'main_disposal_method') defaults[field.value] = 'Landfill';
-            else if (field.type === 'number') defaults[field.value] = 0;
-            else defaults[field.value] = '';
+        fieldConfigs.forEach(field => {
+            if (field.type === 'boolean') defaults[field.key] = "True";
+            else if(field.formattedType == "date") defaults[field.key] = currentDate;
+            else if (field.formattedType === 'number') defaults[field.key] = 0;
+            else defaults[field.key] = '';
         });
         setNewRowData(defaults);
         setIsInsertModalOpen(true);
     };
+
+    const openAddColumnModal = () => {
+
+    }
+
+    const openDeleteColumnModal = () => {
+
+    }
 
     useEffect(() => {
         let timer: any;
@@ -102,8 +90,10 @@ const DataManagement = () => {
             { key: 'index', label: '#' },
             { key: 'id', label: 'ID' },
             { key: 'batch_id', label: 'Batch' },
+            { key: 'created_at', label: 'Created At'},
+            { key: "updated_at", label: 'Last Updated' },
                 ...fieldConfigs,
-            {key: 'data_resource', label: 'Data Resource' },
+            { key: 'data_resource', label: 'Data Resource' },
             { key: 'reviewed_by', label: 'Reviewed By' },
             { key: 'submitted_by', label: 'Submitted By' },
             { key: 'actions', label: 'Actions' },
@@ -130,7 +120,8 @@ const DataManagement = () => {
         try {
             const dataToSubmit = {
                 ...newRowData,
-                date: new Date().toISOString().split('T')[0]
+                date: new Date().toISOString().split('T')[0],
+                data_resource: "Manual Entry"
             };
             await addData(dataToSubmit, user?.email || 'System');
             setNewRowData({});
@@ -212,8 +203,8 @@ const DataManagement = () => {
 
         // Determine if value actually changed (handling potential type mismatches)
         const oldValue = itemToUpdate[field];
-        const fieldConfig = ALL_FIELDS.find(f => f.value === field);
-        const isNumber = fieldConfig?.type === 'number';
+        const fieldConfig = fieldConfigs.find(f => f.key === field);
+        const isNumber = fieldConfig?.formattedType === 'number';
         const newValue = isNumber ? parseFloat(editValue) : editValue;
 
         if (oldValue !== newValue && !(isNumber && isNaN(newValue as number) && isNaN(oldValue as number))) {
@@ -244,10 +235,13 @@ const DataManagement = () => {
     };
 
     const addFilter = () => setFilters([...filters, { field: '', operator: '', value: '' }]);
-    const updateFilter = (index: number, key: string, value: string) => {
+
+    //Method to update the filters basad on the type, Field, Operator, Value
+    const updateFilter = (index: number, filterInputType: string, input: string) => {
         const newFilters = [...filters];
-        (newFilters[index] as any)[key] = value;
-        if (key === 'field') {
+        (newFilters[index] as any)[filterInputType] = input;
+        //Resets the filter if the user change the field name
+        if (filterInputType === 'field') {
             newFilters[index].operator = '';
             newFilters[index].value = '';
         }
@@ -255,12 +249,80 @@ const DataManagement = () => {
     };
     const removeFilter = (index: number) => setFilters(filters.filter((_, i) => i !== index));
 
+    const isoStringFormattedDateTime = (isoString : string) => {
+        const date = new Date(isoString);
+        // Readable Date + Time (e.g., "Sep 12, 2026, 4:28 AM")
+        return new Intl.DateTimeFormat('en-US', {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+        }).format(date)
+    }
+
+    const mainCollectionAreaOptions = () => {
+        return (
+            <>
+                <option value="">Select Area</option>
+                <option value="1st Residential College (Kolej Kediaman Tuanku Abdul Rahman)">1st Residential College</option>
+                <option value="2nd Residential College (Kolej Kediaman Tuanku Bahiyah)">2nd Residential College</option>
+                <option value="3rd Residential College (Kolej Kediaman Tuanku Kurshiah)">3rd Residential College</option>
+                <option value="4th Residential College (Kolej Kediaman Bestari)">4th Residential College</option>
+                <option value="5th Residential College (Kolej Kediaman Dayasari)">5th Residential College</option>
+                <option value="6th Residential College (Kolej Kediaman Ibnu Sina)">6th Residential College</option>
+                <option value="7th Residential College (Kolej Kediaman Za'ba)">7th Residential College</option>
+                <option value="8th Residential College (Kolej Kediaman Kinabalu)">8th Residential College</option>
+                <option value="9th Residential College (Kolej Kediaman Tun Syed Zahiruddin)">9th Residential College</option>
+                <option value="10th Residential College (Kolej Kediaman Tun Ahmad Zaidi)">10th Residential College</option>
+                <option value="11th Residential College (Kolej Kediaman Ungku Aziz)">11th Residential College</option>
+                <option value="12th Residential College (Kolej Kediaman Raja Dr. Nazrin Shah)">12th Residential College</option>
+                <option value="13th Residential College (KK13)">13th Residential College</option>
+                <option value="Faculty of Computer Science and Information Technology (FCSIT/FSKTM)">Faculty of Computer Science and Information Technology</option>
+                <option value="Faculty of Engineering">Faculty of Engineering</option>
+                <option value="Faculty of Science">Faculty of Science</option>
+                <option value="Faculty of Medicine">Faculty of Medicine</option>
+                <option value="Faculty of Dentistry">Faculty of Dentistry</option>
+                <option value="Faculty of Pharmacy">Faculty of Pharmacy</option>
+                <option value="Faculty of Law">Faculty of Law</option>
+                <option value="Faculty of Business and Economics">Faculty of Business and Economics</option>
+                <option value="Faculty of Built Environment">Faculty of Built Environment</option>
+                <option value="Faculty of Arts and Social Sciences">Faculty of Arts and Social Sciences</option>
+                <option value="Faculty of Languages and Linguistics">Faculty of Languages and Linguistics</option>
+                <option value="Faculty of Education">Faculty of Education</option>
+                <option value="Academy of Islamic Studies">Academy of Islamic Studies</option>
+                <option value="Academy of Malay Studies">Academy of Malay Studies</option>
+                <option value="Centre for Foundation Studies (PASUM)">Centre for Foundation Studies</option>
+                <option value="Sports and Exercise Sciences Centre">Sports and Exercise Sciences Centre</option>
+                <option value="Cultural Centre (Pusat Kebudayaan)">Cultural Centre</option>
+                <option value="Universiti Malaya Centre for Continuing Education (UMCCeD)">Universiti Malaya Centre for Continuing Education</option>
+                <option value="Chancellery (Pansor)">Chancellery</option>
+                <option value="Universiti Malaya Medical Centre (UMMC/PPUM)">Universiti Malaya Medical Centre</option>
+                <option value="Main Library (Universiti Malaya Library)">Main Library</option>
+                <option value="Institute for Advanced Studies (IAS)">Institute for Advanced Studies</option>
+                <option value="Asia-Europe Institute (AEI)">Asia-Europe Institute</option>
+                <option value="International Institute of Public Policy and Management (INPUMA)">International Institute of Public Policy and Management</option>
+                <option value="Perdanasiswa Complex (Student Affairs Department/HEP)">Perdanasiswa Complex</option>
+                <option value="Dewan Tunku Canselor (DTC)">Dewan Tunku Canselor</option>
+                <option value="UM Arena Complex / Varsity Stadium">UM Arena Complex / Varsity Stadium</option>
+            </>
+        )
+    }
+    const mainDisposalAreaOptions = () => {
+        return (
+            <>
+                <option value="">Select Method</option>
+                <option value="Composting">Composting</option>
+                <option value="Anaerobic Digestion">Anaerobic Digestion</option>
+                <option value="Recycling">Recycling</option>
+                <option value="Landfill">Landfill</option>
+            </>
+        )
+    }
+
     const renderCellContent = (item: any, column: typeof fieldConfigs[0], index: number) => {
         if (column.key === 'index') return (currentPage - 1) * pageSize + index + 1;
         if (column.key === 'actions') return <button className="btn-action btn-reject" onClick={() => handleDelete(item.id)} disabled={isSubmitting}>Delete</button>;
 
         if (editingCell?.id === item.id && editingCell?.field.key === column.key) {
-            const type = formatFieldType(editingCell?.field.type ?? 'text');
+            const type = editingCell?.field.formattedType ?? 'text'
             console.log(type);
 
             if (editingCell?.field.type === "boolean") {
@@ -318,47 +380,7 @@ const DataManagement = () => {
                         autoFocus
                         disabled={isSubmitting}
                     >
-                        <option value="">Select Area</option>
-                        <option value="1st Residential College (Kolej Kediaman Tuanku Abdul Rahman)">1st Residential College</option>
-                        <option value="2nd Residential College (Kolej Kediaman Tuanku Bahiyah)">2nd Residential College</option>
-                        <option value="3rd Residential College (Kolej Kediaman Tuanku Kurshiah)">3rd Residential College</option>
-                        <option value="4th Residential College (Kolej Kediaman Bestari)">4th Residential College</option>
-                        <option value="5th Residential College (Kolej Kediaman Dayasari)">5th Residential College</option>
-                        <option value="6th Residential College (Kolej Kediaman Ibnu Sina)">6th Residential College</option>
-                        <option value="7th Residential College (Kolej Kediaman Za'ba)">7th Residential College</option>
-                        <option value="8th Residential College (Kolej Kediaman Kinabalu)">8th Residential College</option>
-                        <option value="9th Residential College (Kolej Kediaman Tun Syed Zahiruddin)">9th Residential College</option>
-                        <option value="10th Residential College (Kolej Kediaman Tun Ahmad Zaidi)">10th Residential College</option>
-                        <option value="11th Residential College (Kolej Kediaman Ungku Aziz)">11th Residential College</option>
-                        <option value="12th Residential College (Kolej Kediaman Raja Dr. Nazrin Shah)">12th Residential College</option>
-                        <option value="13th Residential College (KK13)">13th Residential College</option>
-                        <option value="Faculty of Computer Science and Information Technology (FCSIT/FSKTM)">Faculty of Computer Science and Information Technology</option>
-                        <option value="Faculty of Engineering">Faculty of Engineering</option>
-                        <option value="Faculty of Science">Faculty of Science</option>
-                        <option value="Faculty of Medicine">Faculty of Medicine</option>
-                        <option value="Faculty of Dentistry">Faculty of Dentistry</option>
-                        <option value="Faculty of Pharmacy">Faculty of Pharmacy</option>
-                        <option value="Faculty of Law">Faculty of Law</option>
-                        <option value="Faculty of Business and Economics">Faculty of Business and Economics</option>
-                        <option value="Faculty of Built Environment">Faculty of Built Environment</option>
-                        <option value="Faculty of Arts and Social Sciences">Faculty of Arts and Social Sciences</option>
-                        <option value="Faculty of Languages and Linguistics">Faculty of Languages and Linguistics</option>
-                        <option value="Faculty of Education">Faculty of Education</option>
-                        <option value="Academy of Islamic Studies">Academy of Islamic Studies</option>
-                        <option value="Academy of Malay Studies">Academy of Malay Studies</option>
-                        <option value="Centre for Foundation Studies (PASUM)">Centre for Foundation Studies</option>
-                        <option value="Sports and Exercise Sciences Centre">Sports and Exercise Sciences Centre</option>
-                        <option value="Cultural Centre (Pusat Kebudayaan)">Cultural Centre</option>
-                        <option value="Universiti Malaya Centre for Continuing Education (UMCCeD)">Universiti Malaya Centre for Continuing Education</option>
-                        <option value="Chancellery (Pansor)">Chancellery</option>
-                        <option value="Universiti Malaya Medical Centre (UMMC/PPUM)">Universiti Malaya Medical Centre</option>
-                        <option value="Main Library (Universiti Malaya Library)">Main Library</option>
-                        <option value="Institute for Advanced Studies (IAS)">Institute for Advanced Studies</option>
-                        <option value="Asia-Europe Institute (AEI)">Asia-Europe Institute</option>
-                        <option value="International Institute of Public Policy and Management (INPUMA)">International Institute of Public Policy and Management</option>
-                        <option value="Perdanasiswa Complex (Student Affairs Department/HEP)">Perdanasiswa Complex</option>
-                        <option value="Dewan Tunku Canselor (DTC)">Dewan Tunku Canselor</option>
-                        <option value="UM Arena Complex / Varsity Stadium">UM Arena Complex / Varsity Stadium</option>
+                        {mainCollectionAreaOptions()}
                     </select>
                 );
             } else if (editingCell?.field.key === "main_disposal_method") {
@@ -384,11 +406,7 @@ const DataManagement = () => {
                         autoFocus
                         disabled={isSubmitting}
                     >
-                        <option value="">Select Method</option>
-                        <option value="Composting">Composting</option>
-                        <option value="Anaerobic Digestion">Anaerobic Digestion</option>
-                        <option value="Recycling">Recycling</option>
-                        <option value="Landfill">Landfill</option>
+                        {mainDisposalAreaOptions()}
                     </select>
                 );
             } else {
@@ -434,7 +452,7 @@ const DataManagement = () => {
                     cursor: NON_EDITABLE_FIELDS.includes(column.key) ? 'default' : 'pointer'
                 }}
             >
-                {displayValue}
+                {column.key=="updated_at" || column.key=="created_at" ? isoStringFormattedDateTime(displayValue) : displayValue}
             </div>
         );
     };
@@ -459,34 +477,39 @@ const DataManagement = () => {
                 <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
                     <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '0.5rem', minWidth: '400px', maxHeight: '80vh', overflowY: 'auto' }}>
                         <h3>Insert New Row</h3>
-                        {ALL_FIELDS.filter(f => f.value !== 'date').map(field => (
-                            <div key={field.value} style={{ marginBottom: '1rem' }}>
+                        {fieldConfigs.map(field => (
+                            <div key={field.key} style={{ marginBottom: '1rem' }}>
                                 <label style={{ display: 'block' }}>{field.label}</label>
-                                {field.value === 'main_disposal_method' ? (
+                                {field.key === 'main_disposal_method' ? (
                                     <select
-                                        value={newRowData[field.value] ?? ''}
-                                        onChange={(e) => setNewRowData({ ...newRowData, [field.value]: e.target.value })}
+                                        value={newRowData[field.key] ?? ''}
+                                        onChange={(e) => setNewRowData({ ...newRowData, [field.key]: e.target.value })}
                                         style={{ width: '100%', padding: '0.5rem' }}
                                     >
-                                        <option value="Landfill">Landfill</option>
-                                        <option value="Composting">Composting</option>
-                                        <option value="Anaerobic Digestion">Anaerobic Digestion</option>
-                                        <option value="Recycling">Recycling</option>
+                                        {mainDisposalAreaOptions()}
                                     </select>
-                                ) : field.value === 'data_resource' ? (
+                                ) : field.key === "main_collection_area" ? (
                                     <select
-                                        value={newRowData[field.value] ?? ''}
-                                        onChange={(e) => setNewRowData({ ...newRowData, [field.value]: e.target.value })}
+                                        value={newRowData[field.key] ?? ''}
+                                        onChange={(e) => setNewRowData({ ...newRowData, [field.key]: e.target.value })}
                                         style={{ width: '100%', padding: '0.5rem' }}
                                     >
-                                        <option value="Manual Entry">Manual Entry</option>
-                                        <option value="Automated">Automated</option>
+                                        {mainCollectionAreaOptions()}
+                                    </select>
+                                ) : field.type == "boolean" ? (
+                                    <select
+                                        value={newRowData[field.key] ?? ''}
+                                        onChange={(e) => setNewRowData({ ...newRowData, [field.key]: e.target.value })}
+                                        style={{ width: '100%', padding: '0.5rem' }}
+                                    >
+                                        <option value="true">True</option>
+                                        <option value="false">False</option>
                                     </select>
                                 ) : (
                                     <input
                                         type={field.type}
-                                        value={newRowData[field.value] ?? ''}
-                                        onChange={(e) => setNewRowData({ ...newRowData, [field.value]: field.type === 'number' ? parseFloat(e.target.value) : e.target.value })}
+                                        value={newRowData[field.key] ?? ''}
+                                        onChange={(e) => setNewRowData({ ...newRowData, [field.key]: field.formattedType === 'number' ? parseFloat(e.target.value) : e.target.value })}
                                         style={{ width: '100%', padding: '0.5rem' }}
                                     />
                                 )}
@@ -539,14 +562,48 @@ const DataManagement = () => {
             )}
             {activeTab === 'data' && (
                 <>
-                    <div style={{ marginBottom: '1rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                        <button onClick={openInsertModal} className="btn-action btn-approve">Insert Row</button>
-                        <button onClick={addFilter} className="btn-action btn-approve">Add Filter</button>
-                        <button onClick={handleDeleteSelected} className="btn-action btn-reject" disabled={selectedIds.length === 0} style={{ opacity: selectedIds.length === 0 ? 0.5 : 1 }}>Delete Selected ({selectedIds.length})</button>
+                    <div style={{ marginBottom: '1rem', display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                        {/* Row & Data Controls Group */}
+                        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                            <button onClick={openInsertModal} className="btn-action btn-approve">Insert Row</button>
+                            <button onClick={addFilter} className="btn-action btn-approve">Add Filter</button>
+                            <button
+                                onClick={handleDeleteSelected}
+                                className="btn-action btn-reject"
+                                disabled={selectedIds.length === 0}
+                                style={{ opacity: selectedIds.length === 0 ? 0.5 : 1 }}
+                            >
+                                Delete Selected ({selectedIds.length})
+                            </button>
+                        </div>
+
+                        {/* Prominent Vertical Separator Bar */}
+                        <div
+                            style={{
+                                width: '2px',
+                                height: '2rem',
+                                backgroundColor: 'var(--border)',
+                                opacity: 0.8,
+                                borderRadius: '1px'
+                            }}
+                        />
+
+                        {/* Column / Schema Management Group */}
+                        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                            <button onClick={openAddColumnModal} className="btn-action btn-approve">
+                                Add Column
+                            </button>
+                            <button onClick={openDeleteColumnModal} className="btn-action btn-reject">
+                                Delete Column
+                            </button>
+                        </div>
                     </div>
                     {filters.map((filter, index) => {
-                        const fieldType = filter.field ? (ALL_FIELDS.find(f => f.value === filter.field)?.type || 'text') : null;
-                        const isNumericalOrDate = fieldType === 'number' || fieldType === 'date';
+                        const field = fieldConfigs.find( f => f.key == filter.field)
+                        const fieldType = field?.type
+                        const formattedFieldType = field?.formattedType
+                        const isNumericalOrDate = formattedFieldType === 'number' || formattedFieldType === 'date';
+                        const isBoolean = fieldType === 'boolean';
 
                         return (
                             <div key={index} style={{ marginBottom: '0.5rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
@@ -559,7 +616,7 @@ const DataManagement = () => {
                                     <option value="id">ID</option>
                                     <option value="reviewed_by">Reviewed By</option>
                                     <option value="submitted_by">Submitted By</option>
-                                    {ALL_FIELDS.map(f => (<option key={f.value} value={f.value}>{f.label}</option>))}
+                                    {fieldConfigs.map(f => (<option key={f.key} value={f.key}>{f.label}</option>))}
                                 </select>
 
                                 {filter.field && isNumericalOrDate && (
@@ -569,31 +626,61 @@ const DataManagement = () => {
                                         style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
                                     >
                                         <option value="">Select Operation</option>
-                                        {fieldType === 'date' ? (
+                                        {formattedFieldType === 'date' ? (
                                             <>
                                                 <option value=">">After</option>
                                                 <option value="<">Before</option>
                                                 <option value="=">On</option>
                                             </>
                                         ) : (
-                                            <>
-                                                <option value=">">Greater Than</option>
-                                                <option value="<">Smaller Than</option>
-                                                <option value="=">Equal</option>
-                                            </>
+                                                <>
+                                                    <option value=">">Greater Than</option>
+                                                    <option value="<">Smaller Than</option>
+                                                    <option value="=">Equal</option>
+                                                </>
                                         )}
                                     </select>
                                 )}
 
                                 {filter.field && (!isNumericalOrDate || filter.operator) && (
-                                    <input
-                                        type={fieldType === 'date' ? 'date' : (fieldType === 'number' ? 'number' : 'text')}
-                                        value={filter.value}
-                                        onChange={(e) => updateFilter(index, 'value', e.target.value)}
-                                        placeholder="Value"
-                                        style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
-                                    />
-                                )}
+                                    isBoolean ? (
+                                        <select
+                                            value={filter.value}
+                                            onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                            style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
+                                        >
+                                            <option value="">Select Value</option>
+                                            <option value="true">True</option>
+                                            <option value="false">False</option>
+                                        </select>
+                                    ) : (
+                                        filter.field == "main_collection_area" ? (
+                                            <select
+                                                value={filter.value}
+                                                onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                                style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
+                                            >
+                                                {mainCollectionAreaOptions()}
+                                            </select>
+                                    ) : (
+                                        filter.field == "main_disposal_method" ? (
+                                            <select
+                                                value={filter.value}
+                                                onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                                style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
+                                            >
+                                                {mainDisposalAreaOptions()}
+                                            </select>
+                                    ) : (
+                                        <input
+                                            type={formattedFieldType === 'date' ? 'date' : (formattedFieldType === 'number' ? 'number' : 'text')}
+                                            value={filter.value}
+                                            onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                            placeholder="Value"
+                                            style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
+                                        />
+                                    ))
+                                ))}
 
                                 <img src="/circle-minus.png" alt="Remove" onClick={() => removeFilter(index)} style={{ width: '1.5rem', height: '1.5rem', cursor: 'pointer', transition: 'filter 0.2s' }} />
                             </div>
