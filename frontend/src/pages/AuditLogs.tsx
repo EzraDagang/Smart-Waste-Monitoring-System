@@ -26,6 +26,7 @@ export const AuditLogs = () => {
     const fetchLogs = useCallback(async () => {
         try {
             const result = await getAuditLogs(currentPage, pageSize, filters);
+            console.log(result);
             setLogs(result.data);
             setTotalItems(result.total);
         } catch (error) {
@@ -77,9 +78,10 @@ export const AuditLogs = () => {
     const formatData = (data: any) => {
         if (!data || typeof data !== 'object') return null;
         // Hide the internal 'restore' marker from the UI
+        console.log(data)
         const filteredData = Object.entries(data).filter(([key]) => key !== 'restore' && key !== 'restored');
+        console.log("Filtered: " + filteredData);
         if (filteredData.length === 0) return null;
-
         return filteredData.map(([key, value]) => (
             <div key={key}>
                 {key}: {String(value)}
@@ -167,6 +169,7 @@ export const AuditLogs = () => {
                                 { key: 'record_id', label: 'Record ID' },
                                 { key: 'old_data', label: 'Old Data' },
                                 { key: 'new_data', label: 'New Data' },
+                                { key: 'status', label: 'Status' },
                                 { key: 'actions', label: 'Actions' }
                             ].map(col => (
                                 <th key={col.key} style={{ width: columnWidths[col.key] || '150px', minWidth: col.key === 'action_type' ? '150px' : undefined, position: 'relative' }}>
@@ -193,6 +196,7 @@ export const AuditLogs = () => {
                                     <td style={{ width: columnWidths['record_id'] || '200px', wordBreak: 'break-all' }}>{ids.map((id, index) => <div key={index}>{id}</div>)}</td>
                                     <td style={{ width: columnWidths['old_data'] || '200px', wordBreak: 'break-all' }}>{formatData(log.old_data)}</td>
                                     <td style={{ width: columnWidths['new_data'] || '200px', wordBreak: 'break-all' }}>{formatData(log.new_data)}</td>
+                                    <td style={{ width: columnWidths['status'] || '200px', wordBreak: 'break-all' }}>{log.status}</td>
                                     <td style={{ width: columnWidths['actions'] || '100px' }}>
                                         {log.action_type === 'DELETE' && ids.length >= 1 && !alreadyRestored && (
                                             <button className="btn-action btn-approve" onClick={() => handleRestore(ids, log.id)} disabled={isSubmitting} style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}>

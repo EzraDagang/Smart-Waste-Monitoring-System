@@ -12,7 +12,7 @@ class ConfigServices {
             .select('config_value')
             .eq('config_key', key)
             .single();
-            
+
         if (error) {
             log('getConfig', 'ERROR', `Error fetching config for ${key}`, error);
             throw error;
@@ -22,7 +22,7 @@ class ConfigServices {
 
     async updateConfig(key: string, value: any) {
         log('updateConfig', 'INFO', `Updating config for key: ${key}`);
-        
+
         const { error } = await supabaseAdmin
             .from('config')
             .upsert(
@@ -34,7 +34,7 @@ class ConfigServices {
             log('updateConfig', 'ERROR', `Error upserting config for ${key}`, error);
             throw error;
         }
-        
+
         log('updateConfig', 'INFO', `Successfully updated config for key: ${key}`);
         return true;
     }
@@ -44,6 +44,7 @@ class ConfigServices {
         const { data, error } = await supabaseAdmin
             .from("waste_columns")
             .select("*")
+            .eq("is_active", true)
             .order('id', {ascending: true});
 
         if (error) {

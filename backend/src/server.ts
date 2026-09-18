@@ -6,7 +6,7 @@ import userRoutes from "./routes/userRoutes.js";
 
 import submissionRouter from "./routes/submission-router.js";
 import dataManagementRouter from "./routes/dataManagementRouter.js";
-import auditRouter from "./routes/audit-logs-router.js";
+import auditRouter from "./routes/auditRouter.js";
 import configRouter from "./routes/configRouter.js";
 dotenv.config();
 

@@ -9,11 +9,14 @@ export interface FieldConfigAPIResponse{
 export interface FieldConfig {
     key: string;
     label: string;
-    type?: 'date' | 'numeric' | 'text' |'integer' | 'boolean';
-    formattedType?: 'date' | 'text' | 'number'
+    type?: ColumnType
+    formattedType?: FormattedColumnType
     isInForm?: boolean;
     isDeletable?: boolean;
 }
+
+export type ColumnType = 'date' | 'numeric' | 'text' |'integer' | 'boolean'
+export type FormattedColumnType = 'date' | 'text' | 'number'
 
 export const fieldConfigAPIListTODataList = (config: FieldConfigAPIResponse[]): FieldConfig[] => {
     if (!Array.isArray(config)) return [];
@@ -29,6 +32,6 @@ export const fieldConfigAPIListTODataList = (config: FieldConfigAPIResponse[]): 
 
 //Required because boolean types are not supported by html
 //Boolean types need to be filtered out first before using the format method
-const formatFieldType = (type: "date" | "numeric" | "text" | "integer" | "boolean" | undefined) =>{
+export const formatFieldType = (type: ColumnType | undefined): FormattedColumnType =>{
     return (type === 'numeric' || type === 'integer') ? 'number' : (type === 'date' ? 'date' : 'text');
 }

@@ -1,15 +1,13 @@
 import {useCallback, useEffect, useState} from 'react';
-import {addData, deleteData, deleteMultipleData, getAllData, updateData} from '../services/dataManagementService.ts';
+import {addData, deleteData, deleteMultipleData, getAllData, updateData, addColumn, deleteColumn} from '../services/dataManagementService.ts';
 import {getColumnConfig, toggleFormConfig} from '../services/configService.ts';
-import {useAuth} from '../context/AuthContext.tsx';
 import {useNotification} from '../context/NotificationContext';
-import {type FieldConfig, fieldConfigAPIListTODataList} from "../types/FieldConfig.ts";
+import {type FieldConfig, type ColumnType, formatFieldType, fieldConfigAPIListTODataList} from "../types/FieldConfig.ts";
 
 const NON_EDITABLE_FIELDS = ['id','batch_id', 'created_at', 'updated_at', 'reviewed_by', 'submitted_by', 'data_resource'];
 
 const DataManagement = () => {
 
-    const { user } = useAuth();
     const { showToast, showModal } = useNotification();
     const [activeTab, setActiveTab] = useState<'data' | 'config'>('data');
     const [data, setData] = useState<any[]>([]);
@@ -19,14 +17,17 @@ const DataManagement = () => {
     const [editValue, setEditValue] = useState<string>('');
     const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
-    const [modalConfig, setModalConfig] = useState<{ isOpen: boolean, action: 'edit' | 'delete' | 'deleteMultiple', data: any, message: string } | null>(null);
+    const [modalConfig, setModalConfig] = useState<{ isOpen: boolean, action: 'edit' | 'delete' | 'deleteMultiple' | 'deleteColumn', data?: any, message: string } | null>(null);
     const [countdown, setCountdown] = useState(3);
     const [isInsertModalOpen, setIsInsertModalOpen] = useState(false);
     const [newRowData, setNewRowData] = useState<any>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isConfigLoaded, setIsConfigLoaded] = useState(false);
     const [fieldConfigs, setFieldConfigs] = useState<FieldConfig[]>([])
-
+    const [isAddColumnModalOpen, setIsAddColumnModalOpen] = useState(false);
+    const [isDeleteColumnModalOpen, setIsDeleteColumnModalOpen] = useState(false);
+    const [newColumnConfig, setNewColumnConfig] = useState({colLabel: '', colType: 'text' as ColumnType , defaultValue: ""});
+    const [selectedColumnToDelete, setSelectedColumnToDelete] = useState('');
     // Pagination State
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
@@ -48,12 +49,49 @@ const DataManagement = () => {
     };
 
     const openAddColumnModal = () => {
+        setNewColumnConfig({colLabel: '', colType: 'text', defaultValue: ""});
+        setIsAddColumnModalOpen(true);
+    };
 
-    }
-
+// 3. Open Delete Column Modal with default selection set to the first column
     const openDeleteColumnModal = () => {
+        if (fieldConfigs.length > 0) {
+            setSelectedColumnToDelete(fieldConfigs[0].key);
+        } else {
+            setSelectedColumnToDelete('');
+        }
+        setIsDeleteColumnModalOpen(true);
+    };
 
-    }
+    // 4. Action Handlers to finalize changes
+    const handleAddColumn = async () => {
+        try {
+            if (!newColumnConfig.colLabel.trim()){
+                throw new Error("Please fill the column name")
+            }
+            await addColumn(newColumnConfig.colLabel, newColumnConfig.colType, newColumnConfig.defaultValue);
+        }catch(error){
+            showModal({
+                title: "Fail to create column",
+                message: (error as Error).message,
+                type: "error"
+            })
+        }
+        await loadFieldConfig()
+        setIsAddColumnModalOpen(false);
+        showToast(`Successfully added a new column: ${newColumnConfig.colLabel}`);
+        setNewColumnConfig({colLabel: '', colType: "text", defaultValue: ""})
+    };
+
+    const doDeleteColumn = async() => {
+        if (!selectedColumnToDelete) return;
+
+        await deleteColumn(selectedColumnToDelete);
+        await loadFieldConfig()
+        setIsDeleteColumnModalOpen(false);
+    };
+
+
 
     useEffect(() => {
         let timer: any;
@@ -63,27 +101,25 @@ const DataManagement = () => {
         return () => clearTimeout(timer);
     }, [modalConfig, countdown]);
 
-    //Fetch The config
-    useEffect(()=>{
-        let isMounted = true;
+    const loadFieldConfig = useCallback(async () => {
+        try {
+            const data = await getColumnConfig();
+            const newColumnConfig: FieldConfig[] = fieldConfigAPIListTODataList(data);
 
-        async function loadFieldConfig(){
-            try{
-                const data = await getColumnConfig();
-                const newColumnConfig: FieldConfig[] = fieldConfigAPIListTODataList(data)
-                if(isMounted) {
-                    setFieldConfigs(newColumnConfig);
-                    setIsConfigLoaded(true);
-                }
-            } catch (error) {
-                console.error("failed to fetch column config: ",error);
-            }
+            setFieldConfigs(newColumnConfig);
+            setIsConfigLoaded(true);
+        } catch (error) {
+            console.error("Failed to fetch column config: ", error);
         }
-
-        loadFieldConfig();
-
-        return () => {isMounted = false;};
     }, []);
+
+    //Fetch The config
+    useEffect(() => {
+        const fetchConfig = async () => {
+            await loadFieldConfig();
+        };
+        fetchConfig();
+    }, [loadFieldConfig]);
 
     const getAllFields = () => {
         return [
@@ -111,8 +147,11 @@ const DataManagement = () => {
 
 
     useEffect(() => {
-        fetchData();
-    }, [fetchData]);
+        const doFetchData = async () => {
+            await fetchData();
+        };
+        doFetchData();
+    }, [fetchData, fieldConfigs]);
 
     const handleInsert = async () => {
         if (isSubmitting) return;
@@ -123,7 +162,7 @@ const DataManagement = () => {
                 date: new Date().toISOString().split('T')[0],
                 data_resource: "Manual Entry"
             };
-            await addData(dataToSubmit, user?.email || 'System');
+            await addData(dataToSubmit);
             setNewRowData({});
             setIsInsertModalOpen(false);
             showToast('Data inserted successfully!');
@@ -169,11 +208,12 @@ const DataManagement = () => {
         setIsSubmitting(true);
         try {
             switch (modalConfig.action) {
-                case 'edit': await updateData(modalConfig.data.id, modalConfig.data.updatedData, user?.email || 'System'); await fetchData(); break;
-                case 'delete': await deleteData(modalConfig.data.id, user?.email || 'System'); await fetchData(); break;
-                case 'deleteMultiple': await deleteMultipleData(modalConfig.data.ids, user?.email || 'System'); setSelectedIds([]); await fetchData(); break;
+                case 'edit': await updateData(modalConfig.data.id, modalConfig.data.updatedData); await fetchData(); break;
+                case 'delete': await deleteData(modalConfig.data.id); await fetchData(); break;
+                case 'deleteMultiple': await deleteMultipleData(modalConfig.data.ids); setSelectedIds([]); await fetchData(); break;
+                case 'deleteColumn' : await doDeleteColumn()
             }
-            showToast(`${modalConfig.action.charAt(0).toUpperCase() + modalConfig.action.slice(1)} completed successfully!`);
+            showToast(`${modalConfig.action.charAt(0).toUpperCase() + modalConfig.action.slice(1)} completed successfully`);
             setModalConfig(null);
             setCountdown(3);
         } catch (error) {
@@ -191,6 +231,7 @@ const DataManagement = () => {
     const handleCancel = () => { if (!isSubmitting) { setModalConfig(null); setCountdown(3); } };
     const handleDelete = (id: string) => setModalConfig({ isOpen: true, action: 'delete', data: { id }, message: `Are you sure you want to delete record ${id}?` });
     const handleDeleteSelected = () => setModalConfig({ isOpen: true, action: 'deleteMultiple', data: { ids: selectedIds }, message: `Are you sure you want to delete ${selectedIds.length} records?` });
+    const handleDeleteColumn = async() => {setModalConfig({ isOpen: true, action: 'deleteColumn', message: `Are you sure you want to delete column with name ${selectedColumnToDelete}?` });}
 
     const handleEditSave = async (id: string, field: string) => {
         if (isSubmitting || !editingCell) return;
@@ -210,7 +251,7 @@ const DataManagement = () => {
         if (oldValue !== newValue && !(isNumber && isNaN(newValue as number) && isNaN(oldValue as number))) {
             setIsSubmitting(true);
             try {
-                await updateData(id, { ...itemToUpdate, [field]: newValue }, user?.email || 'System');
+                await updateData(id, { ...itemToUpdate, [field]: newValue });
 
                 // Update local state directly to prevent re-fetch and maintain row order
                 const updatedData = data.map(item => item.id === id ? { ...item, [field]: newValue } : item);
@@ -323,7 +364,6 @@ const DataManagement = () => {
 
         if (editingCell?.id === item.id && editingCell?.field.key === column.key) {
             const type = editingCell?.field.formattedType ?? 'text'
-            console.log(type);
 
             if (editingCell?.field.type === "boolean") {
                 return (
@@ -518,6 +558,97 @@ const DataManagement = () => {
                         <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
                             <button onClick={handleInsert} className="btn-action btn-approve">Insert</button>
                             <button onClick={() => setIsInsertModalOpen(false)} className="btn-action">Cancel</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+            {/* Add Column Popup Modal */}
+            {isAddColumnModalOpen && (
+                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+                    <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '0.5rem', minWidth: '400px', maxHeight: '80vh', overflowY: 'auto' }}>
+                        <h3 style={{ marginTop: 0, marginBottom: '1.5rem' }}>Add New Column</h3>
+
+                        <div style={{ marginBottom: '1rem' }}>
+                            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Column Name</label>
+                            <input
+                                type="text"
+                                value={newColumnConfig.colLabel}
+                                onChange={(e) => setNewColumnConfig(prev => ({ ...prev, colLabel: e.target.value }))}
+                                placeholder="e.g. Dry Waste Landscape"
+                                style={{ width: '100%', padding: '0.5rem' }}
+                            />
+                        </div>
+
+                        <div style={{ marginBottom: '1rem' }}>
+                            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Data Type:</label>
+                            <select
+                                value={newColumnConfig.colType}
+                                onChange={(e) => setNewColumnConfig(prev => ({ ...prev, colType: e.target.value as ColumnType}))}
+                                style={{ width: '100%', padding: '0.5rem' }}
+                            >
+                                <option value="text">Text</option>
+                                <option value="numeric">Number</option>
+                                <option value="boolean">Boolean</option>
+                                <option value="date">Date</option>
+                            </select>
+                        </div>
+                        {newColumnConfig.colType && (
+                            <div style={{ marginBottom: '1rem' }}>
+                                <label style={{ display: 'block', marginBottom: '0.25rem' }}>Default Value</label>
+                                { newColumnConfig.colType == "boolean" ? (
+                                        <select
+                                            value={newColumnConfig.defaultValue}
+                                            onChange={(e) => setNewColumnConfig(prev => ({ ...prev, defaultValue: e.target.value }))}
+                                            style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
+                                        >
+                                            <option value="">Select Value</option>
+                                            <option value="true">True</option>
+                                            <option value="false">False</option>
+                                        </select>
+                                    ) : (
+                                        <input
+                                            type={formatFieldType(newColumnConfig.colType)}
+                                            value={newColumnConfig.defaultValue}
+                                            onChange={(e) => setNewColumnConfig(prev => ({ ...prev, defaultValue: e.target.value }))}
+                                            style={{ width: '100%', padding: '0.5rem' }}
+                                        />
+                                    )
+                                }
+                            </div>
+                        )}
+
+                        <div style={{ display: 'flex', gap: '1rem', marginTop: '1.5rem' }}>
+                            <button onClick={handleAddColumn} className="btn-action btn-approve">Add</button>
+                            <button onClick={() => setIsAddColumnModalOpen(false)} className="btn-action">Cancel</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Delete Column Popup Modal */}
+            {isDeleteColumnModalOpen && (
+                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+                    <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '0.5rem', minWidth: '400px', maxHeight: '80vh', overflowY: 'auto' }}>
+                        <h3 style={{ marginTop: 0, marginBottom: '0.5rem' }}>Delete Column</h3>
+                        <p style={{ marginBottom: '1rem', color: '#666' }}>Select the column you want to remove:</p>
+
+                        <div style={{ marginBottom: '1rem' }}>
+                            <select
+                                value={selectedColumnToDelete}
+                                onChange={(e) => setSelectedColumnToDelete(e.target.value)}
+                                style={{ width: '100%', padding: '0.5rem' }}
+                            >
+                                {fieldConfigs.filter(f => f.isDeletable == true).map(field => (
+                                    <option key={field.key} value={field.key}>
+                                        {field.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '1rem', marginTop: '1.5rem' }}>
+                            <button onClick={handleDeleteColumn} className="btn-action btn-reject">Delete</button>
+                            <button onClick={() => setIsDeleteColumnModalOpen(false)} className="btn-action">Cancel</button>
                         </div>
                     </div>
                 </div>

@@ -1,5 +1,5 @@
 import { supabaseAdmin } from "../config/supabase.js";
-import AuditService from "./audit-service.js";
+import AuditService from "./auditService.js";
 import type {WasteSubmission} from "../types/DTO/waste-dto.js";
 import ConfigServices from "./config-services.js";
 
@@ -68,7 +68,7 @@ class DataManagementService {
     }
 
     async addData(newData: WasteSubmission, performedBy: string = 'System') {
-        console.log(performedBy + "Test jee")
+        console.log(performedBy)
         const dataToInsert = {
             ...newData,
             submitted_by: performedBy || 'System',
@@ -117,10 +117,22 @@ class DataManagementService {
         
         for (const key in updatedData) {
             const typedKey = key as keyof WasteSubmission;
+
+
             // Only compare and log if the value actually changed
-            if (oldData[typedKey] !== updatedData[typedKey]) {
-                oldDataForAudit[key] = oldData[typedKey];
-                newDataForAudit[key] = updatedData[typedKey];
+            if (oldData[typedKey] !== updatedData[typedKey] && typedKey!="updated_at") {
+                console.log(JSON.stringify(oldData));
+                const {data , error}= await supabaseAdmin
+                    .from("waste_columns")
+                    .select('label')
+                    .eq('column_name', typedKey)
+                    .single()
+                if (error) {
+                    log('updateData', 'ERROR', `Error fetching column label: ${key}`, error);
+                    throw error;
+                }
+                oldDataForAudit[data.label] = oldData[typedKey];
+                newDataForAudit[data.label] = updatedData[typedKey];
             }
         }
 
@@ -175,9 +187,13 @@ class DataManagementService {
 
     async dropAllowedColumn(colName: string, performedBy: string){
 
-        const {error} = await supabaseAdmin.rpc("drop_allowed_waste_data_column", {
-            col_name: colName,
-        })
+        const {error} = await supabaseAdmin
+            .from("waste_columns")
+            .update({
+                is_active: false,
+                deactivated_at: new Date()
+            })
+            .eq('column_name', colName)
 
         if(error){
             log("dropAllowedColumn", "ERROR", "Failed to drop a column with name: " + colName);
