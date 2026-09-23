@@ -35,7 +35,7 @@ export const getLogs = async (req: Request, res: Response) => {
 };
 
 export const restoreRecords = async (req: Request, res: Response) => {
-    const performedBy = req.user?.email || req.body.performedBy || 'System';
+    const performedBy = req.user?.email || 'System';
     console.log("POST /audit/restore - Restoring records by:", performedBy);
 
     try {
@@ -58,14 +58,14 @@ export const restoreRecords = async (req: Request, res: Response) => {
 };
 
 export const restoreColumn = async (req: Request, res: Response) => {
-    const performedBy = req.user?.email || req.body.performedBy || 'System';
-    const { columnName, logId } = req.body;
+    const performedBy = req.user?.email || 'System';
+    const { columnName: columnLabel, logId } = req.body;
 
-    console.log(`POST /audit/restore-column - Restoring column "${columnName}" by: ${performedBy}`);
+    console.log(`POST /audit/restore-column - Restoring column "${columnLabel}" by: ${performedBy}`);
 
     try {
         // 1. Input Validation
-        if (!columnName || typeof columnName !== 'string') {
+        if (!columnLabel || typeof columnLabel !== 'string') {
             return res.status(400).json({ message: "Column name is required." });
         }
 
@@ -74,15 +74,15 @@ export const restoreColumn = async (req: Request, res: Response) => {
         }
 
         // 2. Execute Service Call
-        await auditServices.restoreColumn(columnName, logId, performedBy);
+        await auditServices.restoreColumn(columnLabel, logId, performedBy);
 
         // 3. Return Success Response
         return res.status(200).json({
-            message: `Column "${columnName}" has been successfully restored.`
+            message: `Column "${columnLabel}" has been successfully restored.`
         });
 
     } catch (error: any) {
-        console.error(`Error in POST /audit/restore-column for column "${columnName}":`, error);
+        console.error(`Error in POST /audit/restore-column for column "${columnLabel}":`, error);
 
         // Pass to helper for a clean, user-friendly error response
         return res.status(500).json({

@@ -121,7 +121,6 @@ class DataManagementService {
 
             // Only compare and log if the value actually changed
             if (oldData[typedKey] !== updatedData[typedKey] && typedKey!="updated_at") {
-                console.log(JSON.stringify(oldData));
                 const {data , error}= await supabaseAdmin
                     .from("waste_columns")
                     .select('label')
@@ -187,13 +186,15 @@ class DataManagementService {
 
     async dropAllowedColumn(colName: string, performedBy: string){
 
-        const {error} = await supabaseAdmin
+        const {data, error} = await supabaseAdmin
             .from("waste_columns")
             .update({
                 is_active: false,
                 deactivated_at: new Date()
             })
             .eq('column_name', colName)
+            .select('label')
+            .single()
 
         if(error){
             log("dropAllowedColumn", "ERROR", "Failed to drop a column with name: " + colName);
@@ -205,7 +206,7 @@ class DataManagementService {
         await AuditService.logAction({
             performed_by: performedBy,
             action_type: 'DROP_COLUMN',
-            old_data: { column_name: colName }
+            record_id: data.label
         });
 
         return error
@@ -225,10 +226,19 @@ class DataManagementService {
             throw fetchError || new Error('Item not found');
         }
 
+        const auditLog = await AuditService.logAction({
+            performed_by: performedBy,
+            action_type: 'DELETE',
+            record_id: id
+        });
+
+        console.log("Audit Log: ", auditLog);
+
         // 2. Insert into recovery table
         const { error: recoveryError } = await supabaseAdmin
             .from('waste_submissions_recovery')
-            .insert([itemToDelete]);
+            .insert([{...itemToDelete, delete_log_id: auditLog.id}]);
+
         if (recoveryError) {
             log('deleteData', 'ERROR', `Error moving data to recovery for id: ${id}`, recoveryError);
             throw recoveryError;
@@ -245,12 +255,7 @@ class DataManagementService {
         }
 
         // 4. Log action
-        await AuditService.logAction({
-            performed_by: performedBy,
-            action_type: 'DELETE',
-            record_id: id,
-            old_data: { restore: false }
-        });
+
         log('deleteData', 'INFO', `Successfully deleted data for id: ${id}`);
         return true;
     }
@@ -267,6 +272,17 @@ class DataManagementService {
             log('deleteMultipleData', 'ERROR', `Error fetching items to delete for ids: ${ids.join(', ')}`, fetchError);
             throw fetchError;
         }
+
+        // 4. Log action
+        const auditLog = await AuditService.logAction({
+            performed_by: performedBy,
+            action_type: 'DELETE',
+            record_id: ids
+        });
+
+
+        //insert delete log id to the items to delete
+        itemsToDelete.forEach(item => item.delete_log_id = auditLog.id)
 
         // 2. Insert into recovery table
         if (itemsToDelete && itemsToDelete.length > 0) {
@@ -288,14 +304,6 @@ class DataManagementService {
             log('deleteMultipleData', 'ERROR', `Error deleting data for ids: ${ids.join(', ')}`, deleteError);
             throw deleteError;
         }
-        
-        // 4. Log action
-        await AuditService.logAction({
-            performed_by: performedBy,
-            action_type: 'DELETE',
-            record_id: ids,
-            old_data: { restore: false }
-        });
         
         log('deleteMultipleData', 'INFO', `Successfully deleted data for ids: ${ids.join(', ')}`);
         return true;

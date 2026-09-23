@@ -56,7 +56,7 @@ const DataManagement = () => {
 // 3. Open Delete Column Modal with default selection set to the first column
     const openDeleteColumnModal = () => {
         if (fieldConfigs.length > 0) {
-            setSelectedColumnToDelete(fieldConfigs[0].key);
+            setSelectedColumnToDelete('');
         } else {
             setSelectedColumnToDelete('');
         }
@@ -70,6 +70,10 @@ const DataManagement = () => {
                 throw new Error("Please fill the column name")
             }
             await addColumn(newColumnConfig.colLabel, newColumnConfig.colType, newColumnConfig.defaultValue);
+            await loadFieldConfig()
+            setIsAddColumnModalOpen(false);
+            showToast(`Successfully added a new column: ${newColumnConfig.colLabel}`);
+            setNewColumnConfig({colLabel: '', colType: "text", defaultValue: ""})
         }catch(error){
             showModal({
                 title: "Fail to create column",
@@ -77,14 +81,12 @@ const DataManagement = () => {
                 type: "error"
             })
         }
-        await loadFieldConfig()
-        setIsAddColumnModalOpen(false);
-        showToast(`Successfully added a new column: ${newColumnConfig.colLabel}`);
-        setNewColumnConfig({colLabel: '', colType: "text", defaultValue: ""})
+
     };
 
     const doDeleteColumn = async() => {
-        if (!selectedColumnToDelete) return;
+        if (!selectedColumnToDelete)
+            throw new Error("No column selected");
 
         await deleteColumn(selectedColumnToDelete);
         await loadFieldConfig()
@@ -220,7 +222,7 @@ const DataManagement = () => {
             console.error("Error confirming action:", error);
             showModal({
                 title: 'Action Failed',
-                message: `Failed to perform ${modalConfig.action}. Please try again.`,
+                message: `Failed to perform ${modalConfig.action}. ${(error as Error).message}`,
                 type: 'error'
             });
         } finally {
@@ -231,7 +233,10 @@ const DataManagement = () => {
     const handleCancel = () => { if (!isSubmitting) { setModalConfig(null); setCountdown(3); } };
     const handleDelete = (id: string) => setModalConfig({ isOpen: true, action: 'delete', data: { id }, message: `Are you sure you want to delete record ${id}?` });
     const handleDeleteSelected = () => setModalConfig({ isOpen: true, action: 'deleteMultiple', data: { ids: selectedIds }, message: `Are you sure you want to delete ${selectedIds.length} records?` });
-    const handleDeleteColumn = async() => {setModalConfig({ isOpen: true, action: 'deleteColumn', message: `Are you sure you want to delete column with name ${selectedColumnToDelete}?` });}
+    const handleDeleteColumn = async() => {
+        const columnLabel = fieldConfigs.find(f => f.key == selectedColumnToDelete)?.label;
+        setModalConfig({ isOpen: true, action: 'deleteColumn', message: `Are you sure you want to delete column with name ${columnLabel}?`
+        });}
 
     const handleEditSave = async (id: string, field: string) => {
         if (isSubmitting || !editingCell) return;
@@ -287,7 +292,11 @@ const DataManagement = () => {
             newFilters[index].value = '';
         }
         setFilters(newFilters);
+        if (filterInputType === 'value'){
+            setCurrentPage(1);
+        }
     };
+
     const removeFilter = (index: number) => setFilters(filters.filter((_, i) => i !== index));
 
     const isoStringFormattedDateTime = (isoString : string) => {
@@ -556,8 +565,8 @@ const DataManagement = () => {
                             </div>
                         ))}
                         <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
-                            <button onClick={handleInsert} className="btn-action btn-approve">Insert</button>
                             <button onClick={() => setIsInsertModalOpen(false)} className="btn-action">Cancel</button>
+                            <button onClick={handleInsert} className="btn-action btn-approve">Insert</button>
                         </div>
                     </div>
                 </div>
@@ -635,9 +644,14 @@ const DataManagement = () => {
                         <div style={{ marginBottom: '1rem' }}>
                             <select
                                 value={selectedColumnToDelete}
-                                onChange={(e) => setSelectedColumnToDelete(e.target.value)}
+                                onChange={(e) => {
+                                    setSelectedColumnToDelete(e.target.value)}
+                                }
                                 style={{ width: '100%', padding: '0.5rem' }}
                             >
+                                <option value="" key = "">
+                                    Columns
+                                </option>
                                 {fieldConfigs.filter(f => f.isDeletable == true).map(field => (
                                     <option key={field.key} value={field.key}>
                                         {field.label}
