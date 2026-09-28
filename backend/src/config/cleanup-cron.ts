@@ -1,9 +1,9 @@
 import cron from 'node-cron';
-import { supabaseAdmin } from './config/supabase.js';
+import { supabaseAdmin } from './supabase.js';
 
 export const setupCleanupCron = () => {
     // Schedule to run every day at midnight
-    cron.schedule('* * * * *', async () => {
+    cron.schedule('0 0 * * *', async () => {
         console.log(`[${new Date().toISOString()}] Starting daily cleanup of recovery data...`);
         const thirtyDaysAgo = new Date();
         thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);

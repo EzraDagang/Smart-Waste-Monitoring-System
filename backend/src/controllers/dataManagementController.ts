@@ -1,179 +1,208 @@
 import type { Request, Response } from "express";
 import dataManagementServices from "../services/dataManagementService.js";
-
-// Centralized helper to format DB codes and unexpected exceptions into safe, friendly messages
-const getFriendlyErrorMessage = (error: any, defaultMsg: string): string => {
-    if (!error) return defaultMsg;
-
-    // Direct string passed from service or custom throw
-    if (typeof error === 'string') return error;
-
-    // Postgres / Database Driver Error Codes
-    switch (error.code) {
-        case '23505': // Unique Violation
-            return "A record or column with this name already exists.";
-        case '23502': // Not Null Violation
-            return "Required fields cannot be empty.";
-        case '23503': // Foreign Key Violation
-            return "Referenced record or relationship does not exist.";
-        case '22001': // String Data Right Truncation
-            return "Input value is too long.";
-        case '42703': // Undefined Column / Invalid Identifier
-            return "Invalid column selection or parameter format.";
-        default:
-            return error.details || error.message || defaultMsg;
-    }
-};
+import { logController, LogLevels } from "../utils/logger.js";
+import getFriendlyErrorMessage from "../utils/apiError.js";
 
 export const getSummary = async (req: Request, res: Response) => {
+    const startTime = performance.now();
     const { year } = req.query;
-    console.log(`GET /data-management/summary - Fetching summary for year: ${year}`);
+
+    logController(req, res, LogLevels.INFO, `Fetching summary for year: ${year || 'current'}`);
+
     try {
         const summary = await dataManagementServices.getSummaryByYear(
             (year as string) || new Date().getFullYear().toString()
         );
+        const durationMs = Math.round(performance.now() - startTime);
+
         res.json(summary);
-    } catch (error) {
-        console.error("Error in GET /data-management/summary:", error);
+        logController(req, res, LogLevels.INFO, "Successfully fetched summary data", durationMs);
+    } catch (error: any) {
+        const durationMs = Math.round(performance.now() - startTime);
         res.status(500).json({ message: getFriendlyErrorMessage(error, "Failed to fetch summary data.") });
+        logController(req, res, LogLevels.ERROR, `Error fetching summary data: ${error.message || error}`, durationMs);
     }
 };
 
 export const getAllData = async (req: Request, res: Response) => {
+    const startTime = performance.now();
+    const page = parseInt(req.query.page as string);
+    const pageSize = parseInt(req.query.pageSize as string);
+    const filters = req.query.filters ? JSON.parse(req.query.filters as string) : undefined;
+
+    logController(
+        req,
+        res,
+        LogLevels.INFO,
+        `Fetching approved data ${!isNaN(page) ? '(Page: ' + page + ')' : 'all'} with filters: ${JSON.stringify(filters)}`
+    );
+
     try {
-        const page = parseInt(req.query.page as string);
-        const pageSize = parseInt(req.query.pageSize as string);
-        const filters = req.query.filters ? JSON.parse(req.query.filters as string) : undefined;
-
-        console.log(`GET /data-management/ - Fetching approved data ${!isNaN(page) ? '(Page: ' + page + ')' : 'all'} with filters: ${JSON.stringify(filters)}`);
-
         const result = await dataManagementServices.getAllData(
             !isNaN(page) ? page : undefined,
             !isNaN(pageSize) ? pageSize : undefined,
             filters
         );
+        const durationMs = Math.round(performance.now() - startTime);
+
         res.json(result);
-    } catch (error) {
-        console.error("Error in GET /data-management/:", error);
+        logController(req, res, LogLevels.INFO, "Successfully retrieved data list", durationMs);
+    } catch (error: any) {
+        const durationMs = Math.round(performance.now() - startTime);
         res.status(500).json({ message: getFriendlyErrorMessage(error, "Failed to retrieve data list.") });
+        logController(req, res, LogLevels.ERROR, `Error retrieving data list: ${error.message || error}`, durationMs);
     }
 };
 
 export const addData = async (req: Request, res: Response) => {
+    const startTime = performance.now();
     const performedBy = (req.user?.email) || 'System';
-    console.log("POST /data-management/ - Adding new data", req.body);
-    console.log("POST /data-management/ - Submitted By", performedBy);
+
+    logController(req, res, LogLevels.INFO, `Adding new data submitted by ${performedBy}`);
 
     try {
         const newData = await dataManagementServices.addData(req.body, performedBy);
 
         // Handle service soft failures (if service returns error object instead of throwing)
         if (newData && (newData as any).code) {
+            const durationMs = Math.round(performance.now() - startTime);
+            logController(req, res, LogLevels.WARN, "Failed to add data (soft error)", durationMs);
             return res.status(400).json({ message: getFriendlyErrorMessage(newData, "Failed to add data.") });
         }
 
+        const durationMs = Math.round(performance.now() - startTime);
         res.status(201).json(newData);
-    } catch (error) {
-        console.error("Error in POST /data-management/:", error);
+        logController(req, res, LogLevels.INFO, "Successfully added new data record", durationMs);
+    } catch (error: any) {
+        const durationMs = Math.round(performance.now() - startTime);
         res.status(500).json({ message: getFriendlyErrorMessage(error, "Failed to add new data record.") });
+        logController(req, res, LogLevels.ERROR, `Error adding new data record: ${error.message || error}`, durationMs);
     }
 };
 
 export const addColumn = async (req: Request, res: Response) => {
+    const startTime = performance.now();
     const performedBy = (req.user?.email) || 'System';
-    try {
-        console.log("POST /data-management/ - Adding new column", req.body);
-        console.log("POST /data-management/ - Submitted By", performedBy);
 
+    logController(req, res, LogLevels.INFO, `Adding new column '${req.body.colLabel}' submitted by ${performedBy}`);
+
+    try {
         const error = await dataManagementServices.addColumn(req.body.colLabel, req.body.colType, req.body.defaultVal, performedBy);
+        const durationMs = Math.round(performance.now() - startTime);
 
         if (error) {
-            console.warn(`POST /data-management/ - Failed to add column:`, error);
-
             const userMessage = error.code === '23505'
                 ? `A column named "${req.body.colLabel}" already exists.`
                 : getFriendlyErrorMessage(error, "Failed to add column.");
 
+            logController(req, res, LogLevels.WARN, `Failed to add column: ${userMessage}`, durationMs);
             return res.status(400).json({ message: userMessage });
         }
 
         res.json(true);
-    } catch (error) {
-        console.error("Error in POST /data-management/:", error);
+        logController(req, res, LogLevels.INFO, `Successfully added column '${req.body.colLabel}'`, durationMs);
+    } catch (error: any) {
+        const durationMs = Math.round(performance.now() - startTime);
         res.status(500).json({ message: getFriendlyErrorMessage(error, "Error adding column.") });
+        logController(req, res, LogLevels.ERROR, `Error adding column: ${error.message || error}`, durationMs);
     }
 };
 
 export const dropColumn = async (req: Request, res: Response) => {
+    const startTime = performance.now();
     const performedBy = (req.user?.email) || 'System';
-    try {
-        console.log("DELETE /data-management/ - Dropping a column", req.body);
-        console.log("DELETE /data-management/ - Submitted By", performedBy);
 
+    logController(req, res, LogLevels.INFO, `Dropping column '${req.body.colName}' submitted by ${performedBy}`);
+
+    try {
         const error = await dataManagementServices.dropAllowedColumn(req.body.colName, performedBy);
+        const durationMs = Math.round(performance.now() - startTime);
 
         if (error) {
-            console.warn(`DELETE /data-management/column - Dropping column failed:`, error);
+            logController(req, res, LogLevels.WARN, `Dropping column failed: ${error.message || error}`, durationMs);
             return res.status(400).json({ message: getFriendlyErrorMessage(error, "Failed to drop column.") });
         }
 
         res.json(true);
-    } catch (error) {
-        console.error("Error in DELETE /data-management/column:", error);
+        logController(req, res, LogLevels.INFO, `Successfully dropped column '${req.body.colName}'`, durationMs);
+    } catch (error: any) {
+        const durationMs = Math.round(performance.now() - startTime);
         res.status(500).json({ message: getFriendlyErrorMessage(error, "Error removing column.") });
+        logController(req, res, LogLevels.ERROR, `Error removing column: ${error.message || error}`, durationMs);
     }
 };
 
 export const updateData = async (req: Request, res: Response) => {
+    const startTime = performance.now();
     const performedBy = (req.user?.email) || 'System';
-    console.log(`PUT /data-management/${req.params.id} - Updating data`, req.body);
+
+    logController(req, res, LogLevels.INFO, `Updating data for ID: ${req.params.id}`);
 
     try {
         const updated = await dataManagementServices.updateData(<string>req.params.id, req.body, performedBy);
+        const durationMs = Math.round(performance.now() - startTime);
 
         if (updated) {
             res.json(updated);
+            logController(req, res, LogLevels.INFO, `Successfully updated record ${req.params.id}`, durationMs);
         } else {
-            console.warn(`PUT /data-management/${req.params.id} - Data not found`);
+            logController(req, res, LogLevels.WARN, `Record ${req.params.id} not found`, durationMs);
             res.status(404).json({ message: "Requested record not found." });
         }
-    } catch (error) {
-        console.error(`Error in PUT /data-management/${req.params.id}:`, error);
+    } catch (error: any) {
+        const durationMs = Math.round(performance.now() - startTime);
         res.status(500).json({ message: getFriendlyErrorMessage(error, "Failed to update record.") });
+        logController(req, res, LogLevels.ERROR, `Error updating record ${req.params.id}: ${error.message || error}`, durationMs);
     }
 };
 
 export const deleteMultipleData = async (req: Request, res: Response) => {
+    const startTime = performance.now();
     const performedBy = (req.user?.email) || 'System';
-    console.log(`DELETE /data-management/ - Deleting multiple data`, req.body.ids);
+
+    logController(req, res, LogLevels.INFO, "Deleting multiple data records");
 
     try {
         const { ids } = req.body;
         if (!ids || !Array.isArray(ids) || ids.length === 0) {
+            const durationMs = Math.round(performance.now() - startTime);
+            logController(req, res, LogLevels.WARN, "Invalid or empty IDs array provided", durationMs);
             return res.status(400).json({ message: "Invalid or empty IDs array provided." });
         }
 
         await dataManagementServices.deleteMultipleData(ids, performedBy);
+        const durationMs = Math.round(performance.now() - startTime);
+
         res.status(204).send();
-    } catch (error) {
-        console.error(`Error in DELETE /data-management/:`, error);
+        logController(req, res, LogLevels.INFO, `Successfully deleted ${ids.length} records`, durationMs);
+    } catch (error: any) {
+        const durationMs = Math.round(performance.now() - startTime);
         res.status(500).json({ message: getFriendlyErrorMessage(error, "Failed to delete selected items.") });
+        logController(req, res, LogLevels.ERROR, `Error deleting multiple records: ${error.message || error}`, durationMs);
     }
 };
 
 export const deleteData = async (req: Request, res: Response) => {
+    const startTime = performance.now();
     const performedBy = (req.user?.email) || 'System';
-    console.log(`DELETE /data-management/${req.params.id} - Deleting data`);
+
+    logController(req, res, LogLevels.INFO, `Deleting data record ID: ${req.params.id}`);
 
     try {
         if (!req.params.id) {
+            const durationMs = Math.round(performance.now() - startTime);
+            logController(req, res, LogLevels.WARN, "Record ID is missing in request", durationMs);
             return res.status(400).json({ message: "Record ID is required." });
         }
 
         await dataManagementServices.deleteData(<string>req.params.id, performedBy);
+        const durationMs = Math.round(performance.now() - startTime);
+
         res.status(204).send();
-    } catch (error) {
-        console.error(`Error in DELETE /data-management/${req.params.id}:`, error);
+        logController(req, res, LogLevels.INFO, `Successfully deleted record ${req.params.id}`, durationMs);
+    } catch (error: any) {
+        const durationMs = Math.round(performance.now() - startTime);
         res.status(500).json({ message: getFriendlyErrorMessage(error, "Failed to delete record.") });
+        logController(req, res, LogLevels.ERROR, `Error deleting record ${req.params.id}: ${error.message || error}`, durationMs);
     }
 };

@@ -1,17 +1,17 @@
-import { supabaseAdmin } from "../config/supabase.js";
+import {supabaseAdmin} from "../config/supabase.js";
 import AuditService from "./auditService.js";
 import type {WasteSubmission} from "../types/DTO/waste-dto.js";
-import ConfigServices from "./config-services.js";
+import {LogLevels, logService} from "../utils/logger.js";
 
-const log = (method: string, level: 'INFO' | 'ERROR', message: string, data?: any) => {
-    console.log(`[${new Date().toISOString()}] [DataManagementServices.${method}] [${level}] - ${message} ${data ? '| Data: ' + JSON.stringify(data) : ''}`);
+const log = (method: string, level: LogLevels, message: string, data?: any) => {
+    logService("DataManagementService",method, level, message, data)
 };
 
 const SUBMISSION_FORM_CONFIG_KEY = "submissionForm"
 
 class DataManagementService {
     async getAllData(page?: number, pageSize?: number, filters?: { field: string, operator: string, value: any }[]) {
-        log('getAllData', 'INFO', `Fetching approved data ${page ? '(Page: ' + page + ', Size: ' + pageSize + ')' : 'all'}`);
+        log('getAllData', LogLevels.INFO, `Fetching approved data ${page ? '(Page: ' + page + ', Size: ' + pageSize + ')' : 'all'}`);
         
         let query = supabaseAdmin
             .from('waste_submissions')
@@ -60,10 +60,10 @@ class DataManagementService {
         const { data, error, count } = await query;
         
         if (error) {
-            log('getAllData', 'ERROR', 'Error fetching data', error);
+            log('getAllData', LogLevels.ERROR, 'Error fetching data', error);
             throw error;
         }
-        log('getAllData', 'INFO', 'Successfully fetched data', { count: data?.length, total: count });
+        log('getAllData', LogLevels.ERROR, 'Successfully fetched data', { count: data?.length, total: count });
         return { data, total: count || 0 };
     }
 
@@ -74,13 +74,13 @@ class DataManagementService {
             submitted_by: performedBy || 'System',
             status: newData.status || 'Approved'
         };
-        log('addData', 'INFO', 'Adding new data', JSON.stringify(dataToInsert));
+        log('addData', LogLevels.INFO, 'Adding new data', JSON.stringify(dataToInsert));
         const { data, error } = await supabaseAdmin
             .from('waste_submissions')
             .insert([dataToInsert])
             .select();
         if (error) {
-            log('addData', 'ERROR', 'Error inserting data', error);
+            log('addData', LogLevels.INFO, 'Error inserting data', error);
             throw error;
         }
         await AuditService.logAction({
@@ -88,12 +88,12 @@ class DataManagementService {
             action_type: 'INSERT',
             record_id: data[0].id
         });
-        log('addData', 'INFO', 'Successfully added data', { id: data[0].id });
+        log('addData', LogLevels.INFO, 'Successfully added data', { id: data[0].id });
         return data[0];
     }
 
     async updateData(id: string, updatedData: Partial<WasteSubmission>, performedBy: string = 'System') {
-        log('updateData', 'INFO', `Updating data for id: ${id}`, updatedData);
+        log('updateData', LogLevels.INFO, `Updating data for id: ${id}`, updatedData);
         // Fetch old data for audit log
         const { data: oldData } = await supabaseAdmin
             .from('waste_submissions')
@@ -107,7 +107,7 @@ class DataManagementService {
             .eq('id', id)
             .select();
         if (error) {
-            log('updateData', 'ERROR', `Error updating data for id: ${id}`, error);
+            log('updateData', LogLevels.INFO, `Error updating data for id: ${id}`, error);
             throw error;
         }
 
@@ -127,7 +127,7 @@ class DataManagementService {
                     .eq('column_name', typedKey)
                     .single()
                 if (error) {
-                    log('updateData', 'ERROR', `Error fetching column label: ${key}`, error);
+                    log('updateData', LogLevels.INFO, `Error fetching column label: ${key}`, error);
                     throw error;
                 }
                 oldDataForAudit[data.label] = oldData[typedKey];
@@ -145,7 +145,7 @@ class DataManagementService {
                 new_data: newDataForAudit
             });
         }
-        log('updateData', 'INFO', `Successfully updated data for id: ${id}`);
+        log('updateData', LogLevels.INFO, `Successfully updated data for id: ${id}`);
         return data ? data[0] : null;
     }
 
@@ -170,11 +170,11 @@ class DataManagementService {
         })
 
         if(error){
-            log("addColumn", "ERROR", "Failed to add a new column with name: " + colName + ", type: " + colType, error);
+            log("addColumn", LogLevels.ERROR, "Failed to add a new column with name: " + colName + ", type: " + colType, error);
             return error
         }
 
-        log("addColumn", "INFO", "Successfully added a new column with name: " + colName + ", type: " + colType)
+        log("addColumn", LogLevels.INFO, "Successfully added a new column with name: " + colName + ", type: " + colType)
 
         await AuditService.logAction({
             performed_by: performedBy,
@@ -197,11 +197,11 @@ class DataManagementService {
             .single()
 
         if(error){
-            log("dropAllowedColumn", "ERROR", "Failed to drop a column with name: " + colName);
+            log("dropAllowedColumn", LogLevels.ERROR, "Failed to drop a column with name: " + colName);
             return error
         }
 
-        log("dropAllowedColumn", "INFO", "Successfully dropped a column with name: " + colName);
+        log("dropAllowedColumn", LogLevels.INFO, "Successfully dropped a column with name: " + colName);
 
         await AuditService.logAction({
             performed_by: performedBy,
@@ -213,7 +213,7 @@ class DataManagementService {
     }
 
     async deleteData(id: string, performedBy: string = 'System') {
-        log('deleteData', 'INFO', `Deleting data for id: ${id}`);
+        log('deleteData', LogLevels.INFO, `Deleting data for id: ${id}`);
 
         // 1. Fetch item to be deleted
         const { data: itemToDelete, error: fetchError } = await supabaseAdmin
@@ -222,7 +222,7 @@ class DataManagementService {
             .eq('id', id)
             .single();
         if (fetchError || !itemToDelete) {
-            log('deleteData', 'ERROR', `Error fetching item to delete for id: ${id}`, fetchError);
+            log('deleteData', LogLevels.ERROR, `Error fetching item to delete for id: ${id}`, fetchError);
             throw fetchError || new Error('Item not found');
         }
 
@@ -240,7 +240,7 @@ class DataManagementService {
             .insert([{...itemToDelete, delete_log_id: auditLog.id}]);
 
         if (recoveryError) {
-            log('deleteData', 'ERROR', `Error moving data to recovery for id: ${id}`, recoveryError);
+            log('deleteData', LogLevels.ERROR, `Error moving data to recovery for id: ${id}`, recoveryError);
             throw recoveryError;
         }
 
@@ -250,18 +250,18 @@ class DataManagementService {
             .delete()
             .eq('id', id);
         if (deleteError) {
-            log('deleteData', 'ERROR', `Error deleting data for id: ${id}`, deleteError);
+            log('deleteData', LogLevels.ERROR, `Error deleting data for id: ${id}`, deleteError);
             throw deleteError;
         }
 
         // 4. Log action
 
-        log('deleteData', 'INFO', `Successfully deleted data for id: ${id}`);
+        log('deleteData', LogLevels.INFO, `Successfully deleted data for id: ${id}`);
         return true;
     }
     
     async deleteMultipleData(ids: string[], performedBy: string = 'System') {
-        log('deleteMultipleData', 'INFO', `Deleting data for ids: ${ids.join(', ')}`);
+        log('deleteMultipleData', LogLevels.INFO, `Deleting data for ids: ${ids.join(', ')}`);
         
         // 1. Fetch items to be deleted
         const { data: itemsToDelete, error: fetchError } = await supabaseAdmin
@@ -269,7 +269,7 @@ class DataManagementService {
             .select('*')
             .in('id', ids);
         if (fetchError) {
-            log('deleteMultipleData', 'ERROR', `Error fetching items to delete for ids: ${ids.join(', ')}`, fetchError);
+            log('deleteMultipleData', LogLevels.ERROR, `Error fetching items to delete for ids: ${ids.join(', ')}`, fetchError);
             throw fetchError;
         }
 
@@ -290,7 +290,7 @@ class DataManagementService {
                 .from('waste_submissions_recovery')
                 .insert(itemsToDelete);
             if (recoveryError) {
-                log('deleteMultipleData', 'ERROR', `Error moving data to recovery for ids: ${ids.join(', ')}`, recoveryError);
+                log('deleteMultipleData', LogLevels.ERROR, `Error moving data to recovery for ids: ${ids.join(', ')}`, recoveryError);
                 throw recoveryError;
             }
         }
@@ -301,16 +301,16 @@ class DataManagementService {
             .delete()
             .in('id', ids);
         if (deleteError) {
-            log('deleteMultipleData', 'ERROR', `Error deleting data for ids: ${ids.join(', ')}`, deleteError);
+            log('deleteMultipleData', LogLevels.ERROR, `Error deleting data for ids: ${ids.join(', ')}`, deleteError);
             throw deleteError;
         }
         
-        log('deleteMultipleData', 'INFO', `Successfully deleted data for ids: ${ids.join(', ')}`);
+        log('deleteMultipleData', LogLevels.INFO, `Successfully deleted data for ids: ${ids.join(', ')}`);
         return true;
     }
 
     async getSummaryByYear(year: string) {
-        log('getSummaryByYear', 'INFO', `Generating summary for year: ${year}`);
+        log('getSummaryByYear', LogLevels.INFO, `Generating summary for year: ${year}`);
         
         const { data, error } = await supabaseAdmin
             .from('waste_submissions')
@@ -320,7 +320,7 @@ class DataManagementService {
             .lte('date', `${year}-12-31`);
 
         if (error) {
-            log('getSummaryByYear', 'ERROR', 'Error fetching summary data', error);
+            log('getSummaryByYear', LogLevels.ERROR, 'Error fetching summary data', error);
             throw error;
         }
 

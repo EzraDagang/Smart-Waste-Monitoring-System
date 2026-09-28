@@ -1,14 +1,24 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
-import { setupCleanupCron } from "./cleanup-cron.js";
+import { setupCleanupCron } from "./config/cleanup-cron.js";
 import userRoutes from "./routes/userRoutes.js";
 
 import submissionRouter from "./routes/submission-router.js";
 import dataManagementRouter from "./routes/dataManagementRouter.js";
 import auditRouter from "./routes/auditRouter.js";
 import configRouter from "./routes/configRouter.js";
+import AIRouter from "./routes/AIRouter.js";
+import {supabaseAdmin} from "./config/supabase.js";
 dotenv.config();
+
+supabaseAdmin.rpc("check_system_role").then(({ data, error }) => {
+    if (error) {
+        console.error("RPC Error:", error);
+    } else {
+        console.log("Current active system role:", data);
+    }
+});
 
 // Initialize Cron Jobs
 setupCleanupCron();
@@ -22,6 +32,7 @@ app.use( "/api/submissions/",submissionRouter);
 app.use( "/api/data-management/", dataManagementRouter);
 app.use( "/api/audit/", auditRouter);
 app.use( "/api/config/", configRouter);
+app.use( "/api/ai-service", AIRouter);
 
 // Routes
 app.use("/api/users", userRoutes);
