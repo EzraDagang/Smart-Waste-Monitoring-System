@@ -66,7 +66,6 @@ class DataManagementService {
     }
 
     async addData(newData: WasteSubmission, performedBy: string = 'System') {
-        console.log(performedBy)
         const dataToInsert = {
             ...newData,
             submitted_by: performedBy || 'System',
@@ -78,7 +77,7 @@ class DataManagementService {
             .insert([dataToInsert])
             .select();
         if (error) {
-            log('addData', LogLevels.INFO, 'Error inserting data', error);
+            log('addData', LogLevels.ERROR, 'Error inserting data', error);
             throw error;
         }
         await AuditService.logAction({
@@ -105,7 +104,7 @@ class DataManagementService {
             .eq('id', id)
             .select();
         if (error) {
-            log('updateData', LogLevels.INFO, `Error updating data for id: ${id}`, error);
+            log('updateData', LogLevels.ERROR, `Error updating data for id: ${id}`, error);
             throw error;
         }
 
@@ -125,7 +124,7 @@ class DataManagementService {
                     .eq('column_name', typedKey)
                     .single()
                 if (error) {
-                    log('updateData', LogLevels.INFO, `Error fetching column label: ${key}`, error);
+                    log('updateData', LogLevels.ERROR, `Error fetching column label: ${key}`, error);
                     throw error;
                 }
                 oldDataForAudit[data.label] = oldData[typedKey];
@@ -195,7 +194,7 @@ class DataManagementService {
 
         if(error){
             log("dropAllowedColumn", LogLevels.ERROR, "Failed to drop a column with name: " + colName);
-            return error
+            throw error
         }
 
         log("dropAllowedColumn", LogLevels.INFO, "Successfully dropped a column with name: " + colName);
@@ -205,8 +204,6 @@ class DataManagementService {
             action_type: 'DROP COLUMN',
             record_id: data.label
         });
-
-        return error
     }
 
     async deleteData(id: string, performedBy: string = 'System') {
@@ -228,8 +225,6 @@ class DataManagementService {
             action_type: 'DELETE',
             record_id: id
         });
-
-        console.log("Audit Log: ", auditLog);
 
         // 2. Insert into recovery table
         const { error: recoveryError } = await supabaseAdmin

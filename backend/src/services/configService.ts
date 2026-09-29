@@ -1,12 +1,13 @@
 import { supabaseAdmin } from "../config/supabase.js";
+import {LogLevels, logService} from "../utils/logger.js";
 
-const log = (method: string, level: 'INFO' | 'ERROR', message: string, data?: any) => {
-    console.log(`[${new Date().toISOString()}] [ConfigServices.${method}] [${level}] - ${message} ${data ? '| Data: ' + JSON.stringify(data) : ''}`);
+const log = (method: string, level: LogLevels, message: string, data?: any) => {
+    logService("ConfigService", method, level, message, data)
 };
 
 class ConfigService {
     async getConfig(key: string) {
-        log('getConfig', 'INFO', `Fetching config for key: ${key}`);
+        log('getConfig', LogLevels.INFO, `Fetching config for key: ${key}`);
         const { data, error } = await supabaseAdmin
             .from('config')
             .select('config_value')
@@ -14,14 +15,14 @@ class ConfigService {
             .single();
 
         if (error) {
-            log('getConfig', 'ERROR', `Error fetching config for ${key}`, error);
+            log('getConfig', LogLevels.ERROR, `Error fetching config for ${key}`, error);
             throw error;
         }
         return typeof data.config_value === 'string' ? JSON.parse(data.config_value) : data.config_value;
     }
 
     async updateConfig(key: string, value: any) {
-        log('updateConfig', 'INFO', `Updating config for key: ${key}`);
+        log('updateConfig', LogLevels.INFO, `Updating config for key: ${key}`);
 
         const { error } = await supabaseAdmin
             .from('config')
@@ -31,16 +32,16 @@ class ConfigService {
             );
 
         if (error) {
-            log('updateConfig', 'ERROR', `Error upserting config for ${key}`, error);
+            log('updateConfig', LogLevels.ERROR, `Error upserting config for ${key}`, error);
             throw error;
         }
 
-        log('updateConfig', 'INFO', `Successfully updated config for key: ${key}`);
+        log('updateConfig', LogLevels.INFO, `Successfully updated config for key: ${key}`);
         return true;
     }
 
     async getColumnConfig(){
-        log('getColumnConfig', 'INFO', `Getting all column configurations`);
+        log('getColumnConfig', LogLevels.INFO, `Getting all column configurations`);
         const { data, error } = await supabaseAdmin
             .from("waste_columns")
             .select("*")
@@ -48,7 +49,7 @@ class ConfigService {
             .order('id', {ascending: true});
 
         if (error) {
-            log('getColumnConfig', 'ERROR', `Error getting column configurations`, error);
+            log('getColumnConfig', LogLevels.ERROR, `Error getting column configurations`, error);
             throw error;
         }
 
@@ -56,13 +57,13 @@ class ConfigService {
     }
 
     async toggleFormConfig(colName: string){
-        log('toggleFormConfig', 'INFO', `toggling the config for column: ` + colName);
+        log('toggleFormConfig', LogLevels.INFO, `toggling the config for column: ` + colName);
         const { data, error } = await supabaseAdmin.rpc("toggle_field_is_in_form", {
             col_name: colName
         })
 
         if (error) {
-            log('toggleFormConfig', 'ERROR', `Error toggling the config for column: ` + colName, error);
+            log('toggleFormConfig', LogLevels.ERROR, `Error toggling the config for column: ` + colName, error);
             throw error;
         }
 

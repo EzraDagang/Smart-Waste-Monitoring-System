@@ -2,31 +2,24 @@ import { supabaseAdmin } from "../config/supabase.js";
 import {LogLevels, logService} from "../utils/logger.js";
 import {ApplicationError} from "../utils/applicationError.js";
 const AI_SERVICE_API_BASE_URL = process.env.AI_SERVICE_API_BASE_URL + "/anomaly-detection"
-const SCRIPT_NAME = 'AIService';
 
 export class AIService {
 
     private async handleResponseError(response: Response, defaultMsg: string): Promise<never>{
         let errorMessage = defaultMsg;
 
-        try {
-            const errorData = await response.json();
-            if (errorData?.message) {
-                errorMessage = errorData.message;
-            }
-        } catch {
-            // Parsing JSON failed (e.g., HTML response from server error)
-            errorMessage = `${defaultMsg} (Status: ${response.status})`;
+        const errorData = await response.json();
+        if (errorData?.message) {
+            errorMessage = errorData.message;
         }
 
         throw new Error(errorMessage);
     };
 
     async trainAnomalyDetectionModel() {
-        const METHOD_NAME = 'trainAnomalyDetectionModel';
         const url = AI_SERVICE_API_BASE_URL + "/train";
 
-        logService(SCRIPT_NAME, METHOD_NAME, LogLevels.INFO, "Initiating model retraining pipeline...");
+        logService('AIService', 'trainAnomalyDetectionModel', LogLevels.INFO, "Initiating model retraining pipeline...");
 
         // Fetch latest 3000 data from DB
         let { data: wasteData, error } = await supabaseAdmin
@@ -37,11 +30,11 @@ export class AIService {
             .limit(3000);
 
         if (error || !wasteData) {
-            logService(SCRIPT_NAME, METHOD_NAME, LogLevels.ERROR, "Failed to fetch approved waste data from Supabase", { error });
+            logService('AIService', 'trainAnomalyDetectionModel', LogLevels.ERROR, "Failed to fetch approved waste data from Supabase", { error });
             throw new Error("Failed to fetch waste data to train anomaly detection model");
         }
 
-        logService(SCRIPT_NAME, METHOD_NAME, LogLevels.INFO, `Fetched records for training. Sanitizing dataset...`, { count: wasteData.length });
+        logService('AIService', 'trainAnomalyDetectionModel', LogLevels.INFO, `Fetched records for training. Sanitizing dataset...`, { count: wasteData.length });
 
         // Map records to contain ONLY the specific columns allowed for model training
         const formattedData = wasteData.map((row) => ({
@@ -61,7 +54,7 @@ export class AIService {
             date: row.date
         }));
 
-        logService(SCRIPT_NAME, METHOD_NAME, LogLevels.INFO, `Sending payload to AI service...`, { endpoint: url, records: formattedData.length });
+        logService('AIService', 'trainAnomalyDetectionModel', LogLevels.INFO, `Sending payload to AI service...`, { endpoint: url, records: formattedData.length });
 
         try {
             const response = await fetch(url, {
@@ -74,27 +67,26 @@ export class AIService {
 
             if (!response.ok) {
                 const appError = await ApplicationError.fromExternalResponse(response, "Unexpected error occurred when queueing task to train anomaly detection ai");
-                logService(SCRIPT_NAME, METHOD_NAME, LogLevels.WARN, `AI service returned error: ${appError.message}`);
+                logService('AIService', 'trainAnomalyDetectionModel', LogLevels.WARN, `AI service returned error: ${appError.message}`);
                 throw appError;
             }
 
             const result = await response.json();
-            logService(SCRIPT_NAME, METHOD_NAME, LogLevels.INFO, "Model retraining task queued successfully", { result });
+            logService('AIService', 'trainAnomalyDetectionModel', LogLevels.INFO, "Model retraining task queued successfully", { result });
             return result;
 
         } catch (err: any) {
             const appError = ApplicationError.fromCaughtError(err, "Unexpected error occurred when queueing task to train anomaly detection ai")
-            logService(SCRIPT_NAME, METHOD_NAME, LogLevels.ERROR, `Error when queueing task to train anomaly detection ai: ${appError.message}`);
+            logService('AIService', 'trainAnomalyDetectionModel', LogLevels.ERROR, `Error when queueing task to train anomaly detection ai: ${appError.message}`);
             throw appError;
         }
     }
 
 
     async analyzeData(data: any) {
-        const METHOD_NAME = 'analyzeData';
         const url = AI_SERVICE_API_BASE_URL + "/analyze";
 
-        logService(SCRIPT_NAME, METHOD_NAME, LogLevels.INFO, "Sending data to AI service for anomaly evaluation", { payload: data });
+        logService('AIService', 'analyzeData', LogLevels.INFO, "Sending data to AI service for anomaly evaluation", { payload: data });
 
         try {
             const response = await fetch(url, {
@@ -107,18 +99,18 @@ export class AIService {
 
             if (!response.ok) {
                 const appError = await ApplicationError.fromExternalResponse(response, "Unexpected error occurred when queueing task to analyzing new data");
-                logService(SCRIPT_NAME, METHOD_NAME, LogLevels.ERROR, `AI service analyze endpoint returned error: ${appError.message}`);
+                logService('AIService', 'analyzeData', LogLevels.ERROR, `AI service analyze endpoint returned error: ${appError.message}`);
                 throw appError;
             }
 
             const result = await response.json();
-            logService(SCRIPT_NAME, METHOD_NAME, LogLevels.INFO, "Data analysis complete", { result });
+            logService('AIService', 'analyzeData', LogLevels.INFO, "Data analysis complete", { result });
             return result;
 
         } catch (err: any) {
             const appError = ApplicationError.fromCaughtError(err, "Unexpected error occurred when queueing task to train anomaly detection ai")
-            logService(SCRIPT_NAME, METHOD_NAME, LogLevels.ERROR, `Anomaly evaluation failed: ${appError.message}`);
-            throw err;
+            logService('AIService', 'analyzeData', LogLevels.ERROR, `Anomaly evaluation failed: ${appError.message}`);
+            throw appError;
         }
     }
 }

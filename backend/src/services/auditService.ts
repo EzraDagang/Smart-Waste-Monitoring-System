@@ -1,4 +1,9 @@
 import { supabaseAdmin } from "../config/supabase.js";
+import { LogLevels, logService } from "../utils/logger.js";
+
+const log = (method: string, level: LogLevels, message: string, data?: any) => {
+    logService("AuditService", method, level, message, data)
+};
 
 export interface AuditLogEntry {
     performed_by: string;
@@ -15,8 +20,9 @@ class AuditService {
             .from('audit_logs')
             .select('*', { count: 'exact' })
             .order('created_at', { ascending: false });
-        console.log("filters: " + JSON.stringify(filters, null, 2))
-        console.log("page: " + page)
+
+        log("getLogs", LogLevels.INFO, "Fetching audit logs", { filters, page, pageSize });
+
         if (filters && filters.length > 0) {
             filters.forEach(f => {
                 if (!f.field || !f.value) return;
@@ -42,7 +48,12 @@ class AuditService {
         }
 
         const { data, error, count } = await query;
-        if (error) throw error;
+        if (error) {
+            log("getLogs", LogLevels.ERROR, "Error fetching audit logs", error);
+            throw error;
+        }
+
+        log("getLogs", LogLevels.INFO, "Successfully fetched audit logs", { total: count });
         return { data, total: count || 0 };
     }
 
@@ -53,34 +64,33 @@ class AuditService {
             entry.status = "INFO LOG";
         }
 
-        const {data,  error } = await supabaseAdmin
+        const { data, error } = await supabaseAdmin
             .from('audit_logs')
             .insert([entry])
             .select()
             .single()
+
         if (error) {
-            console.error('Error logging audit action:', error);
+            log("logAction", LogLevels.ERROR, "Error logging audit action", error);
             throw error;
         }
 
+        log("logAction", LogLevels.INFO, "Successfully logged audit action", { action_type: entry.action_type });
         return data;
     }
 
     async restoreRecords(ids: string[], logId: string, performedBy: string) {
-        console.log(`[AuditService.restoreRecords] Restoring records: ${ids.join(', ')} (Audit Log: ${logId})`);
+        log("restoreRecords", LogLevels.INFO, `Restoring records: ${ids.join(', ')} (Audit Log: ${logId})`);
 
-        // 1. Fetch items from recovery table
         const { data: itemsToRestore, error: fetchError } = await supabaseAdmin
             .from('waste_submissions_recovery')
             .select('*')
             .in('id', ids);
 
         if (fetchError || !itemsToRestore || itemsToRestore.length === 0) {
-            console.error('[AuditService.restoreRecords] Error fetching items from recovery table:', fetchError);
+            log("restoreRecords", LogLevels.ERROR, "Error fetching items from recovery table", fetchError);
             throw fetchError || new Error('Records not found in recovery');
         }
-
-        // 2. Insert into original table
 
         const cleanedItemToRestore = itemsToRestore.map(({deleted_at, delete_log_id, ...rest}) => rest)
         const { error: insertError } = await supabaseAdmin
@@ -88,33 +98,30 @@ class AuditService {
             .insert(cleanedItemToRestore);
 
         if (insertError) {
-            console.error('[AuditService.restoreRecords] Error restoring records to main table:', insertError);
+            log("restoreRecords", LogLevels.ERROR, "Error restoring records to main table", insertError);
             throw insertError;
         }
 
-        // 3. Delete from recovery table
         const { error: deleteError } = await supabaseAdmin
             .from('waste_submissions_recovery')
             .delete()
             .in('id', ids);
 
         if (deleteError) {
-            console.error('[AuditService.restoreRecords] Error deleting records from recovery table:', deleteError);
+            log("restoreRecords", LogLevels.ERROR, "Error deleting records from recovery table", deleteError);
             throw deleteError;
         }
 
-        // 4. Mark the original audit log as restored
         const { error: updateError } = await supabaseAdmin
             .from('audit_logs')
             .update({status: 'RESTORED'})
             .eq('id', logId);
 
         if (updateError) {
-            console.error(`[AuditService.restoreRecords] Error updating audit log ${logId}:`, updateError);
+            log("restoreRecords", LogLevels.ERROR, `Error updating audit log ${logId}`, updateError);
             throw updateError;
         }
 
-        // 5. Log the restore action
         await this.logAction({
             performed_by: performedBy,
             action_type: 'RESTORE',
@@ -123,11 +130,12 @@ class AuditService {
             new_data: null
         });
 
+        log("restoreRecords", LogLevels.INFO, "Successfully restored records", { ids, logId });
         return itemsToRestore;
     }
 
     async restoreColumn(columnLabel: string, logId: string, performedBy: string){
-        console.log(`[AuditService.restoreColumn] Restoring column: ${columnLabel} (Audit Log: ${logId})`);
+        log("restoreColumn", LogLevels.INFO, `Restoring column: ${columnLabel} (Audit Log: ${logId})`);
 
         const { data: columnToRestore, error: fetchError } = await supabaseAdmin
             .from('waste_columns')
@@ -136,15 +144,14 @@ class AuditService {
             .single();
 
         if (fetchError) {
-            console.error('[AuditService.restoreRecords] Error fetching items from recovery table:', fetchError);
+            log("restoreColumn", LogLevels.ERROR, "Error fetching column from waste_columns", fetchError);
             throw fetchError;
         }
 
         if (columnToRestore.is_active){
-            console.error(`[AuditService.restoreRecords] the column \"${columnLabel}\" is active`)
+            log("restoreColumn", LogLevels.ERROR, `The column "${columnLabel}" is already active`);
         }
 
-        // 2. Update column config
         const { error: updateColumnError } = await supabaseAdmin
             .from('waste_columns')
             .update({
@@ -154,11 +161,10 @@ class AuditService {
             .eq('label', columnLabel)
 
         if (updateColumnError) {
-            console.error('[AuditService.restoreRecords] Error updating the column config:', updateColumnError);
+            log("restoreColumn", LogLevels.ERROR, "Error updating the column config", updateColumnError);
             throw updateColumnError;
         }
 
-        // 3. update log status
         const { error: updateLogError } = await supabaseAdmin
             .from('audit_logs')
             .update({
@@ -167,11 +173,10 @@ class AuditService {
             .eq('id', logId);
 
         if (updateLogError) {
-            console.error('[AuditService.restoreRecords] Error updating log status:', updateLogError);
+            log("restoreColumn", LogLevels.ERROR, "Error updating log status", updateLogError);
             throw updateLogError;
         }
 
-        // 5. Log the restore action
         await this.logAction({
             performed_by: performedBy,
             action_type: 'RESTORE',
@@ -179,6 +184,8 @@ class AuditService {
             old_data: null,
             new_data: null,
         });
+
+        log("restoreColumn", LogLevels.INFO, "Successfully restored column", { columnLabel, logId });
     }
 }
 

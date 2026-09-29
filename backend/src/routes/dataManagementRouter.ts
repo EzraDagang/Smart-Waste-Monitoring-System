@@ -8,7 +8,6 @@ const router = express.Router();
 router.get('/summary', dataManagementController.getSummary);
 router.get('/', dataManagementController.getAllData);
 router.post('/', isStaff, dataManagementController.addData);
-//Todo implement the log and errorhandler middleware for all router
 router.post('/column', isAdmin, dataManagementController.addColumn)
 router.put('/:id', isAdmin, dataManagementController.updateData);
 router.delete('/', isAdmin, dataManagementController.deleteMultipleData);

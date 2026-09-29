@@ -1,8 +1,8 @@
-import type { Request, Response } from 'express';
+import type { Request, Response, NextFunction } from 'express';
 import * as userService from '../services/userService.js';
 import type { UserProvisioningPayload } from '../models/userModel.js';
 
-export const provisionAccount = async (req: Request, res: Response): Promise<void> => {
+export const provisionAccount = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
         const { email, password, role }: UserProvisioningPayload = req.body;
 
@@ -18,22 +18,20 @@ export const provisionAccount = async (req: Request, res: Response): Promise<voi
             user: newUser
         });
     } catch (error: any) {
-        console.error('Provisioning exception occurred:', error.message);
-        res.status(500).json({ error: error.message || 'Internal server error' });
+        next(error);
     }
 };
 
-export const fetchAllAccounts = async (req: Request, res: Response): Promise<void> => {
+export const fetchAllAccounts = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
         const users = await userService.getAllUsers();
         res.status(200).json(users);
     } catch (error: any) {
-        console.error('Fetch accounts error:', error.message);
-        res.status(500).json({ error: 'Failed to fetch accounts' });
+        next(error);
     }
 };
 
-export const updateAccount = async (req: Request, res: Response): Promise<void> => {
+export const updateAccount = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
         const { id } = req.params;
         const payload = req.body;
@@ -49,12 +47,11 @@ export const updateAccount = async (req: Request, res: Response): Promise<void> 
             user: updatedUser
         });
     } catch (error: any) {
-        console.error('Update account error:', error.message);
-        res.status(500).json({ error: error.message || 'Failed to update account' });
+        next(error);
     }
 };
 
-export const deleteAccount = async (req: Request, res: Response): Promise<void> => {
+export const deleteAccount = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
         const { id } = req.params;
 
@@ -66,7 +63,6 @@ export const deleteAccount = async (req: Request, res: Response): Promise<void> 
         await userService.deleteUser(id);
         res.status(200).json({ message: 'User deleted successfully' });
     } catch (error: any) {
-        console.error('Delete account error:', error.message);
-        res.status(500).json({ error: error.message || 'Failed to delete account' });
+        next(error);
     }
 };
