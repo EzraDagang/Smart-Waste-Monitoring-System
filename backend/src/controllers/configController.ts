@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
-import configServices from '../services/config-services.js';
+import configServices from '../services/configService.js';
 import { logController, LogLevels } from '../utils/logger.js';
-import getFriendlyErrorMessage from '../utils/apiError.js';
+import {ApplicationError} from '../utils/applicationError.js';
 
 export const getConfigByKey = async (req: Request, res: Response) => {
     const startTime = performance.now();
@@ -31,9 +31,7 @@ export const getConfigByKey = async (req: Request, res: Response) => {
         const isNotFound = error?.code === 'PGRST116';
         const status = isNotFound ? 404 : 500;
 
-        res.status(status).json({
-            message: getFriendlyErrorMessage(error, "Failed to fetch config.")
-        });
+        res.status(status).json(ApplicationError.fromCaughtError(error, "Failed to fetch config."));
         logController(req, res, LogLevels.ERROR, `Error fetching config '${key}': ${error.message || error}`, durationMs);
     }
 };
@@ -67,9 +65,7 @@ export const updateConfigByKey = async (req: Request, res: Response) => {
     } catch (error: any) {
         const durationMs = Math.round(performance.now() - startTime);
 
-        res.status(500).json({
-            message: getFriendlyErrorMessage(error, "Failed to update config.")
-        });
+        res.status(500).json(ApplicationError.fromCaughtError(error, "Failed to update config."));
         logController(req, res, LogLevels.ERROR, `Error updating config '${key}': ${error.message || error}`, durationMs);
     }
 };
@@ -93,9 +89,7 @@ export const fetchColumnConfig = async (req: Request, res: Response) => {
     } catch (error: any) {
         const durationMs = Math.round(performance.now() - startTime);
 
-        res.status(500).json({
-            message: getFriendlyErrorMessage(error, "Failed to fetch waste columns.")
-        });
+        res.status(500).json(ApplicationError.fromCaughtError(error, "Failed to fetch waste columns."));
         logController(req, res, LogLevels.ERROR, `Error fetching column config: ${error.message || error}`, durationMs);
     }
 };
@@ -128,10 +122,8 @@ export const toggleFormConfig = async (req: Request, res: Response) => {
         logController(req, res, LogLevels.INFO, `Successfully toggled form config for column '${colName}'`, durationMs);
     } catch (error: any) {
         const durationMs = Math.round(performance.now() - startTime);
-
-        res.status(500).json({
-            message: getFriendlyErrorMessage(error, `Failed to toggle form config for column ${colName}.`)
-        });
+        const appError = ApplicationError.fromCaughtError(error, `Failed to toggle form config for column ${colName}.`)
+        res.status(500).json(appError);
         logController(req, res, LogLevels.ERROR, `Error toggling form config for column '${colName}': ${error.message || error}`, durationMs);
     }
 };

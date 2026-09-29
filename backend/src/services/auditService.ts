@@ -2,7 +2,7 @@ import { supabaseAdmin } from "../config/supabase.js";
 
 export interface AuditLogEntry {
     performed_by: string;
-    action_type: 'INSERT' | 'UPDATE' | 'DELETE' | 'ADD_COLUMN' | 'DROP_COLUMN' | 'RESTORE';
+    action_type: 'INSERT' | 'UPDATE' | 'DELETE' | 'ADD COLUMN' | 'DROP COLUMN' | 'RESTORE';
     record_id?: string | string[];
     old_data?: any;
     new_data?: any;
@@ -47,7 +47,7 @@ class AuditService {
     }
 
     async logAction(entry: AuditLogEntry) {
-        if(entry.action_type === "DELETE" || entry.action_type === "DROP_COLUMN") {
+        if(entry.action_type === "DELETE" || entry.action_type === "DROP COLUMN") {
             entry.status = "PENDING RESTORE"
         } else{
             entry.status = "INFO LOG";

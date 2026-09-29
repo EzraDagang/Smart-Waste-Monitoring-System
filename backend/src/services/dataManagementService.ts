@@ -7,8 +7,6 @@ const log = (method: string, level: LogLevels, message: string, data?: any) => {
     logService("DataManagementService",method, level, message, data)
 };
 
-const SUBMISSION_FORM_CONFIG_KEY = "submissionForm"
-
 class DataManagementService {
     async getAllData(page?: number, pageSize?: number, filters?: { field: string, operator: string, value: any }[]) {
         log('getAllData', LogLevels.INFO, `Fetching approved data ${page ? '(Page: ' + page + ', Size: ' + pageSize + ')' : 'all'}`);
@@ -63,7 +61,7 @@ class DataManagementService {
             log('getAllData', LogLevels.ERROR, 'Error fetching data', error);
             throw error;
         }
-        log('getAllData', LogLevels.ERROR, 'Successfully fetched data', { count: data?.length, total: count });
+        log('getAllData', LogLevels.INFO, 'Successfully fetched data', { count: data?.length, total: count });
         return { data, total: count || 0 };
     }
 
@@ -171,17 +169,16 @@ class DataManagementService {
 
         if(error){
             log("addColumn", LogLevels.ERROR, "Failed to add a new column with name: " + colName + ", type: " + colType, error);
-            return error
+            throw error
         }
 
         log("addColumn", LogLevels.INFO, "Successfully added a new column with name: " + colName + ", type: " + colType)
 
         await AuditService.logAction({
             performed_by: performedBy,
-            action_type: 'ADD_COLUMN',
+            action_type: 'ADD COLUMN',
             new_data: { column_name: colName, column_type: colType }
         });
-        return error
     }
 
     async dropAllowedColumn(colName: string, performedBy: string){
@@ -205,7 +202,7 @@ class DataManagementService {
 
         await AuditService.logAction({
             performed_by: performedBy,
-            action_type: 'DROP_COLUMN',
+            action_type: 'DROP COLUMN',
             record_id: data.label
         });
 

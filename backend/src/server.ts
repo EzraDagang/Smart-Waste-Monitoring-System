@@ -10,6 +10,8 @@ import auditRouter from "./routes/auditRouter.js";
 import configRouter from "./routes/configRouter.js";
 import AIRouter from "./routes/AIRouter.js";
 import {supabaseAdmin} from "./config/supabase.js";
+import {requestLogger} from "./middleware/requestLogger.js";
+import {errorHandler} from "./middleware/errorHandler.js";
 dotenv.config();
 
 supabaseAdmin.rpc("check_system_role").then(({ data, error }) => {
@@ -28,11 +30,13 @@ const PORT = process.env.PORT || 5000;
 
 app.use(cors());
 app.use(express.json());
+app.use(requestLogger)
 app.use( "/api/submissions/",submissionRouter);
 app.use( "/api/data-management/", dataManagementRouter);
 app.use( "/api/audit/", auditRouter);
 app.use( "/api/config/", configRouter);
 app.use( "/api/ai-service", AIRouter);
+app.use(errorHandler);
 
 // Routes
 app.use("/api/users", userRoutes);

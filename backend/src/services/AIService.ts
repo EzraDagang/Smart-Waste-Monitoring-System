@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "../config/supabase.js";
 import {LogLevels, logService} from "../utils/logger.js";
+import {ApplicationError} from "../utils/applicationError.js";
 const AI_SERVICE_API_BASE_URL = process.env.AI_SERVICE_API_BASE_URL + "/anomaly-detection"
 const SCRIPT_NAME = 'AIService';
 
@@ -72,8 +73,9 @@ export class AIService {
             });
 
             if (!response.ok) {
-                logService(SCRIPT_NAME, METHOD_NAME, LogLevels.WARN, `AI service returned error status: ${response.status}`);
-                await this.handleResponseError(response, "Unexpected error occurred.");
+                const appError = await ApplicationError.fromExternalResponse(response, "Unexpected error occurred when queueing task to train anomaly detection ai");
+                logService(SCRIPT_NAME, METHOD_NAME, LogLevels.WARN, `AI service returned error: ${appError.message}`);
+                throw appError;
             }
 
             const result = await response.json();
@@ -81,8 +83,9 @@ export class AIService {
             return result;
 
         } catch (err: any) {
-            logService(SCRIPT_NAME, METHOD_NAME, LogLevels.ERROR, `Training pipeline execution failed: ${err.message}`);
-            throw err;
+            const appError = ApplicationError.fromCaughtError(err, "Unexpected error occurred when queueing task to train anomaly detection ai")
+            logService(SCRIPT_NAME, METHOD_NAME, LogLevels.ERROR, `Error when queueing task to train anomaly detection ai: ${appError.message}`);
+            throw appError;
         }
     }
 
@@ -103,8 +106,9 @@ export class AIService {
             });
 
             if (!response.ok) {
-                logService(SCRIPT_NAME, METHOD_NAME, LogLevels.WARN, `AI service analyze endpoint returned error status: ${response.status}`);
-                await this.handleResponseError(response, "Unexpected error occurred.");
+                const appError = await ApplicationError.fromExternalResponse(response, "Unexpected error occurred when queueing task to analyzing new data");
+                logService(SCRIPT_NAME, METHOD_NAME, LogLevels.ERROR, `AI service analyze endpoint returned error: ${appError.message}`);
+                throw appError;
             }
 
             const result = await response.json();
@@ -112,7 +116,8 @@ export class AIService {
             return result;
 
         } catch (err: any) {
-            logService(SCRIPT_NAME, METHOD_NAME, LogLevels.ERROR, `Anomaly evaluation failed: ${err.message}`);
+            const appError = ApplicationError.fromCaughtError(err, "Unexpected error occurred when queueing task to train anomaly detection ai")
+            logService(SCRIPT_NAME, METHOD_NAME, LogLevels.ERROR, `Anomaly evaluation failed: ${appError.message}`);
             throw err;
         }
     }

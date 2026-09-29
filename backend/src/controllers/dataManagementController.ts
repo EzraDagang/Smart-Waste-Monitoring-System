@@ -1,7 +1,7 @@
-import type { Request, Response } from "express";
+import type {NextFunction, Request, Response} from "express";
 import dataManagementServices from "../services/dataManagementService.js";
 import { logController, LogLevels } from "../utils/logger.js";
-import getFriendlyErrorMessage from "../utils/apiError.js";
+import {ApplicationError} from "../utils/applicationError.js";
 
 export const getSummary = async (req: Request, res: Response) => {
     const startTime = performance.now();
@@ -19,7 +19,7 @@ export const getSummary = async (req: Request, res: Response) => {
         logController(req, res, LogLevels.INFO, "Successfully fetched summary data", durationMs);
     } catch (error: any) {
         const durationMs = Math.round(performance.now() - startTime);
-        res.status(500).json({ message: getFriendlyErrorMessage(error, "Failed to fetch summary data.") });
+        res.status(500).json(ApplicationError.fromCaughtError(error, "Failed to fetch summary data."));
         logController(req, res, LogLevels.ERROR, `Error fetching summary data: ${error.message || error}`, durationMs);
     }
 };
@@ -49,7 +49,7 @@ export const getAllData = async (req: Request, res: Response) => {
         logController(req, res, LogLevels.INFO, "Successfully retrieved data list", durationMs);
     } catch (error: any) {
         const durationMs = Math.round(performance.now() - startTime);
-        res.status(500).json({ message: getFriendlyErrorMessage(error, "Failed to retrieve data list.") });
+        res.status(500).json(ApplicationError.fromCaughtError(error, "Failed to retrieve data list."));
         logController(req, res, LogLevels.ERROR, `Error retrieving data list: ${error.message || error}`, durationMs);
     }
 };
@@ -67,7 +67,7 @@ export const addData = async (req: Request, res: Response) => {
         if (newData && (newData as any).code) {
             const durationMs = Math.round(performance.now() - startTime);
             logController(req, res, LogLevels.WARN, "Failed to add data (soft error)", durationMs);
-            return res.status(400).json({ message: getFriendlyErrorMessage(newData, "Failed to add data.") });
+            return res.status(400).json(ApplicationError.fromCaughtError(newData, "Failed to add data."));
         }
 
         const durationMs = Math.round(performance.now() - startTime);
@@ -75,36 +75,24 @@ export const addData = async (req: Request, res: Response) => {
         logController(req, res, LogLevels.INFO, "Successfully added new data record", durationMs);
     } catch (error: any) {
         const durationMs = Math.round(performance.now() - startTime);
-        res.status(500).json({ message: getFriendlyErrorMessage(error, "Failed to add new data record.") });
+        res.status(500).json(ApplicationError.fromCaughtError(error, "Failed to add new data record."));
         logController(req, res, LogLevels.ERROR, `Error adding new data record: ${error.message || error}`, durationMs);
     }
 };
 
-export const addColumn = async (req: Request, res: Response) => {
+export const addColumn = async (req: Request, res: Response, next: NextFunction) => {
     const startTime = performance.now();
     const performedBy = (req.user?.email) || 'System';
 
-    logController(req, res, LogLevels.INFO, `Adding new column '${req.body.colLabel}' submitted by ${performedBy}`);
+    // logController(req, res, LogLevels.INFO, `Adding new column '${req.body.colLabel}' submitted by ${performedBy}`);
 
     try {
-        const error = await dataManagementServices.addColumn(req.body.colLabel, req.body.colType, req.body.defaultVal, performedBy);
-        const durationMs = Math.round(performance.now() - startTime);
-
-        if (error) {
-            const userMessage = error.code === '23505'
-                ? `A column named "${req.body.colLabel}" already exists.`
-                : getFriendlyErrorMessage(error, "Failed to add column.");
-
-            logController(req, res, LogLevels.WARN, `Failed to add column: ${userMessage}`, durationMs);
-            return res.status(400).json({ message: userMessage });
-        }
+        await dataManagementServices.addColumn(req.body.colLabel, req.body.colType, req.body.defaultVal, performedBy);
 
         res.json(true);
-        logController(req, res, LogLevels.INFO, `Successfully added column '${req.body.colLabel}'`, durationMs);
+        // logController(req, res, LogLevels.INFO, `Successfully added column '${req.body.colLabel}'`, durationMs);
     } catch (error: any) {
-        const durationMs = Math.round(performance.now() - startTime);
-        res.status(500).json({ message: getFriendlyErrorMessage(error, "Error adding column.") });
-        logController(req, res, LogLevels.ERROR, `Error adding column: ${error.message || error}`, durationMs);
+        next(error)
     }
 };
 
@@ -120,14 +108,14 @@ export const dropColumn = async (req: Request, res: Response) => {
 
         if (error) {
             logController(req, res, LogLevels.WARN, `Dropping column failed: ${error.message || error}`, durationMs);
-            return res.status(400).json({ message: getFriendlyErrorMessage(error, "Failed to drop column.") });
+            return res.status(400).json(ApplicationError.fromCaughtError(error, "Failed to drop column."));
         }
 
         res.json(true);
         logController(req, res, LogLevels.INFO, `Successfully dropped column '${req.body.colName}'`, durationMs);
     } catch (error: any) {
         const durationMs = Math.round(performance.now() - startTime);
-        res.status(500).json({ message: getFriendlyErrorMessage(error, "Error removing column.") });
+        res.status(500).json(ApplicationError.fromCaughtError(error, "Error removing column."));
         logController(req, res, LogLevels.ERROR, `Error removing column: ${error.message || error}`, durationMs);
     }
 };
@@ -151,7 +139,7 @@ export const updateData = async (req: Request, res: Response) => {
         }
     } catch (error: any) {
         const durationMs = Math.round(performance.now() - startTime);
-        res.status(500).json({ message: getFriendlyErrorMessage(error, "Failed to update record.") });
+        res.status(500).json(ApplicationError.fromCaughtError(error, "Failed to update record."));
         logController(req, res, LogLevels.ERROR, `Error updating record ${req.params.id}: ${error.message || error}`, durationMs);
     }
 };
@@ -177,7 +165,7 @@ export const deleteMultipleData = async (req: Request, res: Response) => {
         logController(req, res, LogLevels.INFO, `Successfully deleted ${ids.length} records`, durationMs);
     } catch (error: any) {
         const durationMs = Math.round(performance.now() - startTime);
-        res.status(500).json({ message: getFriendlyErrorMessage(error, "Failed to delete selected items.") });
+        res.status(500).json(ApplicationError.fromCaughtError(error, "Failed to delete selected items."));
         logController(req, res, LogLevels.ERROR, `Error deleting multiple records: ${error.message || error}`, durationMs);
     }
 };
@@ -202,7 +190,7 @@ export const deleteData = async (req: Request, res: Response) => {
         logController(req, res, LogLevels.INFO, `Successfully deleted record ${req.params.id}`, durationMs);
     } catch (error: any) {
         const durationMs = Math.round(performance.now() - startTime);
-        res.status(500).json({ message: getFriendlyErrorMessage(error, "Failed to delete record.") });
+        res.status(500).json(ApplicationError.fromCaughtError(error, "Failed to delete record."));
         logController(req, res, LogLevels.ERROR, `Error deleting record ${req.params.id}: ${error.message || error}`, durationMs);
     }
 };

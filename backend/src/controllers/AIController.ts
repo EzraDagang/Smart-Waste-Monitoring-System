@@ -1,7 +1,7 @@
 import type {Request, Response} from "express";
 import AIService from "../services/AIService.js";
 import {logController, LogLevels} from "../utils/logger.js";
-import getFriendlyErrorMessage from "../utils/apiError.js";
+import {ApplicationError} from "../utils/applicationError.js";
 
 export const trainAnomalyDetectionModel = async (req: Request, res: Response) => {
     const startTime = performance.now();
@@ -21,9 +21,9 @@ export const trainAnomalyDetectionModel = async (req: Request, res: Response) =>
         logController(req, res, LogLevels.INFO, "Anomaly detection model training task queued successfully", durationMs);
     } catch (error: any) {
         const durationMs = Math.round(performance.now() - startTime);
-        const userMessage = getFriendlyErrorMessage(error, "Failed to train anomaly detection model.");
+        const userError = ApplicationError.fromCaughtError(error, "Failed to train anomaly detection model.");
 
-        res.status(500).json({ success: false, message: userMessage });
+        res.status(500).json(userError);
         logController(req, res, LogLevels.ERROR, `Training model failed: ${error.message || error}`, durationMs);
     }
 };

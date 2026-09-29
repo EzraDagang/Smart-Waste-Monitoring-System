@@ -4,7 +4,7 @@ const log = (method: string, level: 'INFO' | 'ERROR', message: string, data?: an
     console.log(`[${new Date().toISOString()}] [ConfigServices.${method}] [${level}] - ${message} ${data ? '| Data: ' + JSON.stringify(data) : ''}`);
 };
 
-class ConfigServices {
+class ConfigService {
     async getConfig(key: string) {
         log('getConfig', 'INFO', `Fetching config for key: ${key}`);
         const { data, error } = await supabaseAdmin
@@ -70,4 +70,4 @@ class ConfigServices {
     }
 }
 
-export default new ConfigServices();
+export default new ConfigService();

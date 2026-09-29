@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import auditServices from "../services/auditService.js";
 import { logController, LogLevels } from "../utils/logger.js";
-import getFriendlyErrorMessage from "../utils/apiError.js";
+import {ApplicationError} from "../utils/applicationError.js";
 
 export const getLogs = async (req: Request, res: Response) => {
     const startTime = performance.now();
@@ -43,9 +43,7 @@ export const getLogs = async (req: Request, res: Response) => {
     } catch (error: any) {
         const durationMs = Math.round(performance.now() - startTime);
 
-        res.status(500).json({
-            message: getFriendlyErrorMessage(error, "Failed to fetch audit logs.")
-        });
+        res.status(500).json(ApplicationError.fromCaughtError(error, "Failed to fetch audit logs."));
         logController(req, res, LogLevels.ERROR, `Error fetching audit logs: ${error.message || error}`, durationMs);
     }
 };
@@ -78,9 +76,7 @@ export const restoreRecords = async (req: Request, res: Response) => {
     } catch (error: any) {
         const durationMs = Math.round(performance.now() - startTime);
 
-        res.status(500).json({
-            message: getFriendlyErrorMessage(error, "Failed to restore records.")
-        });
+        res.status(500).json(ApplicationError.fromCaughtError(error, "Failed to restore records."));
         logController(req, res, LogLevels.ERROR, `Error restoring records: ${error.message || error}`, durationMs);
     }
 };
@@ -113,9 +109,7 @@ export const restoreColumn = async (req: Request, res: Response) => {
     } catch (error: any) {
         const durationMs = Math.round(performance.now() - startTime);
 
-        res.status(500).json({
-            message: getFriendlyErrorMessage(error, "Failed to restore column.")
-        });
+        res.status(500).json(ApplicationError.fromCaughtError(error, "Failed to restore column."));
         logController(req, res, LogLevels.ERROR, `Error restoring column '${columnLabel}': ${error.message || error}`, durationMs);
     }
 };
