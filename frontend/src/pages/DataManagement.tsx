@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {addData, deleteData, deleteMultipleData, getAllData, updateData, addColumn, deleteColumn} from '../services/dataManagementService.ts';
 import {getColumnConfig, toggleFormConfig} from '../services/configService.ts';
 import {useNotification} from '../context/NotificationContext';
@@ -115,8 +115,12 @@ const DataManagement = () => {
         }
     }, []);
 
+    const hasFetchedConfig = useRef(false);
+
     //Fetch The config
     useEffect(() => {
+        if (hasFetchedConfig.current) return;
+        hasFetchedConfig.current = true;
         const fetchConfig = async () => {
             await loadFieldConfig();
         };
@@ -153,7 +157,7 @@ const DataManagement = () => {
             await fetchData();
         };
         doFetchData();
-    }, [fetchData, fieldConfigs]);
+    }, [fetchData]);
 
     const handleInsert = async () => {
         if (isSubmitting) return;
