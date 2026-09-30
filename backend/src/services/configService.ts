@@ -7,7 +7,7 @@ const log = (method: string, level: LogLevels, message: string, data?: any) => {
 
 class ConfigService {
     async getConfig(key: string) {
-        log('getConfig', LogLevels.INFO, `Fetching config for key: ${key}`);
+        log('getConfig', LogLevels.DEBUG, `Fetching config for key: ${key}`);
         const { data, error } = await supabaseAdmin
             .from('config')
             .select('config_value')
@@ -22,7 +22,7 @@ class ConfigService {
     }
 
     async updateConfig(key: string, value: any) {
-        log('updateConfig', LogLevels.INFO, `Updating config for key: ${key}`);
+        log('updateConfig', LogLevels.DEBUG, `Updating config for key: ${key}`);
 
         const { error } = await supabaseAdmin
             .from('config')
@@ -36,12 +36,12 @@ class ConfigService {
             throw error;
         }
 
-        log('updateConfig', LogLevels.INFO, `Successfully updated config for key: ${key}`);
+        log('updateConfig', LogLevels.DEBUG, `Successfully updated config for key: ${key}`);
         return true;
     }
 
     async getColumnConfig(){
-        log('getColumnConfig', LogLevels.INFO, `Getting all column configurations`);
+        log('getColumnConfig', LogLevels.DEBUG, `Getting all column configurations`);
         const { data, error } = await supabaseAdmin
             .from("waste_columns")
             .select("*")
@@ -57,7 +57,7 @@ class ConfigService {
     }
 
     async toggleFormConfig(colName: string){
-        log('toggleFormConfig', LogLevels.INFO, `toggling the config for column: ` + colName);
+        log('toggleFormConfig', LogLevels.DEBUG, `toggling the config for column: ` + colName);
         const { data, error } = await supabaseAdmin.rpc("toggle_field_is_in_form", {
             col_name: colName
         })

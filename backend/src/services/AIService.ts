@@ -34,7 +34,7 @@ export class AIService {
             throw new Error("Failed to fetch waste data to train anomaly detection model");
         }
 
-        logService('AIService', 'trainAnomalyDetectionModel', LogLevels.INFO, `Fetched records for training. Sanitizing dataset...`, { count: wasteData.length });
+        logService('AIService', 'trainAnomalyDetectionModel', LogLevels.DEBUG, `Fetched records for training. Sanitizing dataset...`, { count: wasteData.length });
 
         // Map records to contain ONLY the specific columns allowed for model training
         const formattedData = wasteData.map((row) => ({
@@ -54,7 +54,7 @@ export class AIService {
             date: row.date
         }));
 
-        logService('AIService', 'trainAnomalyDetectionModel', LogLevels.INFO, `Sending payload to AI service...`, { endpoint: url, records: formattedData.length });
+        logService('AIService', 'trainAnomalyDetectionModel', LogLevels.DEBUG, `Sending payload to AI service...`, { endpoint: url, records: formattedData.length });
 
         try {
             const response = await fetch(url, {
@@ -86,7 +86,7 @@ export class AIService {
     async analyzeData(data: any) {
         const url = AI_SERVICE_API_BASE_URL + "/analyze";
 
-        logService('AIService', 'analyzeData', LogLevels.INFO, "Sending data to AI service for anomaly evaluation", { payload: data });
+        logService('AIService', 'analyzeData', LogLevels.DEBUG, "Sending data to AI service for anomaly evaluation", { payload: data });
 
         try {
             const response = await fetch(url, {

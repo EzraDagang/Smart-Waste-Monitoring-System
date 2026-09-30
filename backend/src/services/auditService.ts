@@ -21,7 +21,7 @@ class AuditService {
             .select('*', { count: 'exact' })
             .order('created_at', { ascending: false });
 
-        log("getLogs", LogLevels.INFO, "Fetching audit logs", { filters, page, pageSize });
+        log("getLogs", LogLevels.DEBUG, "Fetching audit logs", { filters, page, pageSize });
 
         if (filters && filters.length > 0) {
             filters.forEach(f => {
@@ -53,7 +53,7 @@ class AuditService {
             throw error;
         }
 
-        log("getLogs", LogLevels.INFO, "Successfully fetched audit logs", { total: count });
+        log("getLogs", LogLevels.DEBUG, "Successfully fetched audit logs", { total: count });
         return { data, total: count || 0 };
     }
 

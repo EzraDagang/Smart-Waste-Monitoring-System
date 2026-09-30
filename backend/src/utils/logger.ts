@@ -1,5 +1,5 @@
 import type {Request, Response} from 'express';
-let LOG_LEVEL = "DEBUG"
+import RemoteConfigService, {CONFIG_KEYS} from "../services/RemoteConfigService.js";
 export enum LogLevels {
     INFO = "INFO",
     WARN = "WARN",
@@ -14,9 +14,9 @@ const LOG_PRIORITIES: Record<LogLevels, number> = {
     [LogLevels.ERROR]: 40
 };
 
-export const needToLog = (levelLog: LogLevels): boolean => {
+const needToLog = (levelLog: LogLevels): boolean => {
     // 2. Read the minimum allowed level from environment variables (default to INFO if not set)
-    const envLevel = (LOG_LEVEL?.toUpperCase() as LogLevels) || LogLevels.INFO;
+    const envLevel = (RemoteConfigService.get<string>(CONFIG_KEYS.LOG_LEVEL, LogLevels.INFO).toUpperCase() as LogLevels) || LogLevels.INFO;
 
 
     const currentPriority = LOG_PRIORITIES[envLevel] ?? LOG_PRIORITIES[LogLevels.INFO];

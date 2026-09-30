@@ -57,7 +57,7 @@ export const getAllUsers = async (): Promise<UserResponse[]> => {
         throw error;
     }
 
-    log("getAllUsers", LogLevels.INFO, "Users fetched successfully", { count: data?.length || 0 });
+    log("getAllUsers", LogLevels.DEBUG, "Users fetched successfully", { count: data?.length || 0 });
 
     return data || [];
 };

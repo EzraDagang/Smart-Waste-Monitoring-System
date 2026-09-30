@@ -9,7 +9,7 @@ const log = (method: string, level: LogLevels, message: string, data?: any) => {
 
 class DataManagementService {
     async getAllData(page?: number, pageSize?: number, filters?: { field: string, operator: string, value: any }[]) {
-        log('getAllData', LogLevels.INFO, `Fetching approved data ${page ? '(Page: ' + page + ', Size: ' + pageSize + ')' : 'all'}`);
+        log('getAllData', LogLevels.DEBUG, `Fetching approved data ${page ? '(Page: ' + page + ', Size: ' + pageSize + ')' : 'all'}`);
         
         let query = supabaseAdmin
             .from('waste_submissions')
@@ -61,7 +61,7 @@ class DataManagementService {
             log('getAllData', LogLevels.ERROR, 'Error fetching data', error);
             throw error;
         }
-        log('getAllData', LogLevels.INFO, 'Successfully fetched data', { count: data?.length, total: count });
+        log('getAllData', LogLevels.DEBUG, 'Successfully fetched data', { count: data?.length, total: count });
         return { data, total: count || 0 };
     }
 
@@ -71,7 +71,7 @@ class DataManagementService {
             submitted_by: performedBy || 'System',
             status: newData.status || 'Approved'
         };
-        log('addData', LogLevels.INFO, 'Adding new data', JSON.stringify(dataToInsert));
+        log('addData', LogLevels.DEBUG, 'Adding new data', JSON.stringify(dataToInsert));
         const { data, error } = await supabaseAdmin
             .from('waste_submissions')
             .insert([dataToInsert])
@@ -85,12 +85,12 @@ class DataManagementService {
             action_type: 'INSERT',
             record_id: data[0].id
         });
-        log('addData', LogLevels.INFO, 'Successfully added data', { id: data[0].id });
+        log('addData', LogLevels.DEBUG, 'Successfully added data', { id: data[0].id });
         return data[0];
     }
 
     async updateData(id: string, updatedData: Partial<WasteSubmission>, performedBy: string = 'System') {
-        log('updateData', LogLevels.INFO, `Updating data for id: ${id}`, updatedData);
+        log('updateData', LogLevels.DEBUG, `Updating data for id: ${id}`, updatedData);
         // Fetch old data for audit log
         const { data: oldData } = await supabaseAdmin
             .from('waste_submissions')
@@ -142,7 +142,7 @@ class DataManagementService {
                 new_data: newDataForAudit
             });
         }
-        log('updateData', LogLevels.INFO, `Successfully updated data for id: ${id}`);
+        log('updateData', LogLevels.DEBUG, `Successfully updated data for id: ${id}`);
         return data ? data[0] : null;
     }
 
@@ -207,7 +207,7 @@ class DataManagementService {
     }
 
     async deleteData(id: string, performedBy: string = 'System') {
-        log('deleteData', LogLevels.INFO, `Deleting data for id: ${id}`);
+        log('deleteData', LogLevels.DEBUG, `Deleting data for id: ${id}`);
 
         // 1. Fetch item to be deleted
         const { data: itemToDelete, error: fetchError } = await supabaseAdmin
@@ -248,12 +248,12 @@ class DataManagementService {
 
         // 4. Log action
 
-        log('deleteData', LogLevels.INFO, `Successfully deleted data for id: ${id}`);
+        log('deleteData', LogLevels.DEBUG, `Successfully deleted data for id: ${id}`);
         return true;
     }
     
     async deleteMultipleData(ids: string[], performedBy: string = 'System') {
-        log('deleteMultipleData', LogLevels.INFO, `Deleting data for ids: ${ids.join(', ')}`);
+        log('deleteMultipleData', LogLevels.DEBUG, `Deleting data for ids: ${ids.join(', ')}`);
         
         // 1. Fetch items to be deleted
         const { data: itemsToDelete, error: fetchError } = await supabaseAdmin
@@ -297,12 +297,12 @@ class DataManagementService {
             throw deleteError;
         }
         
-        log('deleteMultipleData', LogLevels.INFO, `Successfully deleted data for ids: ${ids.join(', ')}`);
+        log('deleteMultipleData', LogLevels.DEBUG, `Successfully deleted data for ids: ${ids.join(', ')}`);
         return true;
     }
 
     async getSummaryByYear(year: string) {
-        log('getSummaryByYear', LogLevels.INFO, `Generating summary for year: ${year}`);
+        log('getSummaryByYear', LogLevels.DEBUG, `Generating summary for year: ${year}`);
         
         const { data, error } = await supabaseAdmin
             .from('waste_submissions')

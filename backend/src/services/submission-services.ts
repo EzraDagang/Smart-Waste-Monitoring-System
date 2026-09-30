@@ -10,7 +10,7 @@ const log = (method: string, level: LogLevels, message: string, data?: any) => {
 class SubmissionServices {
 
     async submitData(data: Omit<WasteSubmission, 'id' | 'status' | 'reviewed_by'> & { date?: string }, performedBy: string = 'System') {
-        log('submitData', LogLevels.INFO, 'Submitting data to database', data);
+        log('submitData', LogLevels.DEBUG, 'Submitting data to database', data);
 
         const submissionWithMetadata = {
             ...data,
@@ -36,12 +36,12 @@ class SubmissionServices {
             record_id: insertedData[0].id
         });
 
-        log('submitData', LogLevels.INFO, 'Successfully inserted data', { id: insertedData[0].id });
+        log('submitData', LogLevels.DEBUG, 'Successfully inserted data', { id: insertedData[0].id });
         return { success: true, id: insertedData[0].id };
     }
 
     async updateStatus(id: string, status: 'Approved' | 'Rejected', performedBy: string = 'System') {
-        log('updateStatus', LogLevels.INFO, `Updating status for id: ${id} to ${status}`);
+        log('updateStatus', LogLevels.DEBUG, `Updating status for id: ${id} to ${status}`);
 
         const { data: targetData } = await supabaseAdmin
             .from('waste_submissions')
@@ -55,7 +55,7 @@ class SubmissionServices {
         });
 
         if (targetData?.batch_id) {
-            log('updateStatus', LogLevels.INFO, `Applying status to entire batch: ${targetData.batch_id}`);
+            log('updateStatus', LogLevels.DEBUG, `Applying status to entire batch: ${targetData.batch_id}`);
             query = query.eq('batch_id', targetData.batch_id);
         } else {
             query = query.eq('id', id);
@@ -76,12 +76,12 @@ class SubmissionServices {
             new_data: { status: status, reviewed_by: performedBy, is_batch: !!targetData?.batch_id }
         });
 
-        log('updateStatus', LogLevels.INFO, `Successfully updated status for id: ${id}`);
+        log('updateStatus', LogLevels.DEBUG, `Successfully updated status for id: ${id}`);
         return data ? data[0] : null;
     }
 
     async getBatchSubmissions(batchId: string) {
-        log('getBatchSubmissions', LogLevels.INFO, `Fetching all submissions for batch: ${batchId}`);
+        log('getBatchSubmissions', LogLevels.DEBUG, `Fetching all submissions for batch: ${batchId}`);
         const { data, error } = await supabaseAdmin
             .from('waste_submissions')
             .select('*')
@@ -95,7 +95,7 @@ class SubmissionServices {
     }
 
     async getAllSubmissions(submittedBy?: string) {
-        log('getAllSubmissions', LogLevels.INFO, `Fetching all submissions ${submittedBy ? 'for ' + submittedBy : ''}`);
+        log('getAllSubmissions', LogLevels.DEBUG, `Fetching all submissions ${submittedBy ? 'for ' + submittedBy : ''}`);
         let query = supabaseAdmin
             .from('waste_submissions')
             .select('*')
@@ -129,12 +129,12 @@ class SubmissionServices {
             }
         });
 
-        log('getAllSubmissions', LogLevels.INFO, 'Successfully fetched and grouped submissions', { count: grouped.length });
+        log('getAllSubmissions', LogLevels.DEBUG, 'Successfully fetched and grouped submissions', { count: grouped.length });
         return grouped;
     }
 
     async getPendingSubmissions() {
-        log('getPendingSubmissions', LogLevels.INFO, 'Fetching all pending submissions');
+        log('getPendingSubmissions', LogLevels.DEBUG, 'Fetching all pending submissions');
         const { data, error } = await supabaseAdmin
             .from('waste_submissions')
             .select('*')
@@ -164,12 +164,12 @@ class SubmissionServices {
             }
         });
 
-        log('getPendingSubmissions', LogLevels.INFO, 'Successfully fetched and grouped pending submissions', { count: grouped.length });
+        log('getPendingSubmissions', LogLevels.DEBUG, 'Successfully fetched and grouped pending submissions', { count: grouped.length });
         return grouped;
     }
 
     async getSubmissions(id: string) {
-        log('getSubmissions', LogLevels.INFO, 'Fetching all pending submissions');
+        log('getSubmissions', LogLevels.DEBUG, 'Fetching all pending submissions');
         const { data, error } = await supabaseAdmin
             .from('waste_submissions')
             .select('*')
@@ -179,7 +179,7 @@ class SubmissionServices {
             log('getSubmissions', LogLevels.ERROR, 'Error fetching submissions', error);
             throw error;
         }
-        log('getSubmissions', LogLevels.INFO, 'Successfully fetched submissions', { count: data?.length });
+        log('getSubmissions', LogLevels.DEBUG, 'Successfully fetched submissions', { count: data?.length });
         return data;
     }
 }

@@ -12,6 +12,7 @@ import AIRouter from "./routes/AIRouter.js";
 import {supabaseAdmin} from "./config/supabase.js";
 import {requestLogger} from "./middleware/requestLogger.js";
 import {errorHandler} from "./middleware/errorHandler.js";
+import RemoteConfigService from "./services/RemoteConfigService.js";
 dotenv.config();
 
 supabaseAdmin.rpc("check_system_role").then(({ data, error }) => {
@@ -24,6 +25,9 @@ supabaseAdmin.rpc("check_system_role").then(({ data, error }) => {
 
 // Initialize Cron Jobs
 setupCleanupCron();
+
+//Setup Remote Config
+await RemoteConfigService.init()
 
 const app = express();
 const PORT = process.env.PORT || 5000;
