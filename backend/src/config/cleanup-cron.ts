@@ -1,11 +1,12 @@
 import cron from 'node-cron';
 import { supabaseAdmin } from './supabase.js';
+import { LogLevels, logService } from '../utils/logger.js';
 
 export const setupCleanupCron = () => {
     // Schedule to run every day at midnight
     cron.schedule('0 0 * * *', async () => {
     // cron.schedule('*/10 * * * * *', async () => {
-        console.log(`[${new Date().toISOString()}] Starting daily cleanup of recovery data...`);
+        logService("cleanup-cron", "setupCleanupCron", LogLevels.INFO, "Starting daily cleanup of recovery data...");
         const thirtyDaysAgo = new Date();
         thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
@@ -23,9 +24,9 @@ const cleanupRecords = async (thirtyDaysAgo: Date) =>{
         .select();
 
     if (dataRecoveryError) {
-        console.error(`[${new Date().toISOString()}] Error cleaning up recovery data:`, dataRecoveryError);
+        logService("cleanup-cron", "cleanupRecords", LogLevels.ERROR, "Error cleaning up recovery data", dataRecoveryError);
     } else {
-        console.log(`[${new Date().toISOString()}] Cleanup of recovery data complete. count: ${deletedRows.length} ${deletedRows.length>0 ? `data: ${JSON.stringify(deletedRows, null, 2)}` : ''}`);
+        logService("cleanup-cron", "cleanupRecords", LogLevels.INFO, `Cleanup of recovery data complete. count: ${deletedRows.length}`, deletedRows.length > 0 ? deletedRows : undefined);
     }
     //Update Log Status
     const ids = deletedRows ? deletedRows.map( data => data.delete_log_id) : []
@@ -36,9 +37,9 @@ const cleanupRecords = async (thirtyDaysAgo: Date) =>{
         .select()
 
     if (logUpdateError) {
-        console.error(`[${new Date().toISOString()}] Error updating log status:`, logUpdateError);
+            logService("cleanup-cron", "cleanupColumn", LogLevels.ERROR, "Error updating log status", logUpdateError);
     } else {
-        console.log(`[${new Date().toISOString()}] Log updated successfully. count: ${updatedLogs.length} ${updatedLogs.length>0 ? `data: ${JSON.stringify(updatedLogs, null, 2)}` : ''}`);
+        logService("cleanup-cron", "cleanupRecords", LogLevels.INFO, `Log updated successfully. count: ${updatedLogs.length}`, updatedLogs.length > 0 ? updatedLogs : undefined);
     }
 }
 
@@ -50,12 +51,12 @@ const cleanupColumn = async (thirtyDaysAgo: Date) => {
         .lt('deactivated_at', thirtyDaysAgo.toISOString())
 
     if(deactivatedColumnQueryError) {
-        console.error(`[${new Date().toISOString()}] Fail to query delete columns: `, deactivatedColumn);
+        logService("cleanup-cron", "cleanupColumn", LogLevels.ERROR, "Fail to query delete columns", deactivatedColumnQueryError);
     }
     if(deactivatedColumn) {
         const columnNames = deactivatedColumn.map(item => item.column_name)
 
-        console.log(`[${new Date().toISOString()}] Columns to be removed: ${columnNames}`);
+        logService("cleanup-cron", "cleanupColumn", LogLevels.INFO, `Columns to be removed: ${columnNames}`);
 
         //Update Log Status
         const labels = deactivatedColumn ? deactivatedColumn.map( data => data.label) : []
@@ -66,9 +67,9 @@ const cleanupColumn = async (thirtyDaysAgo: Date) => {
             .select()
 
         if (logUpdateError) {
-            console.error(`[${new Date().toISOString()}] Error updating log status:`, logUpdateError);
+        logService("cleanup-cron", "cleanupRecords", LogLevels.ERROR, "Error updating log status", logUpdateError);
         } else {
-            console.log(`[${new Date().toISOString()}] Log updated successfully. \ncount: ${updatedLogs.length} ${updatedLogs.length>0 ? `\ndata: \n${JSON.stringify(updatedLogs,null, 2)}` : ''}`);
+            logService("cleanup-cron", "cleanupColumn", LogLevels.INFO, `Log updated successfully. count: ${updatedLogs.length}`, updatedLogs.length > 0 ? updatedLogs : undefined);
         }
 
         columnNames.map(async (colName) => {
@@ -77,9 +78,9 @@ const cleanupColumn = async (thirtyDaysAgo: Date) => {
             })
 
             if (columnDeletionError) {
-                console.error(`[${new Date().toISOString()}] Error cleaning up deactivated column: `, colName, ' Error: ' ,columnDeletionError);
+                logService("cleanup-cron", "cleanupColumn", LogLevels.ERROR, `Error cleaning up deactivated column: ${colName}`, columnDeletionError);
             } else {
-                console.log(`[${new Date().toISOString()}] Column deleted permanently: `, colName);
+                logService("cleanup-cron", "cleanupColumn", LogLevels.INFO, `Column deleted permanently: ${colName}`);
             }
         })
     }

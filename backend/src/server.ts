@@ -13,13 +13,14 @@ import {supabaseAdmin} from "./config/supabase.js";
 import {requestLogger} from "./middleware/requestLogger.js";
 import {errorHandler} from "./middleware/errorHandler.js";
 import RemoteConfigService from "./services/RemoteConfigService.js";
+import { LogLevels, logService } from "./utils/logger.js";
 dotenv.config();
 
 supabaseAdmin.rpc("check_system_role").then(({ data, error }) => {
     if (error) {
-        console.error("RPC Error:", error);
+        logService("server", "checkSystemRole", LogLevels.ERROR, "RPC Error", error);
     } else {
-        console.log("Current active system role:", data);
+        logService("server", "checkSystemRole", LogLevels.INFO, "Current active system role", data);
     }
 });
 
@@ -52,5 +53,5 @@ app.get("/", (req, res) => {
 
 
 app.listen(PORT, () => {
-    console.log(`server running on port: ${PORT}`);
+    logService("server", "listen", LogLevels.INFO, `server running on port: ${PORT}`);
 });
