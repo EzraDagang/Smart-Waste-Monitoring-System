@@ -1,9 +1,10 @@
 import { supabaseAdmin } from "../config/supabase.js";
 import {LogLevels, logService} from "../utils/logger.js";
 import {ApplicationError} from "../utils/applicationError.js";
+import type {AnalyzationResult} from "../types/ai.js";
 const AI_SERVICE_API_BASE_URL = process.env.AI_SERVICE_API_BASE_URL + "/anomaly-detection"
 
-export class AIService {
+class AIService {
 
     private async handleResponseError(response: Response, defaultMsg: string): Promise<never>{
         let errorMessage = defaultMsg;
@@ -83,7 +84,7 @@ export class AIService {
     }
 
 
-    async analyzeData(data: any) {
+    async analyzeData(data: any): Promise<AnalyzationResult[]> {
         const url = AI_SERVICE_API_BASE_URL + "/analyze";
 
         logService('AIService', 'analyzeData', LogLevels.DEBUG, "Sending data to AI service for anomaly evaluation", { payload: data });
@@ -103,7 +104,7 @@ export class AIService {
                 throw appError;
             }
 
-            const result = await response.json();
+            const result = await response.json() as AnalyzationResult[];
             logService('AIService', 'analyzeData', LogLevels.INFO, "Data analysis complete", { result });
             return result;
 

@@ -1,7 +1,7 @@
 // GET endpoint to fetch submission details by ID
 import express from "express";
 let router = express.Router()
-import submissionServices from "../services/submission-services.js"
+import submissionServices from "../services/submissionService.js"
 
 router.put("/:id/status", async (req, res) => {
     try {

@@ -2,6 +2,8 @@ import {supabaseAdmin} from "../config/supabase.js";
 import AuditService from "./auditService.js";
 import type {WasteSubmission} from "../types/DTO/waste-dto.js";
 import {LogLevels, logService} from "../utils/logger.js";
+import AIService from "./AIService.js";
+import {ApplicationError} from "../utils/applicationError.js";
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
     logService("DataManagementService",method, level, message, data)
@@ -65,28 +67,58 @@ class DataManagementService {
         return { data, total: count || 0 };
     }
 
-    async addData(newData: WasteSubmission, performedBy: string = 'System') {
-        const dataToInsert = {
-            ...newData,
+    async addData(newData: WasteSubmission | WasteSubmission[] , performedBy: string = 'System') {
+        const dataArray = Array.isArray(newData) ? newData : [newData];
+
+        const processedData = dataArray.map((data) => ({
+            ...data,
             submitted_by: performedBy || 'System',
-            status: newData.status || 'Approved'
-        };
-        log('addData', LogLevels.DEBUG, 'Adding new data', JSON.stringify(dataToInsert));
-        const { data, error } = await supabaseAdmin
+            status: data.status || 'Approved'
+        }));
+
+        log('addData', LogLevels.DEBUG, 'Adding new data', JSON.stringify(processedData));
+        const { data: insertedData, error: insertError } = await supabaseAdmin
             .from('waste_submissions')
-            .insert([dataToInsert])
-            .select();
-        if (error) {
-            log('addData', LogLevels.ERROR, 'Error inserting data', error);
-            throw error;
+            .insert(processedData)
+            .select()
+        if (insertError) {
+            const appError = ApplicationError.fromCaughtError(insertError, "Unexpected error occurred when inserting data")
+            log('addData', LogLevels.ERROR, 'Error inserting data', appError);
+            throw appError;
         }
+        const ids = insertedData.map(d => d.id);
         await AuditService.logAction({
             performed_by: performedBy,
             action_type: 'INSERT',
-            record_id: data[0].id
+            record_id: ids
         });
-        log('addData', LogLevels.DEBUG, 'Successfully added data', { id: data[0].id });
-        return data[0];
+        log('addData', LogLevels.DEBUG, 'Successfully added data', { id: insertedData[0].id });
+
+        const analyzationResult = await AIService.analyzeData(insertedData);
+        insertedData.forEach(d => {
+            const r = analyzationResult.find(a => a.id === d.id);
+            if(r){
+                d.is_anomaly = r.is_anomaly
+                d.anomaly_reason = r.reasons
+                if (r.is_anomaly) {
+                    log('addData', LogLevels.WARN, `Anomaly detected for record ${d.id}`, { reasons: r.reasons });
+                }
+            }
+        })
+
+        for (const d of insertedData) {
+            const { error: updateAnomalyError } = await supabaseAdmin
+                .from('waste_submissions')
+                .update({ is_anomaly: d.is_anomaly, anomaly_reason: d.anomaly_reason })
+                .eq('id', d.id);
+            if (updateAnomalyError) {
+                const appError = ApplicationError.fromCaughtError(updateAnomalyError, "Unexpected error occurred when updating anomaly data")
+                log('addData', LogLevels.ERROR, 'Error updating anomaly data', appError);
+                throw appError;
+            }
+        }
+
+        return insertedData;
     }
 
     async updateData(id: string, updatedData: Partial<WasteSubmission>, performedBy: string = 'System') {

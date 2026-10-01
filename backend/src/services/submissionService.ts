@@ -1,28 +1,31 @@
 import { supabaseAdmin } from "../config/supabase.js";
 import type {WasteSubmission} from "../types/DTO/waste-dto.js";
 import AuditService from "./auditService.js";
+import AIService from "./AIService.js";
 import {LogLevels, logService} from "../utils/logger.js";
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
     logService("SubmissionServices", method, level, message, data)
 };
 
-class SubmissionServices {
+class SubmissionService {
 
-    async submitData(data: Omit<WasteSubmission, 'id' | 'status' | 'reviewed_by'> & { date?: string }, performedBy: string = 'System') {
-        log('submitData', LogLevels.DEBUG, 'Submitting data to database', data);
+    async submitData(data: (Omit<WasteSubmission, 'id' | 'status' | 'reviewed_by'> & { date?: string }) | (Omit<WasteSubmission, 'id' | 'status' | 'reviewed_by'> & { date?: string })[], performedBy: string = 'System') {
+        const dataArray = Array.isArray(data) ? data : [data];
 
-        const submissionWithMetadata = {
-            ...data,
-            date: data.date || new Date().toISOString().split('T')[0],
+        const processedData = dataArray.map((item) => ({
+            ...item,
+            date: item.date || new Date().toISOString().split('T')[0],
             status: 'Pending',
             reviewed_by: null,
             submitted_by: performedBy
-        };
+        }));
+
+        log('submitData', LogLevels.DEBUG, 'Submitting data to database', processedData);
 
         const { data: insertedData, error } = await supabaseAdmin
             .from('waste_submissions')
-            .insert([submissionWithMetadata])
+            .insert(processedData)
             .select();
 
         if (error) {
@@ -30,14 +33,38 @@ class SubmissionServices {
             throw error;
         }
 
+        const analyzationResult = await AIService.analyzeData(insertedData);
+        insertedData.forEach(d => {
+            const r = analyzationResult.find(a => a.id === d.id);
+            if(r){
+                d.is_anomaly = r.is_anomaly
+                d.anomaly_reason = r.reasons
+                if (r.is_anomaly) {
+                    log('submitData', LogLevels.WARN, `Anomaly detected for record ${d.id}`, { reasons: r.reasons });
+                }
+            }
+        })
+
+        for (const d of insertedData) {
+            const { error: updateAnomalyError } = await supabaseAdmin
+                .from('waste_submissions')
+                .update({ is_anomaly: d.is_anomaly, anomaly_reason: d.anomaly_reason })
+                .eq('id', d.id);
+            if (updateAnomalyError) {
+                log('submitData', LogLevels.ERROR, 'Error updating anomaly data', updateAnomalyError);
+                throw updateAnomalyError;
+            }
+        }
+
+        const ids = insertedData.map(d => d.id);
         await AuditService.logAction({
             performed_by: performedBy,
             action_type: 'INSERT',
-            record_id: insertedData[0].id
+            record_id: ids
         });
 
-        log('submitData', LogLevels.DEBUG, 'Successfully inserted data', { id: insertedData[0].id });
-        return { success: true, id: insertedData[0].id };
+        log('submitData', LogLevels.DEBUG, 'Successfully inserted data', { ids });
+        return { success: true, ids };
     }
 
     async updateStatus(id: string, status: 'Approved' | 'Rejected', performedBy: string = 'System') {
@@ -184,4 +211,4 @@ class SubmissionServices {
     }
 }
 
-export default new SubmissionServices();
+export default new SubmissionService();
