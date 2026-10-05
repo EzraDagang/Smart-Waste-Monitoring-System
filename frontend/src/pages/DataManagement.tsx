@@ -4,8 +4,6 @@ import {getColumnConfig, toggleFormConfig} from '../services/configService.ts';
 import {useNotification} from '../context/NotificationContext';
 import {type FieldConfig, type ColumnType, formatFieldType, fieldConfigAPIListTODataList} from "../types/FieldConfig.ts";
 
-const NON_EDITABLE_FIELDS = ['id','batch_id', 'created_at', 'updated_at', 'reviewed_by', 'submitted_by', 'data_resource'];
-
 const DataManagement = () => {
 
     const { showToast, showModal } = useNotification();
@@ -130,14 +128,7 @@ const DataManagement = () => {
     const getAllFields = () => {
         return [
             { key: 'index', label: '#' },
-            { key: 'id', label: 'ID' },
-            { key: 'batch_id', label: 'Batch' },
-            { key: 'created_at', label: 'Created At'},
-            { key: "updated_at", label: 'Last Updated' },
                 ...fieldConfigs,
-            { key: 'data_resource', label: 'Data Resource' },
-            { key: 'reviewed_by', label: 'Reviewed By' },
-            { key: 'submitted_by', label: 'Submitted By' },
             { key: 'actions', label: 'Actions' },
         ];
     }
@@ -279,7 +270,7 @@ const DataManagement = () => {
     };
 
     const handleCellDoubleClick = (id: string, field: FieldConfig, value: string) => {
-        if (NON_EDITABLE_FIELDS.includes(field.key) || isSubmitting) return;
+        if (!field.isEditable || isSubmitting) return;
         setEditingCell({ id, field });
         setEditValue(value);
     };
@@ -497,12 +488,12 @@ const DataManagement = () => {
 
         return (
             <div
-                onDoubleClick={() => !NON_EDITABLE_FIELDS.includes(column.key) && handleCellDoubleClick(item.id, column, cellValue ?? '')}
+                onDoubleClick={() => handleCellDoubleClick(item.id, column, cellValue ?? '')}
                 style={{
                     minHeight: '1.5rem',
                     width: '100%',
                     display: 'block',
-                    cursor: NON_EDITABLE_FIELDS.includes(column.key) ? 'default' : 'pointer'
+                    cursor: column.isEditable ? 'pointer' : "default"
                 }}
             >
                 {column.key=="updated_at" || column.key=="created_at" ? isoStringFormattedDateTime(displayValue) : displayValue}

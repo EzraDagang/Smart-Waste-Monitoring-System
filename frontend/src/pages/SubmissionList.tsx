@@ -1,6 +1,58 @@
 import { Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
-import { fetchPendingSubmissions } from '../services/submissionService.ts';
+import { fetchPendingSubmissions, getAnomaliesBySubmissionId } from '../services/submissionService.ts';
+import {FontAwesomeIcon} from "@fortawesome/react-fontawesome";
+import {faCircleExclamation} from "@fortawesome/free-solid-svg-icons";
+
+const AnomalyBadge = ({ submissionId}: { submissionId: string; isAnomaly?: boolean }) => {
+    const [anomalyCount, setAnomalyCount] = useState<number>(0);
+    const [isAnomaly, setIsAnomaly] = useState<boolean>(false);
+    useEffect(() => {
+        getAnomaliesBySubmissionId(submissionId)
+            .then(anomalies => {
+                console.log("anomalies", anomalies)
+                setIsAnomaly(anomalies.length>0);
+                setAnomalyCount(anomalies.length)
+            })
+            .catch(() => {});
+    }, [submissionId, isAnomaly]);
+
+    if (isAnomaly === undefined || isAnomaly === false) return (
+        <div>No Anomaly</div>
+    );
+
+    const tooltipText = `${anomalyCount} anomaly${anomalyCount !== 1 ? 'ies' : 'y'} detected`;
+
+    return (
+        <span style={{ position: 'absolute', top: '0.75rem', right: '1rem', cursor: 'help' }}>
+            <FontAwesomeIcon icon={faCircleExclamation} style={{ color: '#ef4444', fontSize: '1.25rem' }} />
+            <span style={{
+                position: 'absolute',
+                top: '100%',
+                right: '0',
+                marginTop: '0.25rem',
+                padding: '0.25rem 0.5rem',
+                backgroundColor: '#dc2626',
+                color: '#fff',
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                borderRadius: '0.25rem',
+                whiteSpace: 'nowrap',
+                opacity: 0,
+                pointerEvents: 'none',
+                transition: 'opacity 0.1s',
+                zIndex: 10,
+            }}>
+                {tooltipText}
+            </span>
+            <style>{`
+                span[style*="cursor: help"]:hover > span:last-of-type {
+                    opacity: 1 !important;
+                }
+            `}</style>
+        </span>
+    );
+};
 
 export const SubmissionList = () => {
     const [pending, setPending] = useState<any[]>([]);
@@ -8,6 +60,11 @@ export const SubmissionList = () => {
     useEffect(() => {
         fetchSubmissions();
     }, []);
+
+    useEffect(() => {
+
+    })
+
 
     const fetchSubmissions = async () => {
         try {
@@ -32,13 +89,18 @@ export const SubmissionList = () => {
                         className="dashboard-card"
                         style={{
                             padding: '1.5rem 2rem',
-                            borderRadius: '1.5rem', // Creates the rounded "Flow State" shape
-                            backgroundColor: 'var(--card)', // Adapts to light/dark mode automatically
+                            borderRadius: '1.5rem',
+                            backgroundColor: 'var(--card)',
                             border: '1px solid var(--border)',
                             boxShadow: 'var(--shadow)',
-                            marginBottom: 10
+                            marginBottom: 10,
+                            position: 'relative',
                         }}
                     >
+                        <AnomalyBadge
+                            submissionId={item.id}
+                        />
+
                         {/* Info Section */}
                         <div className="d-flex gap-4 gap-md-5 align-items-center ms-2">
                             {/* ID Box */}

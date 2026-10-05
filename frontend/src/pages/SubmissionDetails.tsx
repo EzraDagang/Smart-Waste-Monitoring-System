@@ -3,6 +3,8 @@ import { useState, useEffect } from 'react';
 import { getSubmissionById, updateSubmissionStatus, getBatchSubmissions } from '../services/submissionService.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
 
 export const SubmissionDetails = () => {
     const { user } = useAuth();
@@ -93,7 +95,12 @@ export const SubmissionDetails = () => {
                         <tbody>
                             {submissions.map((sub, idx) => (
                                 <tr key={sub.id || idx}>
-                                    <td>{sub.date}</td>
+                                    <td>
+                                        {sub.date}
+                                         {sub.is_anomaly && sub.anomaly_reason?.map((reason: string, idx: number) => (
+                                             <FontAwesomeIcon key={idx} icon={faCircleExclamation} style={{ color: '#f59e0b', marginLeft: '0.25rem', cursor: 'help' }} title={reason} />
+                                         ))}
+                                    </td>
                                     <td>{sub.main_collection_area}</td>
                                     <td>{sub.wet_waste_mix}</td>
                                     <td>{sub.dry_waste_landscape}</td>
@@ -133,7 +140,12 @@ export const SubmissionDetails = () => {
                                                 ))}
                                             </ul>
                                         ) : (
-                                            String(value)
+                                            <>
+                                                {String(value)}
+                                                {key === 'is_anomaly' && value === true && submissions[0].anomaly_reason?.map((reason: string, idx: number) => (
+                                                    <FontAwesomeIcon key={idx} icon={faCircleExclamation} style={{ color: '#f59e0b', marginLeft: '0.5rem', cursor: 'help' }} title={reason} />
+                                                ))}
+                                            </>
                                         )}
                                     </td>
                                 </tr>

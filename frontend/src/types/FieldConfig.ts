@@ -4,6 +4,7 @@ export interface FieldConfigAPIResponse{
     type: string;
     is_in_form: boolean;
     is_deletable: boolean;
+    is_editable: boolean;
 }
 
 export interface FieldConfig {
@@ -13,6 +14,7 @@ export interface FieldConfig {
     formattedType?: FormattedColumnType
     isInForm?: boolean;
     isDeletable?: boolean;
+    isEditable?: boolean;
 }
 
 export type ColumnType = 'date' | 'numeric' | 'text' |'integer' | 'boolean'
@@ -27,6 +29,7 @@ export const fieldConfigAPIListTODataList = (config: FieldConfigAPIResponse[]): 
         formattedType: formatFieldType(d.type as FieldConfig['type']),
         isInForm: d.is_in_form,
         isDeletable: d.is_deletable,
+        isEditable: d.is_editable
     }));
 };
 

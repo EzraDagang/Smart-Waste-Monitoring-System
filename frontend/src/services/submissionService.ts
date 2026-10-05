@@ -1,3 +1,5 @@
+import {getAuthHeaders} from "./authService.ts";
+
 const API_BASE_URL = 'http://localhost:5000/api';
 
 export const updateSubmissionStatus = async (id: string, status: 'Approved' | 'Rejected', userEmail?: string) => {
@@ -65,6 +67,16 @@ export const getBatchSubmissions = async (batchId: string) => {
     const response = await fetch(`${API_BASE_URL}/submissions/batch/${batchId}`);
     if (!response.ok) {
         throw new Error('Failed to fetch batch submissions');
+    }
+    return response.json();
+};
+
+export const getAnomaliesBySubmissionId = async (submissionId: string) => {
+    const response = await fetch(`${API_BASE_URL}/submission-anomalies/submission/${submissionId}`,{
+        headers: await getAuthHeaders()
+    });
+    if (!response.ok) {
+        throw new Error('Failed to fetch anomalies');
     }
     return response.json();
 };
