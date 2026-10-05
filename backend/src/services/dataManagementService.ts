@@ -4,6 +4,7 @@ import type {WasteSubmission} from "../types/DTO/waste-dto.js";
 import {LogLevels, logService} from "../utils/logger.js";
 import AIService from "./AIService.js";
 import {ApplicationError} from "../utils/applicationError.js";
+import submissionAnomalyService from "./submissionAnomalyService.js";
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
     logService("DataManagementService",method, level, message, data)
@@ -95,26 +96,21 @@ class DataManagementService {
         log('addData', LogLevels.DEBUG, 'Successfully added data', { id: insertedData[0].id });
 
         const analyzationResult = await AIService.analyzeData(insertedData);
-        insertedData.forEach(d => {
-            const r = analyzationResult.find(a => a.id === d.id);
-            if(r){
-                d.is_anomaly = r.is_anomaly
-                d.anomaly_reason = r.reasons
-                if (r.is_anomaly) {
-                    log('addData', LogLevels.WARN, `Anomaly detected for record ${d.id}`, { reasons: r.reasons });
-                }
-            }
-        })
-
         for (const d of insertedData) {
-            const { error: updateAnomalyError } = await supabaseAdmin
-                .from('waste_submissions')
-                .update({ is_anomaly: d.is_anomaly, anomaly_reason: d.anomaly_reason })
-                .eq('id', d.id);
-            if (updateAnomalyError) {
-                const appError = ApplicationError.fromCaughtError(updateAnomalyError, "Unexpected error occurred when updating anomaly data")
-                log('addData', LogLevels.ERROR, 'Error updating anomaly data', appError);
-                throw appError;
+            const r = analyzationResult.find(a => a.id === d.id);
+            if (r && r.is_anomaly) {
+                d.is_anomaly = true;
+                d.anomaly_reason = r.anomalies.map(a => a.reason).join(', ');
+                log('addData', LogLevels.WARN, `Anomaly detected for record ${d.id}`, { anomalies: r.anomalies });
+
+                for (const anomaly of r.anomalies) {
+                    await submissionAnomalyService.insert({
+                        submission_id: d.id,
+                        column_name: anomaly.column,
+                        status: 'ACTIVE',
+                        reason: anomaly.reason
+                    });
+                }
             }
         }
 

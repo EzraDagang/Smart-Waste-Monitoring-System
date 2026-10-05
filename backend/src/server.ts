@@ -9,6 +9,7 @@ import dataManagementRouter from "./routes/dataManagementRouter.js";
 import auditRouter from "./routes/auditRouter.js";
 import configRouter from "./routes/configRouter.js";
 import AIRouter from "./routes/AIRouter.js";
+import submissionAnomalyRouter from "./routes/submissionAnomalyRouter.js";
 import {supabaseAdmin} from "./config/supabase.js";
 import {requestLogger} from "./middleware/requestLogger.js";
 import {errorHandler} from "./middleware/errorHandler.js";
@@ -41,6 +42,7 @@ app.use( "/api/data-management/", dataManagementRouter);
 app.use( "/api/audit/", auditRouter);
 app.use( "/api/config/", configRouter);
 app.use( "/api/ai-service", AIRouter);
+app.use("/api/submission-anomalies", submissionAnomalyRouter);
 app.use(errorHandler);
 
 // Routes
