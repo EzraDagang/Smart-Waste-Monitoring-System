@@ -1,19 +1,10 @@
-import { supabase } from '../config/supabaseClient';
+import {getAuthHeaders} from "./authService.ts";
 
 const API_BASE_URL = 'http://localhost:5000/api/users';
 
 /**
  * Helper to get the current session token for authorized requests
  */
-const getAuthHeaders = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    const token = session?.access_token;
-    
-    return {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`
-    };
-};
 
 export const fetchAllAccounts = async () => {
     const headers = await getAuthHeaders();

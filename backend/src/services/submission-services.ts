@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "../config/supabase.js";
 import type {WasteSubmission} from "../types/DTO/waste-dto.js";
-import AuditService from "./audit-service.js";
+import AuditService from "./auditService.js";
 
 const log = (method: string, level: 'INFO' | 'ERROR', message: string, data?: any) => {
     console.log(`[${new Date().toISOString()}] [SubmissionServices.${method}] [${level}] - ${message} ${data ? '| Data: ' + JSON.stringify(data) : ''}`);

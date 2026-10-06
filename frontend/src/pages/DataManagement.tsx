@@ -1,56 +1,33 @@
-import { useState, useEffect, useCallback } from 'react';
-import { getAllData, deleteData, updateData, deleteMultipleData, addData } from '../services/dataManagementService.ts';
-import { getConfig, updateConfig } from '../services/configService.ts';
-import { useAuth } from '../context/AuthContext.tsx';
-import { useNotification } from '../context/NotificationContext';
-//TODO: Bug-Register Audit multiple times if press enter.
-const ALL_FIELDS = [
-    { value: 'date', label: 'Date', type: 'date' },
-    { value: 'wet_waste_mix', label: 'Wet Waste Mix', type: 'number' },
-    { value: 'dry_waste_landscape', label: 'Dry Waste Landscape', type: 'number' },
-    { value: 'food_waste_compost_open_air', label: 'Food Waste (Compost)', type: 'number' },
-    { value: 'food_waste_anaerobic_digestion', label: 'Food Waste (Anaerobic)', type: 'number' },
-    { value: 'green_waste_compost_open_air', label: 'Green Waste (Compost)', type: 'number' },
-    { value: 'textile_waste_recycled_reused', label: 'Textile Waste', type: 'number' },
-    { value: 'waste_separated_collected', label: 'Waste Separated', type: 'number' },
-    { value: 'used_cooking_oil', label: 'Used Cooking Oil', type: 'number' },
-    { value: 'aerobic_composting', label: 'Aerobic Compost', type: 'number' },
-    { value: 'anaerobic_composting', label: 'Anaerobic Compost', type: 'number' },
-    { value: 'waste_composted', label: 'Waste Composted', type: 'number' },
-    { value: 'waste_to_landfill', label: 'Waste to Landfill', type: 'number' },
-    { value: 'main_disposal_method', label: 'Disposal Method', type: 'text' },
-    { value: 'main_collection_area', label: 'Collection Area', type: 'text' },
-    { value: 'data_resource', label: 'Resource', type: 'text' },
-];
+import {useCallback, useEffect, useState} from 'react';
+import {addData, deleteData, deleteMultipleData, getAllData, updateData, addColumn, deleteColumn} from '../services/dataManagementService.ts';
+import {getColumnConfig, toggleFormConfig} from '../services/configService.ts';
+import {useNotification} from '../context/NotificationContext';
+import {type FieldConfig, type ColumnType, formatFieldType, fieldConfigAPIListTODataList} from "../types/FieldConfig.ts";
 
-const COLUMNS = [
-    { key: 'index', label: '#' },
-    { key: 'id', label: 'ID' },
-    ...ALL_FIELDS.map(f => ({ key: f.value, label: f.label })),
-    { key: 'reviewed_by', label: 'Reviewed By' },
-    { key: 'submitted_by', label: 'Submitted By' },
-    { key: 'actions', label: 'Actions' },
-];
+const NON_EDITABLE_FIELDS = ['id','batch_id', 'created_at', 'updated_at', 'reviewed_by', 'submitted_by', 'data_resource'];
 
-const NON_EDITABLE_FIELDS = ['id', 'date', 'reviewed_by', 'submitted_by'];
+const DataManagement = () => {
 
-export const DataManagement = () => {
-    const { user } = useAuth();
+    const { showToast, showModal } = useNotification();
     const [activeTab, setActiveTab] = useState<'data' | 'config'>('data');
-    const [config, setConfig] = useState<Record<string, boolean>>({});
     const [data, setData] = useState<any[]>([]);
     const [filteredData, setFilteredData] = useState<any[]>([]);
     const [filters, setFilters] = useState<{ field: string; operator: string; value: string }[]>([]);
-    const [editingCell, setEditingCell] = useState<{ id: string; field: string } | null>(null);
+    const [editingCell, setEditingCell] = useState<{ id: string; field: FieldConfig } | null>(null);
     const [editValue, setEditValue] = useState<string>('');
     const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
-    const [modalConfig, setModalConfig] = useState<{ isOpen: boolean, action: 'edit' | 'delete' | 'deleteMultiple', data: any, message: string } | null>(null);
+    const [modalConfig, setModalConfig] = useState<{ isOpen: boolean, action: 'edit' | 'delete' | 'deleteMultiple' | 'deleteColumn', data?: any, message: string } | null>(null);
     const [countdown, setCountdown] = useState(3);
     const [isInsertModalOpen, setIsInsertModalOpen] = useState(false);
     const [newRowData, setNewRowData] = useState<any>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
-
+    const [isConfigLoaded, setIsConfigLoaded] = useState(false);
+    const [fieldConfigs, setFieldConfigs] = useState<FieldConfig[]>([])
+    const [isAddColumnModalOpen, setIsAddColumnModalOpen] = useState(false);
+    const [isDeleteColumnModalOpen, setIsDeleteColumnModalOpen] = useState(false);
+    const [newColumnConfig, setNewColumnConfig] = useState({colLabel: '', colType: 'text' as ColumnType , defaultValue: ""});
+    const [selectedColumnToDelete, setSelectedColumnToDelete] = useState('');
     // Pagination State
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
@@ -61,42 +38,62 @@ export const DataManagement = () => {
     const openInsertModal = () => {
         const defaults: any = {};
         const currentDate = new Date().toISOString().split('T')[0];
-        ALL_FIELDS.forEach(field => {
-            if (field.value === 'date') defaults[field.value] = currentDate;
-            else if (field.type === 'number') defaults[field.value] = 0;
-            else defaults[field.value] = '';
+        fieldConfigs.forEach(field => {
+            if (field.type === 'boolean') defaults[field.key] = "True";
+            else if(field.formattedType == "date") defaults[field.key] = currentDate;
+            else if (field.formattedType === 'number') defaults[field.key] = 0;
+            else defaults[field.key] = '';
         });
         setNewRowData(defaults);
         setIsInsertModalOpen(true);
     };
 
-    useEffect(() => {
-        const DEFAULT_CONFIG = {
-            wet_waste_mix: true,
-            dry_waste_landscape: true,
-            food_waste_compost_open_air: true,
-            food_waste_anaerobic_digestion: true,
-            green_waste_compost_open_air: true,
-            textile_waste_recycled_reused: true,
-            waste_separated_collected: true,
-            used_cooking_oil: true,
-            aerobic_composting: true,
-            anaerobic_composting: true,
-            waste_composted: true,
-            waste_to_landfill: true,
-            main_collection_area: true,
-            main_disposal_method: true,
-        };
+    const openAddColumnModal = () => {
+        setNewColumnConfig({colLabel: '', colType: 'text', defaultValue: ""});
+        setIsAddColumnModalOpen(true);
+    };
 
-        getConfig('submissionForm')
-            .then(data => {
-                // Merge fetched data with defaults to ensure new fields are included
-                setConfig({ ...DEFAULT_CONFIG, ...data });
+// 3. Open Delete Column Modal with default selection set to the first column
+    const openDeleteColumnModal = () => {
+        if (fieldConfigs.length > 0) {
+            setSelectedColumnToDelete('');
+        } else {
+            setSelectedColumnToDelete('');
+        }
+        setIsDeleteColumnModalOpen(true);
+    };
+
+    // 4. Action Handlers to finalize changes
+    const handleAddColumn = async () => {
+        try {
+            if (!newColumnConfig.colLabel.trim()){
+                throw new Error("Please fill the column name")
+            }
+            await addColumn(newColumnConfig.colLabel, newColumnConfig.colType, newColumnConfig.defaultValue);
+            await loadFieldConfig()
+            setIsAddColumnModalOpen(false);
+            showToast(`Successfully added a new column: ${newColumnConfig.colLabel}`);
+            setNewColumnConfig({colLabel: '', colType: "text", defaultValue: ""})
+        }catch(error){
+            showModal({
+                title: "Fail to create column",
+                message: (error as Error).message,
+                type: "error"
             })
-            .catch(() => {
-                setConfig(DEFAULT_CONFIG);
-            });
-    }, []);
+        }
+
+    };
+
+    const doDeleteColumn = async() => {
+        if (!selectedColumnToDelete)
+            throw new Error("No column selected");
+
+        await deleteColumn(selectedColumnToDelete);
+        await loadFieldConfig()
+        setIsDeleteColumnModalOpen(false);
+    };
+
+
 
     useEffect(() => {
         let timer: any;
@@ -106,16 +103,57 @@ export const DataManagement = () => {
         return () => clearTimeout(timer);
     }, [modalConfig, countdown]);
 
+    const loadFieldConfig = useCallback(async () => {
+        try {
+            const data = await getColumnConfig();
+            const newColumnConfig: FieldConfig[] = fieldConfigAPIListTODataList(data);
+
+            setFieldConfigs(newColumnConfig);
+            setIsConfigLoaded(true);
+        } catch (error) {
+            console.error("Failed to fetch column config: ", error);
+        }
+    }, []);
+
+    //Fetch The config
+    useEffect(() => {
+        const fetchConfig = async () => {
+            await loadFieldConfig();
+        };
+        fetchConfig();
+    }, [loadFieldConfig]);
+
+    const getAllFields = () => {
+        return [
+            { key: 'index', label: '#' },
+            { key: 'id', label: 'ID' },
+            { key: 'batch_id', label: 'Batch' },
+            { key: 'created_at', label: 'Created At'},
+            { key: "updated_at", label: 'Last Updated' },
+                ...fieldConfigs,
+            { key: 'data_resource', label: 'Data Resource' },
+            { key: 'reviewed_by', label: 'Reviewed By' },
+            { key: 'submitted_by', label: 'Submitted By' },
+            { key: 'actions', label: 'Actions' },
+        ];
+    }
     const fetchData = useCallback(async () => {
-        const result = await getAllData(currentPage, pageSize, filters);
-        setData(result.data);
-        setTotalItems(result.total);
-        setFilteredData(result.data);
-    }, [currentPage, pageSize, filters]);
+
+        if(isConfigLoaded) {
+            const result = await getAllData(currentPage, pageSize, filters);
+            setData(result.data);
+            setTotalItems(result.total);
+            setFilteredData(result.data);
+        }
+    }, [currentPage, pageSize, filters, isConfigLoaded]);
+
 
     useEffect(() => {
-        fetchData();
-    }, [fetchData]);
+        const doFetchData = async () => {
+            await fetchData();
+        };
+        doFetchData();
+    }, [fetchData, fieldConfigs]);
 
     const handleInsert = async () => {
         if (isSubmitting) return;
@@ -123,25 +161,31 @@ export const DataManagement = () => {
         try {
             const dataToSubmit = {
                 ...newRowData,
-                date: new Date().toISOString().split('T')[0]
+                date: new Date().toISOString().split('T')[0],
+                data_resource: "Manual Entry"
             };
-            await addData(dataToSubmit, user?.email || 'System');
+            await addData(dataToSubmit);
             setNewRowData({});
             setIsInsertModalOpen(false);
+            showToast('Data inserted successfully!');
             await fetchData();
         } catch (error) {
             console.error("Error inserting data:", error);
+            showModal({
+                title: 'Insertion Failed',
+                message: 'Failed to insert data. Please try again.',
+                type: 'error'
+            });
         } finally {
             setIsSubmitting(false);
         }
     };
 
-    const toggleField = async (field: string) => {
-        const oldConfig = { ...config };
-        const newConfig = { ...config, [field]: !config[field] };
-        setConfig(newConfig);
+    const toggleField = async (colName: string) => {
         try {
-            await updateConfig('submissionForm', newConfig);
+            const fieldConfigAPIResponses = await toggleFormConfig(colName);
+            const newFieldConfig: FieldConfig[] = fieldConfigAPIListTODataList(fieldConfigAPIResponses)
+            setFieldConfigs(newFieldConfig);
             showToast('Configuration updated successfully!');
         } catch (error) {
             console.error("Error updating config:", error);
@@ -150,7 +194,6 @@ export const DataManagement = () => {
                 message: 'Failed to update configuration. Reverting change.',
                 type: 'error'
             });
-            setConfig(oldConfig);
         }
     };
 
@@ -167,14 +210,21 @@ export const DataManagement = () => {
         setIsSubmitting(true);
         try {
             switch (modalConfig.action) {
-                case 'edit': await updateData(modalConfig.data.id, modalConfig.data.updatedData, user?.email || 'System'); await fetchData(); break;
-                case 'delete': await deleteData(modalConfig.data.id, user?.email || 'System'); await fetchData(); break;
-                case 'deleteMultiple': await deleteMultipleData(modalConfig.data.ids, user?.email || 'System'); setSelectedIds([]); await fetchData(); break;
+                case 'edit': await updateData(modalConfig.data.id, modalConfig.data.updatedData); await fetchData(); break;
+                case 'delete': await deleteData(modalConfig.data.id); await fetchData(); break;
+                case 'deleteMultiple': await deleteMultipleData(modalConfig.data.ids); setSelectedIds([]); await fetchData(); break;
+                case 'deleteColumn' : await doDeleteColumn()
             }
+            showToast(`${modalConfig.action.charAt(0).toUpperCase() + modalConfig.action.slice(1)} completed successfully`);
             setModalConfig(null);
             setCountdown(3);
         } catch (error) {
             console.error("Error confirming action:", error);
+            showModal({
+                title: 'Action Failed',
+                message: `Failed to perform ${modalConfig.action}. ${(error as Error).message}`,
+                type: 'error'
+            });
         } finally {
             setIsSubmitting(false);
         }
@@ -183,10 +233,14 @@ export const DataManagement = () => {
     const handleCancel = () => { if (!isSubmitting) { setModalConfig(null); setCountdown(3); } };
     const handleDelete = (id: string) => setModalConfig({ isOpen: true, action: 'delete', data: { id }, message: `Are you sure you want to delete record ${id}?` });
     const handleDeleteSelected = () => setModalConfig({ isOpen: true, action: 'deleteMultiple', data: { ids: selectedIds }, message: `Are you sure you want to delete ${selectedIds.length} records?` });
+    const handleDeleteColumn = async() => {
+        const columnLabel = fieldConfigs.find(f => f.key == selectedColumnToDelete)?.label;
+        setModalConfig({ isOpen: true, action: 'deleteColumn', message: `Are you sure you want to delete column with name ${columnLabel}?`
+        });}
 
     const handleEditSave = async (id: string, field: string) => {
         if (isSubmitting || !editingCell) return;
-        
+
         const itemToUpdate = data.find(item => item.id === id);
         if (!itemToUpdate) {
             setEditingCell(null);
@@ -195,14 +249,14 @@ export const DataManagement = () => {
 
         // Determine if value actually changed (handling potential type mismatches)
         const oldValue = itemToUpdate[field];
-        const fieldConfig = ALL_FIELDS.find(f => f.value === field);
-        const isNumber = fieldConfig?.type === 'number';
+        const fieldConfig = fieldConfigs.find(f => f.key === field);
+        const isNumber = fieldConfig?.formattedType === 'number';
         const newValue = isNumber ? parseFloat(editValue) : editValue;
 
         if (oldValue !== newValue && !(isNumber && isNaN(newValue as number) && isNaN(oldValue as number))) {
             setIsSubmitting(true);
             try {
-                await updateData(id, { ...itemToUpdate, [field]: newValue }, user?.email || 'System');
+                await updateData(id, { ...itemToUpdate, [field]: newValue });
 
                 // Update local state directly to prevent re-fetch and maintain row order
                 const updatedData = data.map(item => item.id === id ? { ...item, [field]: newValue } : item);
@@ -215,53 +269,241 @@ export const DataManagement = () => {
                 setIsSubmitting(false);
             }
         }
-        
+
         setEditingCell(null);
         setEditValue('');
     };
 
-    const handleCellDoubleClick = (id: string, field: string, value: string) => {
-        if (NON_EDITABLE_FIELDS.includes(field) || isSubmitting) return;
+    const handleCellDoubleClick = (id: string, field: FieldConfig, value: string) => {
+        if (NON_EDITABLE_FIELDS.includes(field.key) || isSubmitting) return;
         setEditingCell({ id, field });
         setEditValue(value);
     };
 
     const addFilter = () => setFilters([...filters, { field: '', operator: '', value: '' }]);
-    const updateFilter = (index: number, key: string, value: string) => {
+
+    //Method to update the filters basad on the type, Field, Operator, Value
+    const updateFilter = (index: number, filterInputType: string, input: string) => {
         const newFilters = [...filters];
-        (newFilters[index] as any)[key] = value;
-        if (key === 'field') {
+        (newFilters[index] as any)[filterInputType] = input;
+        //Resets the filter if the user change the field name
+        if (filterInputType === 'field') {
             newFilters[index].operator = '';
             newFilters[index].value = '';
         }
         setFilters(newFilters);
+        if (filterInputType === 'value'){
+            setCurrentPage(1);
+        }
     };
+
     const removeFilter = (index: number) => setFilters(filters.filter((_, i) => i !== index));
 
-    const renderCellContent = (item: any, column: typeof COLUMNS[0], index: number) => {
+    const isoStringFormattedDateTime = (isoString : string) => {
+        const date = new Date(isoString);
+        // Readable Date + Time (e.g., "Sep 12, 2026, 4:28 AM")
+        return new Intl.DateTimeFormat('en-US', {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+        }).format(date)
+    }
+
+    const mainCollectionAreaOptions = () => {
+        return (
+            <>
+                <option value="">Select Area</option>
+                <option value="1st Residential College (Kolej Kediaman Tuanku Abdul Rahman)">1st Residential College</option>
+                <option value="2nd Residential College (Kolej Kediaman Tuanku Bahiyah)">2nd Residential College</option>
+                <option value="3rd Residential College (Kolej Kediaman Tuanku Kurshiah)">3rd Residential College</option>
+                <option value="4th Residential College (Kolej Kediaman Bestari)">4th Residential College</option>
+                <option value="5th Residential College (Kolej Kediaman Dayasari)">5th Residential College</option>
+                <option value="6th Residential College (Kolej Kediaman Ibnu Sina)">6th Residential College</option>
+                <option value="7th Residential College (Kolej Kediaman Za'ba)">7th Residential College</option>
+                <option value="8th Residential College (Kolej Kediaman Kinabalu)">8th Residential College</option>
+                <option value="9th Residential College (Kolej Kediaman Tun Syed Zahiruddin)">9th Residential College</option>
+                <option value="10th Residential College (Kolej Kediaman Tun Ahmad Zaidi)">10th Residential College</option>
+                <option value="11th Residential College (Kolej Kediaman Ungku Aziz)">11th Residential College</option>
+                <option value="12th Residential College (Kolej Kediaman Raja Dr. Nazrin Shah)">12th Residential College</option>
+                <option value="13th Residential College (KK13)">13th Residential College</option>
+                <option value="Faculty of Computer Science and Information Technology (FCSIT/FSKTM)">Faculty of Computer Science and Information Technology</option>
+                <option value="Faculty of Engineering">Faculty of Engineering</option>
+                <option value="Faculty of Science">Faculty of Science</option>
+                <option value="Faculty of Medicine">Faculty of Medicine</option>
+                <option value="Faculty of Dentistry">Faculty of Dentistry</option>
+                <option value="Faculty of Pharmacy">Faculty of Pharmacy</option>
+                <option value="Faculty of Law">Faculty of Law</option>
+                <option value="Faculty of Business and Economics">Faculty of Business and Economics</option>
+                <option value="Faculty of Built Environment">Faculty of Built Environment</option>
+                <option value="Faculty of Arts and Social Sciences">Faculty of Arts and Social Sciences</option>
+                <option value="Faculty of Languages and Linguistics">Faculty of Languages and Linguistics</option>
+                <option value="Faculty of Education">Faculty of Education</option>
+                <option value="Academy of Islamic Studies">Academy of Islamic Studies</option>
+                <option value="Academy of Malay Studies">Academy of Malay Studies</option>
+                <option value="Centre for Foundation Studies (PASUM)">Centre for Foundation Studies</option>
+                <option value="Sports and Exercise Sciences Centre">Sports and Exercise Sciences Centre</option>
+                <option value="Cultural Centre (Pusat Kebudayaan)">Cultural Centre</option>
+                <option value="Universiti Malaya Centre for Continuing Education (UMCCeD)">Universiti Malaya Centre for Continuing Education</option>
+                <option value="Chancellery (Pansor)">Chancellery</option>
+                <option value="Universiti Malaya Medical Centre (UMMC/PPUM)">Universiti Malaya Medical Centre</option>
+                <option value="Main Library (Universiti Malaya Library)">Main Library</option>
+                <option value="Institute for Advanced Studies (IAS)">Institute for Advanced Studies</option>
+                <option value="Asia-Europe Institute (AEI)">Asia-Europe Institute</option>
+                <option value="International Institute of Public Policy and Management (INPUMA)">International Institute of Public Policy and Management</option>
+                <option value="Perdanasiswa Complex (Student Affairs Department/HEP)">Perdanasiswa Complex</option>
+                <option value="Dewan Tunku Canselor (DTC)">Dewan Tunku Canselor</option>
+                <option value="UM Arena Complex / Varsity Stadium">UM Arena Complex / Varsity Stadium</option>
+            </>
+        )
+    }
+    const mainDisposalAreaOptions = () => {
+        return (
+            <>
+                <option value="">Select Method</option>
+                <option value="Composting">Composting</option>
+                <option value="Anaerobic Digestion">Anaerobic Digestion</option>
+                <option value="Recycling">Recycling</option>
+                <option value="Landfill">Landfill</option>
+            </>
+        )
+    }
+
+    const renderCellContent = (item: any, column: typeof fieldConfigs[0], index: number) => {
         if (column.key === 'index') return (currentPage - 1) * pageSize + index + 1;
         if (column.key === 'actions') return <button className="btn-action btn-reject" onClick={() => handleDelete(item.id)} disabled={isSubmitting}>Delete</button>;
-        if (editingCell?.id === item.id && editingCell?.field === column.key) return (
-            <input 
-                value={editValue} 
-                onChange={(e) => setEditValue(e.target.value)} 
-                onBlur={() => !isSubmitting && handleEditSave(item.id, column.key)} 
-                onKeyDown={(e) => { 
-                    if (e.key === 'Enter') {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        handleEditSave(item.id, column.key); 
-                    }
-                    if (e.key === 'Escape') {
-                        setEditingCell(null);
-                        setEditValue('');
-                    }
-                }} 
-                autoFocus 
-                disabled={isSubmitting}
-            />
+
+        if (editingCell?.id === item.id && editingCell?.field.key === column.key) {
+            const type = editingCell?.field.formattedType ?? 'text'
+
+            if (editingCell?.field.type === "boolean") {
+                return (
+                    <select
+                        name={editingCell?.field.key}
+                        value={editValue}
+                        onChange={(e) => {
+                            const isTrue = e.target.value === 'true';
+                            setEditValue(String(isTrue));
+                        }}
+                        onBlur={() => {
+                            if (!isSubmitting) {
+                                handleEditSave(item.id, column.key);
+                            }
+                        }}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleEditSave(item.id, column.key);
+                            }
+                            if (e.key === 'Escape') {
+                                setEditingCell(null);
+                                setEditValue('');
+                            }
+                        }}
+                        autoFocus
+                        disabled={isSubmitting}
+                    >
+                        <option value="true">True</option>
+                        <option value="false">False</option>
+                    </select>
+                );
+            } else if (editingCell?.field.key === "main_collection_area") {
+                return (
+                    <select
+                        name={column.key}
+                        value={editValue}
+                        onChange={(e) => setEditValue(e.target.value)}
+                        onBlur={() => {
+                            if (!isSubmitting) handleEditSave(item.id, column.key);
+                        }}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleEditSave(item.id, column.key);
+                            }
+                            if (e.key === 'Escape') {
+                                setEditingCell(null);
+                                setEditValue('');
+                            }
+                        }}
+                        autoFocus
+                        disabled={isSubmitting}
+                    >
+                        {mainCollectionAreaOptions()}
+                    </select>
+                );
+            } else if (editingCell?.field.key === "main_disposal_method") {
+                return (
+                    <select
+                        name={column.key}
+                        value={editValue}
+                        onChange={(e) => setEditValue(e.target.value)}
+                        onBlur={() => {
+                            if (!isSubmitting) handleEditSave(item.id, column.key);
+                        }}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleEditSave(item.id, column.key);
+                            }
+                            if (e.key === 'Escape') {
+                                setEditingCell(null);
+                                setEditValue('');
+                            }
+                        }}
+                        autoFocus
+                        disabled={isSubmitting}
+                    >
+                        {mainDisposalAreaOptions()}
+                    </select>
+                );
+            } else {
+                return (
+                    <input
+                        value={editValue}
+                        type={type}
+                        onChange={(e) => setEditValue(e.target.value)}
+                        onBlur={() => !isSubmitting && handleEditSave(item.id, column.key)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleEditSave(item.id, column.key);
+                            }
+                            if (e.key === 'Escape') {
+                                setEditingCell(null);
+                                setEditValue('');
+                            }
+                        }}
+                        autoFocus
+                        disabled={isSubmitting}
+                        style={{
+                            width: "100%"
+                        }}
+                    />
+                );
+            }
+        }
+
+        const cellValue = item[column.key];
+        const displayValue = cellValue !== null && cellValue !== undefined && cellValue !== ''
+            ? String(cellValue)
+            : '\u00A0'; // Fallback to non-breaking space for empty values
+
+        return (
+            <div
+                onDoubleClick={() => !NON_EDITABLE_FIELDS.includes(column.key) && handleCellDoubleClick(item.id, column, cellValue ?? '')}
+                style={{
+                    minHeight: '1.5rem',
+                    width: '100%',
+                    display: 'block',
+                    cursor: NON_EDITABLE_FIELDS.includes(column.key) ? 'default' : 'pointer'
+                }}
+            >
+                {column.key=="updated_at" || column.key=="created_at" ? isoStringFormattedDateTime(displayValue) : displayValue}
+            </div>
         );
-        return <div onDoubleClick={() => !NON_EDITABLE_FIELDS.includes(column.key) && handleCellDoubleClick(item.id, column.key, item[column.key])}>{item[column.key]}</div>;
     };
 
     const startResizing = (e: React.MouseEvent, key: string) => {
@@ -277,26 +519,168 @@ export const DataManagement = () => {
         borderTop: 'none', borderLeft: 'none', borderRight: 'none', fontSize: '1rem', transition: 'all 0.2s ease'
     });
 
+
     return (
         <div className="dashboard-card" style={{ maxWidth: '100%', minWidth: 0 }}>
             {isInsertModalOpen && (
                 <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
                     <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '0.5rem', minWidth: '400px', maxHeight: '80vh', overflowY: 'auto' }}>
                         <h3>Insert New Row</h3>
-                        {ALL_FIELDS.filter(f => f.value !== 'date').map(field => (
-                            <div key={field.value} style={{ marginBottom: '1rem' }}>
+                        {fieldConfigs.map(field => (
+                            <div key={field.key} style={{ marginBottom: '1rem' }}>
                                 <label style={{ display: 'block' }}>{field.label}</label>
-                                <input 
-                                    type={field.type} 
-                                    value={newRowData[field.value] ?? ''}
-                                    onChange={(e) => setNewRowData({ ...newRowData, [field.value]: field.type === 'number' ? parseFloat(e.target.value) : e.target.value })} 
-                                    style={{ width: '100%', padding: '0.5rem' }} 
-                                />
+                                {field.key === 'main_disposal_method' ? (
+                                    <select
+                                        value={newRowData[field.key] ?? ''}
+                                        onChange={(e) => setNewRowData({ ...newRowData, [field.key]: e.target.value })}
+                                        style={{ width: '100%', padding: '0.5rem' }}
+                                    >
+                                        {mainDisposalAreaOptions()}
+                                    </select>
+                                ) : field.key === "main_collection_area" ? (
+                                    <select
+                                        value={newRowData[field.key] ?? ''}
+                                        onChange={(e) => setNewRowData({ ...newRowData, [field.key]: e.target.value })}
+                                        style={{ width: '100%', padding: '0.5rem' }}
+                                    >
+                                        {mainCollectionAreaOptions()}
+                                    </select>
+                                ) : field.type == "boolean" ? (
+                                    <select
+                                        value={newRowData[field.key] ?? ''}
+                                        onChange={(e) => setNewRowData({ ...newRowData, [field.key]: e.target.value })}
+                                        style={{ width: '100%', padding: '0.5rem' }}
+                                    >
+                                        <option value="true">True</option>
+                                        <option value="false">False</option>
+                                    </select>
+                                ) : (
+                                    <input
+                                        type={field.type}
+                                        value={newRowData[field.key] ?? ''}
+                                        onChange={(e) => setNewRowData({ ...newRowData, [field.key]: field.formattedType === 'number' ? parseFloat(e.target.value) : e.target.value })}
+                                        style={{ width: '100%', padding: '0.5rem' }}
+                                    />
+                                )}
                             </div>
                         ))}
                         <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
-                            <button onClick={handleInsert} className="btn-action btn-approve">Insert</button>
                             <button onClick={() => setIsInsertModalOpen(false)} className="btn-action">Cancel</button>
+                            <button onClick={handleInsert} className="btn-action btn-approve">Insert</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+            {/* Add Column Popup Modal */}
+            {isAddColumnModalOpen && (
+                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+                    <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '0.5rem', minWidth: '400px', maxHeight: '80vh', overflowY: 'auto' }}>
+                        <h3 style={{ marginTop: 0, marginBottom: '1.5rem' }}>Add New Column</h3>
+
+                        <div style={{ marginBottom: '1rem' }}>
+                            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Column Name</label>
+                            <input
+                                type="text"
+                                value={newColumnConfig.colLabel}
+                                onChange={(e) => setNewColumnConfig(prev => ({ ...prev, colLabel: e.target.value }))}
+                                placeholder="e.g. Dry Waste Landscape"
+                                style={{ width: '100%', padding: '0.5rem' }}
+                            />
+                        </div>
+
+                        <div style={{ marginBottom: '1rem' }}>
+                            <label style={{ display: 'block', marginBottom: '0.25rem' }}>Data Type:</label>
+                            <select
+                                value={newColumnConfig.colType}
+                                onChange={(e) => setNewColumnConfig(prev => ({ ...prev, colType: e.target.value as ColumnType}))}
+                                style={{ width: '100%', padding: '0.5rem' }}
+                            >
+                                <option value="text">Text</option>
+                                <option value="numeric">Number</option>
+                                <option value="boolean">Boolean</option>
+                                <option value="date">Date</option>
+                            </select>
+                        </div>
+                        {newColumnConfig.colType && (
+                            <div style={{ marginBottom: '1rem' }}>
+                                <label style={{ display: 'block', marginBottom: '0.25rem' }}>Default Value</label>
+                                { newColumnConfig.colType == "boolean" ? (
+                                        <select
+                                            value={newColumnConfig.defaultValue}
+                                            onChange={(e) => setNewColumnConfig(prev => ({ ...prev, defaultValue: e.target.value }))}
+                                            style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
+                                        >
+                                            <option value="">Select Value</option>
+                                            <option value="true">True</option>
+                                            <option value="false">False</option>
+                                        </select>
+                                    ) : (
+                                        <input
+                                            type={formatFieldType(newColumnConfig.colType)}
+                                            value={newColumnConfig.defaultValue}
+                                            onChange={(e) => setNewColumnConfig(prev => ({ ...prev, defaultValue: e.target.value }))}
+                                            style={{ width: '100%', padding: '0.5rem' }}
+                                        />
+                                    )
+                                }
+                            </div>
+                        )}
+
+                        <div style={{ display: 'flex', gap: '1rem', marginTop: '1.5rem' }}>
+                            <button onClick={handleAddColumn} className="btn-action btn-approve">Add</button>
+                            <button onClick={() => setIsAddColumnModalOpen(false)} className="btn-action">Cancel</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Delete Column Popup Modal */}
+            {isDeleteColumnModalOpen && (
+                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+                    <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '0.5rem', minWidth: '400px', maxHeight: '80vh', overflowY: 'auto' }}>
+                        <h3 style={{ marginTop: 0, marginBottom: '0.5rem' }}>Delete Column</h3>
+                        <p style={{ marginBottom: '1rem', color: '#666' }}>Select the column you want to remove:</p>
+
+                        <div style={{ marginBottom: '1rem' }}>
+                            <select
+                                value={selectedColumnToDelete}
+                                onChange={(e) => {
+                                    setSelectedColumnToDelete(e.target.value)}
+                                }
+                                style={{ width: '100%', padding: '0.5rem' }}
+                            >
+                                <option value="" key = "">
+                                    Columns
+                                </option>
+                                {fieldConfigs.filter(f => f.isDeletable == true).map(field => (
+                                    <option key={field.key} value={field.key}>
+                                        {field.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '1rem', marginTop: '1.5rem' }}>
+                            <button onClick={handleDeleteColumn} className="btn-action btn-reject">Delete</button>
+                            <button onClick={() => setIsDeleteColumnModalOpen(false)} className="btn-action">Cancel</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+            {modalConfig?.isOpen && (
+                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+                    <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '0.5rem', minWidth: '400px' }}>
+                        <h3>Confirm Action</h3>
+                        <p>{modalConfig.message}</p>
+                        <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
+                            <button
+                                onClick={handleConfirm}
+                                className="btn-action btn-approve"
+                                disabled={countdown > 0 || isSubmitting}
+                            >
+                                {isSubmitting ? 'Processing...' : (countdown > 0 ? `Wait (${countdown}s)` : 'Confirm')}
+                            </button>
+                            <button onClick={handleCancel} className="btn-action" disabled={isSubmitting}>Cancel</button>
                         </div>
                     </div>
                 </div>
@@ -310,11 +694,11 @@ export const DataManagement = () => {
                 <div style={{ padding: '1rem' }}>
                     <h3 className="green-header">Select Fields for Submission Form</h3>
                     <ul style={{ listStyle: 'none', padding: 0 }}>
-                        {Object.entries(config).map(([field, enabled]) => (
-                            <li key={field} style={{ padding: '0.5rem 0', borderBottom: '1px solid var(--border)' }}>
+                        {Object.values(fieldConfigs).map(c => (
+                            <li key={c.key} style={{ padding: '0.5rem 0', borderBottom: '1px solid var(--border)' }}>
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
-                                    <input type="checkbox" checked={enabled} onChange={() => toggleField(field)} />
-                                    {field.replace(/_/g, ' ').toUpperCase()}
+                                    <input type="checkbox" checked={c.isInForm} onChange={() => toggleField(c.key)} />
+                                    {c.label}
                                 </label>
                             </li>
                         ))}
@@ -323,19 +707,53 @@ export const DataManagement = () => {
             )}
             {activeTab === 'data' && (
                 <>
-                    <div style={{ marginBottom: '1rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                        <button onClick={openInsertModal} className="btn-action btn-approve">Insert Row</button>
-                        <button onClick={addFilter} className="btn-action btn-approve">Add Filter</button>
-                        <button onClick={handleDeleteSelected} className="btn-action btn-reject" disabled={selectedIds.length === 0} style={{ opacity: selectedIds.length === 0 ? 0.5 : 1 }}>Delete Selected ({selectedIds.length})</button>
+                    <div style={{ marginBottom: '1rem', display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                        {/* Row & Data Controls Group */}
+                        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                            <button onClick={openInsertModal} className="btn-action btn-approve">Insert Row</button>
+                            <button onClick={addFilter} className="btn-action btn-approve">Add Filter</button>
+                            <button
+                                onClick={handleDeleteSelected}
+                                className="btn-action btn-reject"
+                                disabled={selectedIds.length === 0}
+                                style={{ opacity: selectedIds.length === 0 ? 0.5 : 1 }}
+                            >
+                                Delete Selected ({selectedIds.length})
+                            </button>
+                        </div>
+
+                        {/* Prominent Vertical Separator Bar */}
+                        <div
+                            style={{
+                                width: '2px',
+                                height: '2rem',
+                                backgroundColor: 'var(--border)',
+                                opacity: 0.8,
+                                borderRadius: '1px'
+                            }}
+                        />
+
+                        {/* Column / Schema Management Group */}
+                        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                            <button onClick={openAddColumnModal} className="btn-action btn-approve">
+                                Add Column
+                            </button>
+                            <button onClick={openDeleteColumnModal} className="btn-action btn-reject">
+                                Delete Column
+                            </button>
+                        </div>
                     </div>
                     {filters.map((filter, index) => {
-                        const fieldType = filter.field ? (ALL_FIELDS.find(f => f.value === filter.field)?.type || 'text') : null;
-                        const isNumericalOrDate = fieldType === 'number' || fieldType === 'date';
+                        const field = fieldConfigs.find( f => f.key == filter.field)
+                        const fieldType = field?.type
+                        const formattedFieldType = field?.formattedType
+                        const isNumericalOrDate = formattedFieldType === 'number' || formattedFieldType === 'date';
+                        const isBoolean = fieldType === 'boolean';
 
                         return (
                             <div key={index} style={{ marginBottom: '0.5rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                                <select 
-                                    value={filter.field} 
+                                <select
+                                    value={filter.field}
                                     onChange={(e) => updateFilter(index, 'field', e.target.value)}
                                     style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
                                 >
@@ -343,41 +761,71 @@ export const DataManagement = () => {
                                     <option value="id">ID</option>
                                     <option value="reviewed_by">Reviewed By</option>
                                     <option value="submitted_by">Submitted By</option>
-                                    {ALL_FIELDS.map(f => (<option key={f.value} value={f.value}>{f.label}</option>))}
+                                    {fieldConfigs.map(f => (<option key={f.key} value={f.key}>{f.label}</option>))}
                                 </select>
 
                                 {filter.field && isNumericalOrDate && (
-                                    <select 
-                                        value={filter.operator} 
+                                    <select
+                                        value={filter.operator}
                                         onChange={(e) => updateFilter(index, 'operator', e.target.value)}
                                         style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
                                     >
                                         <option value="">Select Operation</option>
-                                        {fieldType === 'date' ? (
+                                        {formattedFieldType === 'date' ? (
                                             <>
                                                 <option value=">">After</option>
                                                 <option value="<">Before</option>
                                                 <option value="=">On</option>
                                             </>
                                         ) : (
-                                            <>
-                                                <option value=">">Greater Than</option>
-                                                <option value="<">Smaller Than</option>
-                                                <option value="=">Equal</option>
-                                            </>
+                                                <>
+                                                    <option value=">">Greater Than</option>
+                                                    <option value="<">Smaller Than</option>
+                                                    <option value="=">Equal</option>
+                                                </>
                                         )}
                                     </select>
                                 )}
 
                                 {filter.field && (!isNumericalOrDate || filter.operator) && (
-                                    <input 
-                                        type={fieldType === 'date' ? 'date' : (fieldType === 'number' ? 'number' : 'text')}
-                                        value={filter.value} 
-                                        onChange={(e) => updateFilter(index, 'value', e.target.value)} 
-                                        placeholder="Value" 
-                                        style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }} 
-                                    />
-                                )}
+                                    isBoolean ? (
+                                        <select
+                                            value={filter.value}
+                                            onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                            style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
+                                        >
+                                            <option value="">Select Value</option>
+                                            <option value="true">True</option>
+                                            <option value="false">False</option>
+                                        </select>
+                                    ) : (
+                                        filter.field == "main_collection_area" ? (
+                                            <select
+                                                value={filter.value}
+                                                onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                                style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
+                                            >
+                                                {mainCollectionAreaOptions()}
+                                            </select>
+                                    ) : (
+                                        filter.field == "main_disposal_method" ? (
+                                            <select
+                                                value={filter.value}
+                                                onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                                style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
+                                            >
+                                                {mainDisposalAreaOptions()}
+                                            </select>
+                                    ) : (
+                                        <input
+                                            type={formattedFieldType === 'date' ? 'date' : (formattedFieldType === 'number' ? 'number' : 'text')}
+                                            value={filter.value}
+                                            onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                            placeholder="Value"
+                                            style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
+                                        />
+                                    ))
+                                ))}
 
                                 <img src="/circle-minus.png" alt="Remove" onClick={() => removeFilter(index)} style={{ width: '1.5rem', height: '1.5rem', cursor: 'pointer', transition: 'filter 0.2s' }} />
                             </div>
@@ -388,7 +836,7 @@ export const DataManagement = () => {
                             <thead>
                                 <tr>
                                     <th style={{ width: '50px' }}><input type="checkbox" onChange={toggleSelectAll} checked={selectedIds.length === filteredData.length && filteredData.length > 0} /></th>
-                                    {COLUMNS.map(column => (
+                                    {getAllFields().map(column => (
                                         <th key={column.key} style={{ width: columnWidths[column.key] || '150px' }}>
                                             {column.label}
                                             <div onMouseDown={(e) => startResizing(e, column.key)} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: '5px', cursor: 'col-resize', background: 'transparent' }} />
@@ -400,7 +848,7 @@ export const DataManagement = () => {
                                 {filteredData.map((item, index) => (
                                     <tr key={item.id}>
                                         <td><input type="checkbox" checked={selectedIds.includes(item.id)} onChange={() => toggleSelect(item.id)} /></td>
-                                        {COLUMNS.map(column => (
+                                        {getAllFields().map(column => (
                                             <td key={column.key} style={{ width: columnWidths[column.key] || '150px', overflowWrap: 'break-word', wordWrap: 'break-word', whiteSpace: 'normal' }}>
                                                 {renderCellContent(item, column, index)}
                                             </td>
@@ -474,3 +922,4 @@ export const DataManagement = () => {
         </div>
     );
 };
+export default DataManagement

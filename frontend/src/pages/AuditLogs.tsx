@@ -1,12 +1,17 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getAuditLogs, restoreRecords } from '../services/auditService';
+import { getAuditLogs, restoreRecords, restoreColumn } from '../services/auditService';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
+import {
+    type AuditLog,
+    type AuditLogActionType,
+    auditLogAPIResponseListToAuditLogList,
+    type AuditLogStatus
+} from "../types/AuditLog.ts";
 
 export const AuditLogs = () => {
-    const { user } = useAuth();
     const { showToast, showModal } = useNotification();
-    const [logs, setLogs] = useState([]);
+    const [logs, setLogs] = useState<AuditLog[]>([]);
     const [totalItems, setTotalItems] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
@@ -26,7 +31,8 @@ export const AuditLogs = () => {
     const fetchLogs = useCallback(async () => {
         try {
             const result = await getAuditLogs(currentPage, pageSize, filters);
-            setLogs(result.data);
+            console.log(result);
+            setLogs(auditLogAPIResponseListToAuditLogList(result.data));
             setTotalItems(result.total);
         } catch (error) {
             console.error('Error fetching audit logs:', error);
@@ -37,7 +43,7 @@ export const AuditLogs = () => {
         fetchLogs();
     }, [fetchLogs]);
 
-    const handleRestore = async (ids: string[], deleteLogId: string) => {
+    const handleRestoreRecord = async (ids: string[], deleteLogId: string) => {
         if (isSubmitting) return;
         
         const count = ids.length;
@@ -49,7 +55,7 @@ export const AuditLogs = () => {
             onConfirm: async () => {
                 setIsSubmitting(true);
                 try {
-                    await restoreRecords(ids, deleteLogId, user?.email || 'System');
+                    await restoreRecords(ids, deleteLogId);
                     showToast('Records restored successfully!');
                     await fetchLogs(); // Refresh logs to show the RESTORE action
                 } catch (error: any) {
@@ -66,11 +72,49 @@ export const AuditLogs = () => {
         });
     };
 
+    const handleRestoreColumn = async (columnName: string | undefined, deleteLogId: string) => {
+        if (isSubmitting) return;
+        if(columnName === undefined) {
+            showModal({
+                title: "Restore Failed",
+                message: "Column name is missing",
+                type: "error"
+            })
+            return
+        }
+
+
+        showModal({
+            title: 'Confirm Restore',
+            message: `Are you sure you want to restore column: ${columnName}?`,
+            onConfirm: async () => {
+                setIsSubmitting(true);
+                try {
+                    await restoreColumn(columnName, deleteLogId);
+                    showToast('Records restored successfully!');
+                    await fetchLogs(); // Refresh logs to show the RESTORE action
+                } catch (error: any) {
+                    console.error('Error restoring records:', error);
+                    showModal({
+                        title: 'Restore Failed',
+                        message: `Failed to restore records: ${error.message}`,
+                        type: 'error'
+                    });
+                } finally {
+                    setIsSubmitting(false);
+                }
+            }
+        });
+    }
+
     const addFilter = () => setFilters([...filters, { field: '', operator: '', value: '' }]);
     const updateFilter = (index: number, key: string, value: string) => {
         const newFilters = [...filters];
         (newFilters[index] as any)[key] = value;
         setFilters(newFilters);
+        if(key == "value"){
+            setCurrentPage(1);
+        }
     };
     const removeFilter = (index: number) => setFilters(filters.filter((_, i) => i !== index));
 
@@ -79,7 +123,6 @@ export const AuditLogs = () => {
         // Hide the internal 'restore' marker from the UI
         const filteredData = Object.entries(data).filter(([key]) => key !== 'restore' && key !== 'restored');
         if (filteredData.length === 0) return null;
-
         return filteredData.map(([key, value]) => (
             <div key={key}>
                 {key}: {String(value)}
@@ -109,6 +152,95 @@ export const AuditLogs = () => {
         return ids;
     };
 
+    const auditLogsFieldOptions = () =>{
+        return (<>
+            <option value="">Select Column</option>
+            <option value="action_type">Action Type</option>
+            <option value="performed_by">User</option>
+            <option value="status">Status</option>
+            <option value="date">Date</option>
+         </>)
+    }
+
+    const operationOptions = () => {
+        return (<>
+            <option value="">Select Operation</option>
+            <option value=">">After</option>
+            <option value="<">Before</option>
+            <option value="=">On</option>
+        </>)
+    }
+
+    const actionTypeOptions = () => {
+        return (<>
+            <option value="">Select Action Type</option>
+            <option value="INSERT">INSERT</option>
+            <option value="UPDATE">UPDATE</option>
+            <option value="DELETE">DELETE</option>
+            <option value="DROP COLUMN">DROP COLUMN</option>
+            <option value="ADD COLUMN">ADD COLUMN</option>
+            <option value="RESTORE">RESTORE</option>
+        </>)
+    }
+
+    const statusOptions = () => {
+        return (<>
+            <option value="">Select status</option>
+            <option value="INFO LOG">INFO LOG</option>
+            <option value="RESTORED">RESTORED</option>
+            <option value="EXPIRED">EXPIRED</option>
+            <option value="PENDING RESTORE">PENDING RESTORE</option>
+        </>)
+    }
+
+    const getActionTypeColor = (actionType: AuditLogActionType): string => {
+        switch (actionType) {
+            // Destructive actions (Light Red / Pink)
+            case 'DELETE':
+            case 'DROP COLUMN':
+                return '#fee2e2'; // red-100
+
+            // Additions & Restorations (Light Green)
+            case 'INSERT':
+            case 'ADD COLUMN':
+                return '#dcfce7'; // green-100
+
+            // Modifications (Light Yellow / Amber)
+            case 'UPDATE':
+                return '#fef3c7'; // amber-100
+
+            // Recovery / Undoing (Light Blue)
+            case 'RESTORE':
+                return '#e0f2fe'; // sky-100
+
+            default:
+                return '#f3f4f6'; // gray-100
+        }
+    };
+
+    const getStatusColor = (status: AuditLogStatus): string => {
+        switch (status) {
+            // Restored (Pastel Blue)
+            case 'RESTORED':
+                return '#dcfce7'; // sky-100
+
+            // Pending (Pastel Green)
+            case 'PENDING RESTORE':
+                return '#e0f2fe'; // green-100
+
+            // Expired (Pastel Red)
+            case 'EXPIRED':
+                return '#fee2e2'; // red-100
+
+            // Info (Pastel Gray)
+            case 'INFO LOG':
+                return '#f3f4f6'; // gray-100
+
+            default:
+                return '#f3f4f6'; // gray-100 fallback
+        }
+    };
+
     return (
         <div className="dashboard-card" style={{ maxWidth: '100%', minWidth: 0 }}>
             <h2 className="green-header">Audit Logs</h2>
@@ -124,10 +256,7 @@ export const AuditLogs = () => {
                             onChange={(e) => updateFilter(index, 'field', e.target.value)} 
                             style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
                         >
-                            <option value="">Select Column</option>
-                            <option value="action_type">Action Type</option>
-                            <option value="performed_by">User</option>
-                            <option value="date">Date</option>
+                            {auditLogsFieldOptions()}
                         </select>
 
                         {filter.field && isDate && (
@@ -136,21 +265,38 @@ export const AuditLogs = () => {
                                 onChange={(e) => updateFilter(index, 'operator', e.target.value)}
                                 style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
                             >
-                                <option value="">Select Operation</option>
-                                <option value=">">After</option>
-                                <option value="<">Before</option>
-                                <option value="=">On</option>
+                                {operationOptions()}
                             </select>
                         )}
 
                         {filter.field && (!isDate || filter.operator) && (
-                            <input 
-                                type={isDate ? 'date' : 'text'} 
-                                value={filter.value} 
-                                onChange={(e) => updateFilter(index, 'value', e.target.value)} 
-                                placeholder="Value" 
-                                style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }} 
-                            />
+                            filter.field==="action_type" ? (
+                                <select
+                                    value={filter.value}
+                                    onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                    style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
+                                >
+                                    {actionTypeOptions()}
+                                </select>
+                            ) : (
+                                filter.field==="status"
+                            ) ? (
+                                <select
+                                    value={filter.value}
+                                    onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                    style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
+                                >
+                                    {statusOptions()}
+                                </select>
+                            ) : (
+                                <input
+                                    type={isDate ? 'date' : 'text'}
+                                    value={filter.value}
+                                    onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                    placeholder="Value"
+                                    style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
+                                />
+                            )
                         )}
                         <img src="/circle-minus.png" alt="Remove" onClick={() => removeFilter(index)} style={{ width: '1.5rem', height: '1.5rem', cursor: 'pointer', transition: 'filter 0.2s' }} />
                     </div>
@@ -167,6 +313,7 @@ export const AuditLogs = () => {
                                 { key: 'record_id', label: 'Record ID' },
                                 { key: 'old_data', label: 'Old Data' },
                                 { key: 'new_data', label: 'New Data' },
+                                { key: 'status', label: 'Status' },
                                 { key: 'actions', label: 'Actions' }
                             ].map(col => (
                                 <th key={col.key} style={{ width: columnWidths[col.key] || '150px', minWidth: col.key === 'action_type' ? '150px' : undefined, position: 'relative' }}>
@@ -177,31 +324,44 @@ export const AuditLogs = () => {
                         </tr>
                     </thead>
                     <tbody>
-                        {logs.map((log: any) => {
-                            const ids = formatRecordId(log.record_id);
-                            const alreadyRestored = log.old_data?.restore === true || log.old_data?.restored === true;
+                        {logs.map((log) => {
+                            const ids = formatRecordId(log.recordId);
+                            const isRestored = log.status === "RESTORED";
+                            const isRestorable = log.status === "PENDING RESTORE"
+                            const isExpired = log.status === "EXPIRED"
 
                             return (
                                 <tr key={log.id}>
-                                    <td style={{ width: columnWidths['time'] || '150px' }}>{new Date(log.created_at).toLocaleString()}</td>
-                                    <td style={{ width: columnWidths['user'] || '150px', wordBreak: 'break-all' }}>{log.performed_by}</td>
+                                    <td style={{ width: columnWidths['time'] || '150px' }}>{new Date(log.createdAt).toLocaleString()}</td>
+                                    <td style={{ width: columnWidths['user'] || '150px', wordBreak: 'break-all' }}>{log.performedBy}</td>
                                     <td style={{ width: columnWidths['action_type'] || '150px', minWidth: '150px' }}>
-                                        <span style={{ padding: '0.25rem 0.5rem', borderRadius: '0.25rem', backgroundColor: log.action_type === 'DELETE' ? '#fee2e2' : '#f3f4f6', fontWeight: 600, fontSize: '0.75rem' }}>
-                                            {log.action_type}
+                                        <span style={{ padding: '0.25rem 0.5rem', borderRadius: '0.25rem', backgroundColor: getActionTypeColor(log.actionType), fontWeight: 600, fontSize: '0.75rem' }}>
+                                            {log.actionType}
                                         </span>
                                     </td>
                                     <td style={{ width: columnWidths['record_id'] || '200px', wordBreak: 'break-all' }}>{ids.map((id, index) => <div key={index}>{id}</div>)}</td>
-                                    <td style={{ width: columnWidths['old_data'] || '200px', wordBreak: 'break-all' }}>{formatData(log.old_data)}</td>
-                                    <td style={{ width: columnWidths['new_data'] || '200px', wordBreak: 'break-all' }}>{formatData(log.new_data)}</td>
+                                    <td style={{ width: columnWidths['old_data'] || '200px', wordBreak: 'break-all' }}>{formatData(log.oldData)}</td>
+                                    <td style={{ width: columnWidths['new_data'] || '200px', wordBreak: 'break-all' }}>{formatData(log.newData)}</td>
+                                    <td style={{ width: columnWidths['status'] || '200px', wordBreak: 'break-all' }}>
+                                        <span style={{ padding: '0.25rem 0.5rem', borderRadius: '0.25rem', backgroundColor: getStatusColor(log.status), fontWeight: 600, fontSize: '0.75rem' }}>
+                                            {log.status}
+                                        </span>
+                                    </td>
                                     <td style={{ width: columnWidths['actions'] || '100px' }}>
-                                        {log.action_type === 'DELETE' && ids.length >= 1 && !alreadyRestored && (
-                                            <button className="btn-action btn-approve" onClick={() => handleRestore(ids, log.id)} disabled={isSubmitting} style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}>
+                                        {(isRestorable || isExpired || isRestored) &&
+                                            <button className="btn-action btn-approve"
+                                                    onClick={() => {
+                                                        if(log.actionType==='DELETE') {
+                                                            handleRestoreRecord(ids, log.id)
+                                                        } else if(log.actionType==='DROP COLUMN') {
+                                                            handleRestoreColumn(log.recordId, log.id)
+                                                        }
+                                                    }}
+                                                    disabled={isSubmitting || isExpired || isRestored}
+                                                    style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}>
                                                 {isSubmitting ? 'Restoring...' : 'Restore'}
                                             </button>
-                                        )}
-                                        {alreadyRestored && (
-                                            <span style={{ fontSize: '0.75rem', color: '#166534', fontWeight: 500 }}>Restored</span>
-                                        )}
+                                        }
                                     </td>
                                 </tr>
                             );

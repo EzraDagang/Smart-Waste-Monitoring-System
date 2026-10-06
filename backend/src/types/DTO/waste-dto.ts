@@ -3,6 +3,7 @@ export type SubmissionStatus = 'Pending' | 'Approved' | 'Rejected';
 export interface WasteSubmission {
     id: string; // Assuming ID is a string, change to number if needed
     date: string; // ISO format 'YYYY-MM-DD'
+    updated_at: Date;
 
     // Waste metrics in
     wet_waste_mix: number;

@@ -12,7 +12,7 @@ class ConfigServices {
             .select('config_value')
             .eq('config_key', key)
             .single();
-            
+
         if (error) {
             log('getConfig', 'ERROR', `Error fetching config for ${key}`, error);
             throw error;
@@ -22,7 +22,7 @@ class ConfigServices {
 
     async updateConfig(key: string, value: any) {
         log('updateConfig', 'INFO', `Updating config for key: ${key}`);
-        
+
         const { error } = await supabaseAdmin
             .from('config')
             .upsert(
@@ -34,9 +34,39 @@ class ConfigServices {
             log('updateConfig', 'ERROR', `Error upserting config for ${key}`, error);
             throw error;
         }
-        
+
         log('updateConfig', 'INFO', `Successfully updated config for key: ${key}`);
         return true;
+    }
+
+    async getColumnConfig(){
+        log('getColumnConfig', 'INFO', `Getting all column configurations`);
+        const { data, error } = await supabaseAdmin
+            .from("waste_columns")
+            .select("*")
+            .eq("is_active", true)
+            .order('id', {ascending: true});
+
+        if (error) {
+            log('getColumnConfig', 'ERROR', `Error getting column configurations`, error);
+            throw error;
+        }
+
+        return data
+    }
+
+    async toggleFormConfig(colName: string){
+        log('toggleFormConfig', 'INFO', `toggling the config for column: ` + colName);
+        const { data, error } = await supabaseAdmin.rpc("toggle_field_is_in_form", {
+            col_name: colName
+        })
+
+        if (error) {
+            log('toggleFormConfig', 'ERROR', `Error toggling the config for column: ` + colName, error);
+            throw error;
+        }
+
+        return data
     }
 }
 

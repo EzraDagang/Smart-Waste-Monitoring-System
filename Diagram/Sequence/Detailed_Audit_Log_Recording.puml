@@ -1,0 +1,14 @@
+@startuml
+participant Controller
+participant "Submission Service" as Svc
+participant "Audit Service" as Audit
+participant Supabase as DB
+
+Controller -> Svc: performAction()
+Svc -> DB: Update/Delete record
+DB --> Svc: OK
+Svc -> Audit: logAction(user, action, timestamp, details)
+Audit -> DB: INSERT into audit_logs
+Audit --> Svc: Log confirmed
+Svc --> Controller: Success
+@enduml

@@ -25,3 +25,13 @@ export const loginUser = async (email: string, password: string) => {
         role: roleData.role, // Will be 'super_admin', 'admin', or 'ptj'
     };
 };
+
+export const getAuthHeaders = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const token = session?.access_token;
+
+    return {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+    };
+};

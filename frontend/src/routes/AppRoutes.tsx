@@ -10,7 +10,7 @@ import { DataSubmission } from '../pages/DataSubmission.tsx';
 import { SubmissionList } from '../pages/SubmissionList';
 import { SubmissionDetails } from '../pages/SubmissionDetails';
 import { SubmissionView } from '../pages/SubmissionView';
-import { DataManagement } from '../pages/DataManagement';
+import DataManagement from '../pages/DataManagement';
 import { AuditLogs } from '../pages/AuditLogs';
 import { ManageAccounts } from '../pages/ManageAccounts';
 import Login from '../pages/Login';

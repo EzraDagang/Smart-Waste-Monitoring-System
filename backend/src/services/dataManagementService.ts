@@ -1,12 +1,15 @@
 import { supabaseAdmin } from "../config/supabase.js";
-import AuditService from "./audit-service.js";
+import AuditService from "./auditService.js";
 import type {WasteSubmission} from "../types/DTO/waste-dto.js";
+import ConfigServices from "./config-services.js";
 
 const log = (method: string, level: 'INFO' | 'ERROR', message: string, data?: any) => {
     console.log(`[${new Date().toISOString()}] [DataManagementServices.${method}] [${level}] - ${message} ${data ? '| Data: ' + JSON.stringify(data) : ''}`);
 };
 
-class DataManagementServices {
+const SUBMISSION_FORM_CONFIG_KEY = "submissionForm"
+
+class DataManagementService {
     async getAllData(page?: number, pageSize?: number, filters?: { field: string, operator: string, value: any }[]) {
         log('getAllData', 'INFO', `Fetching approved data ${page ? '(Page: ' + page + ', Size: ' + pageSize + ')' : 'all'}`);
         
@@ -27,9 +30,9 @@ class DataManagementServices {
                 }
 
                 // Determine if it's a numeric field or text field to apply correct Supabase filter
-                const isNumeric = !['id', 'main_disposal_method', 'main_collection_area', 'data_resource', 'reviewed_by', 'submitted_by', 'date'].includes(f.field);
+                const isComparable = !!f.operator;
                 
-                if (isNumeric) {
+                if (isComparable) {
                     if (f.operator === '>') query = query.gt(f.field, f.value);
                     else if (f.operator === '<') query = query.lt(f.field, f.value);
                     else if (f.operator === '=') query = query.eq(f.field, f.value);
@@ -37,7 +40,11 @@ class DataManagementServices {
                     if (f.operator === '>') query = query.gt('date', f.value);
                     else if (f.operator === '<') query = query.lt('date', f.value);
                     else if (f.operator === '=') query = query.eq('date', f.value);
-                } else {
+                } else if(f.value=="true" || f.value == "false"){
+                    const isTrue = f.value == "true";
+                    query = query.eq(f.field, isTrue);
+                }
+                else {
                     // For other text fields, we use partial match (ilike)
                     query = query.ilike(f.field, `%${f.value}%`);
                 }
@@ -61,13 +68,13 @@ class DataManagementServices {
     }
 
     async addData(newData: WasteSubmission, performedBy: string = 'System') {
-        log('addData', 'INFO', 'Adding new data', newData);
+        console.log(performedBy)
         const dataToInsert = {
             ...newData,
-            submitted_by: newData.submitted_by || 'System',
+            submitted_by: performedBy || 'System',
             status: newData.status || 'Approved'
         };
-
+        log('addData', 'INFO', 'Adding new data', JSON.stringify(dataToInsert));
         const { data, error } = await supabaseAdmin
             .from('waste_submissions')
             .insert([dataToInsert])
@@ -93,7 +100,7 @@ class DataManagementServices {
             .select('*')
             .eq('id', id)
             .single();
-
+        updatedData.updated_at = new Date()
         const { data, error } = await supabaseAdmin
             .from('waste_submissions')
             .update(updatedData)
@@ -110,10 +117,21 @@ class DataManagementServices {
         
         for (const key in updatedData) {
             const typedKey = key as keyof WasteSubmission;
+
+
             // Only compare and log if the value actually changed
-            if (oldData[typedKey] !== updatedData[typedKey]) {
-                oldDataForAudit[key] = oldData[typedKey];
-                newDataForAudit[key] = updatedData[typedKey];
+            if (oldData[typedKey] !== updatedData[typedKey] && typedKey!="updated_at") {
+                const {data , error}= await supabaseAdmin
+                    .from("waste_columns")
+                    .select('label')
+                    .eq('column_name', typedKey)
+                    .single()
+                if (error) {
+                    log('updateData', 'ERROR', `Error fetching column label: ${key}`, error);
+                    throw error;
+                }
+                oldDataForAudit[data.label] = oldData[typedKey];
+                newDataForAudit[data.label] = updatedData[typedKey];
             }
         }
 
@@ -131,6 +149,69 @@ class DataManagementServices {
         return data ? data[0] : null;
     }
 
+    async addColumn(colLabel: string, colType: string, defaultVal: string, performedBy: string){
+
+        const toSnakeCase = (colLabel: string) => {
+            return colLabel
+                .trim()
+                .replace(/([a-z0-9])([A-Z])/g, '$1_$2') // Handle camelCase / PascalCase
+                .replace(/[\s\-_]+/g, '_')               // Replace spaces, hyphens, existing underscores
+                .replace(/[^\w]/g, '')                   // Remove non-word characters
+                .toLowerCase();
+        }
+
+        const colName = toSnakeCase(colLabel);
+
+        const {error} = await supabaseAdmin.rpc("add_waste_data_column", {
+            col_name: colName,
+            col_type: colType,
+            default_val: defaultVal,
+            col_label: colLabel
+        })
+
+        if(error){
+            log("addColumn", "ERROR", "Failed to add a new column with name: " + colName + ", type: " + colType, error);
+            return error
+        }
+
+        log("addColumn", "INFO", "Successfully added a new column with name: " + colName + ", type: " + colType)
+
+        await AuditService.logAction({
+            performed_by: performedBy,
+            action_type: 'ADD_COLUMN',
+            new_data: { column_name: colName, column_type: colType }
+        });
+        return error
+    }
+
+    async dropAllowedColumn(colName: string, performedBy: string){
+
+        const {data, error} = await supabaseAdmin
+            .from("waste_columns")
+            .update({
+                is_active: false,
+                deactivated_at: new Date()
+            })
+            .eq('column_name', colName)
+            .select('label')
+            .single()
+
+        if(error){
+            log("dropAllowedColumn", "ERROR", "Failed to drop a column with name: " + colName);
+            return error
+        }
+
+        log("dropAllowedColumn", "INFO", "Successfully dropped a column with name: " + colName);
+
+        await AuditService.logAction({
+            performed_by: performedBy,
+            action_type: 'DROP_COLUMN',
+            record_id: data.label
+        });
+
+        return error
+    }
+
     async deleteData(id: string, performedBy: string = 'System') {
         log('deleteData', 'INFO', `Deleting data for id: ${id}`);
 
@@ -145,10 +226,19 @@ class DataManagementServices {
             throw fetchError || new Error('Item not found');
         }
 
+        const auditLog = await AuditService.logAction({
+            performed_by: performedBy,
+            action_type: 'DELETE',
+            record_id: id
+        });
+
+        console.log("Audit Log: ", auditLog);
+
         // 2. Insert into recovery table
         const { error: recoveryError } = await supabaseAdmin
             .from('waste_submissions_recovery')
-            .insert([itemToDelete]);
+            .insert([{...itemToDelete, delete_log_id: auditLog.id}]);
+
         if (recoveryError) {
             log('deleteData', 'ERROR', `Error moving data to recovery for id: ${id}`, recoveryError);
             throw recoveryError;
@@ -165,12 +255,7 @@ class DataManagementServices {
         }
 
         // 4. Log action
-        await AuditService.logAction({
-            performed_by: performedBy,
-            action_type: 'DELETE',
-            record_id: id,
-            old_data: { restore: false }
-        });
+
         log('deleteData', 'INFO', `Successfully deleted data for id: ${id}`);
         return true;
     }
@@ -187,6 +272,17 @@ class DataManagementServices {
             log('deleteMultipleData', 'ERROR', `Error fetching items to delete for ids: ${ids.join(', ')}`, fetchError);
             throw fetchError;
         }
+
+        // 4. Log action
+        const auditLog = await AuditService.logAction({
+            performed_by: performedBy,
+            action_type: 'DELETE',
+            record_id: ids
+        });
+
+
+        //insert delete log id to the items to delete
+        itemsToDelete.forEach(item => item.delete_log_id = auditLog.id)
 
         // 2. Insert into recovery table
         if (itemsToDelete && itemsToDelete.length > 0) {
@@ -208,14 +304,6 @@ class DataManagementServices {
             log('deleteMultipleData', 'ERROR', `Error deleting data for ids: ${ids.join(', ')}`, deleteError);
             throw deleteError;
         }
-        
-        // 4. Log action
-        await AuditService.logAction({
-            performed_by: performedBy,
-            action_type: 'DELETE',
-            record_id: ids,
-            old_data: { restore: false }
-        });
         
         log('deleteMultipleData', 'INFO', `Successfully deleted data for ids: ${ids.join(', ')}`);
         return true;
@@ -269,23 +357,35 @@ class DataManagementServices {
             const monthIndex = date.getMonth();
             const key = monthNames[monthIndex];
 
+            // @ts-ignore
             if (summary[key]) {
-                summary[key].foodWaste += (parseFloat(entry.food_waste_compost_open_air) || 0) + 
+                // @ts-ignore
+                summary[key].foodWaste += (parseFloat(entry.food_waste_compost_open_air) || 0) +
                                          (parseFloat(entry.food_waste_anaerobic_digestion) || 0);
-                summary[key].greenWaste += (parseFloat(entry.green_waste_compost_open_air) || 0) + 
+                // @ts-ignore
+                summary[key].greenWaste += (parseFloat(entry.green_waste_compost_open_air) || 0) +
                                           (parseFloat(entry.dry_waste_landscape) || 0);
+                // @ts-ignore
                 summary[key].textileWaste += parseFloat(entry.textile_waste_recycled_reused) || 0;
+                // @ts-ignore
                 summary[key].recyclables += parseFloat(entry.waste_separated_collected) || 0;
                 
                 // New metrics
+                // @ts-ignore
                 summary[key].wetWaste += parseFloat(entry.wet_waste_mix) || 0;
+                // @ts-ignore
                 summary[key].dryWaste += parseFloat(entry.dry_waste_landscape) || 0;
+                // @ts-ignore
                 summary[key].wasteComposted += parseFloat(entry.waste_composted) || 0;
+                // @ts-ignore
                 summary[key].wasteToLandfill += parseFloat(entry.waste_to_landfill) || 0;
 
                 // Tab 2 Specific fields
+                // @ts-ignore
                 summary[key].greenWasteOpenAir += parseFloat(entry.green_waste_compost_open_air) || 0;
+                // @ts-ignore
                 summary[key].foodWasteAnaerobic += parseFloat(entry.food_waste_anaerobic_digestion) || 0;
+                // @ts-ignore
                 summary[key].foodWasteOpenAir += parseFloat(entry.food_waste_compost_open_air) || 0;
             }
         });
@@ -295,4 +395,4 @@ class DataManagementServices {
     }
 }
 
-export default new DataManagementServices();
+export default new DataManagementService();

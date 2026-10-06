@@ -1,11 +1,12 @@
 import { supabaseAdmin } from "../config/supabase.js";
 
-interface AuditLogEntry {
+export interface AuditLogEntry {
     performed_by: string;
     action_type: 'INSERT' | 'UPDATE' | 'DELETE' | 'ADD_COLUMN' | 'DROP_COLUMN' | 'RESTORE';
     record_id?: string | string[];
     old_data?: any;
     new_data?: any;
+    status?: "INFO LOG" | "RESTORED" | "EXPIRED" | "PENDING RESTORE";
 }
 
 class AuditService {
@@ -14,14 +15,14 @@ class AuditService {
             .from('audit_logs')
             .select('*', { count: 'exact' })
             .order('created_at', { ascending: false });
-
+        console.log("filters: " + JSON.stringify(filters, null, 2))
+        console.log("page: " + page)
         if (filters && filters.length > 0) {
             filters.forEach(f => {
                 if (!f.field || !f.value) return;
-                
-                // For audit logs, handle action_type, performed_by, and date
-                if (f.field === 'action_type') {
-                    query = query.eq('action_type', f.value);
+
+                if (f.field === 'action_type' || f.field === "status") {
+                    query = query.eq(f.field, f.value);
                 } else if (f.field === 'performed_by') {
                     query = query.ilike('performed_by', `%${f.value}%`);
                 } else if (f.field === 'date') {
@@ -46,14 +47,23 @@ class AuditService {
     }
 
     async logAction(entry: AuditLogEntry) {
-        const { error } = await supabaseAdmin
-            .from('audit_logs')
-            .insert([entry]);
+        if(entry.action_type === "DELETE" || entry.action_type === "DROP_COLUMN") {
+            entry.status = "PENDING RESTORE"
+        } else{
+            entry.status = "INFO LOG";
+        }
 
+        const {data,  error } = await supabaseAdmin
+            .from('audit_logs')
+            .insert([entry])
+            .select()
+            .single()
         if (error) {
             console.error('Error logging audit action:', error);
             throw error;
         }
+
+        return data;
     }
 
     async restoreRecords(ids: string[], logId: string, performedBy: string) {
@@ -71,9 +81,11 @@ class AuditService {
         }
 
         // 2. Insert into original table
+
+        const cleanedItemToRestore = itemsToRestore.map(({deleted_at, delete_log_id, ...rest}) => rest)
         const { error: insertError } = await supabaseAdmin
             .from('waste_submissions')
-            .insert(itemsToRestore);
+            .insert(cleanedItemToRestore);
 
         if (insertError) {
             console.error('[AuditService.restoreRecords] Error restoring records to main table:', insertError);
@@ -94,9 +106,9 @@ class AuditService {
         // 4. Mark the original audit log as restored
         const { error: updateError } = await supabaseAdmin
             .from('audit_logs')
-            .update({ old_data: { restore: true } })
+            .update({status: 'RESTORED'})
             .eq('id', logId);
-        
+
         if (updateError) {
             console.error(`[AuditService.restoreRecords] Error updating audit log ${logId}:`, updateError);
             throw updateError;
@@ -114,38 +126,58 @@ class AuditService {
         return itemsToRestore;
     }
 
-    async addColumn(columnName: string, columnType: string, performedBy: string) {
-        // 1. Perform DDL (Requires raw SQL or RPC)
-        const { error: ddlError } = await supabaseAdmin.rpc('execute_sql', {
-            sql: `ALTER TABLE waste_submissions ADD COLUMN ${columnName} ${columnType};`
-        });
+    async restoreColumn(columnLabel: string, logId: string, performedBy: string){
+        console.log(`[AuditService.restoreColumn] Restoring column: ${columnLabel} (Audit Log: ${logId})`);
 
-        if (ddlError) throw ddlError;
+        const { data: columnToRestore, error: fetchError } = await supabaseAdmin
+            .from('waste_columns')
+            .select('*')
+            .eq('label', columnLabel)
+            .single();
 
-        // 2. Log Action
+        if (fetchError) {
+            console.error('[AuditService.restoreRecords] Error fetching items from recovery table:', fetchError);
+            throw fetchError;
+        }
+
+        if (columnToRestore.is_active){
+            console.error(`[AuditService.restoreRecords] the column \"${columnLabel}\" is active`)
+        }
+
+        // 2. Update column config
+        const { error: updateColumnError } = await supabaseAdmin
+            .from('waste_columns')
+            .update({
+                is_active: true,
+                deactivated_at: null
+            })
+            .eq('label', columnLabel)
+
+        if (updateColumnError) {
+            console.error('[AuditService.restoreRecords] Error updating the column config:', updateColumnError);
+            throw updateColumnError;
+        }
+
+        // 3. update log status
+        const { error: updateLogError } = await supabaseAdmin
+            .from('audit_logs')
+            .update({
+                status: "RESTORED"
+            })
+            .eq('id', logId);
+
+        if (updateLogError) {
+            console.error('[AuditService.restoreRecords] Error updating log status:', updateLogError);
+            throw updateLogError;
+        }
+
+        // 5. Log the restore action
         await this.logAction({
             performed_by: performedBy,
-            action_type: 'ADD_COLUMN',
-            new_data: { column_name: columnName, column_type: columnType }
-        });
-    }
-
-    async dropColumn(columnName: string, performedBy: string) {
-        // 1. Transfer data to recovery table (Example logic)
-        // Note: Needs a corresponding waste_submissions_recovery table
-        
-        // 2. Perform DDL
-        const { error: ddlError } = await supabaseAdmin.rpc('execute_sql', {
-            sql: `ALTER TABLE waste_submissions DROP COLUMN ${columnName};`
-        });
-
-        if (ddlError) throw ddlError;
-
-        // 3. Log Action
-        await this.logAction({
-            performed_by: performedBy,
-            action_type: 'DROP_COLUMN',
-            old_data: { column_name: columnName }
+            action_type: 'RESTORE',
+            record_id: columnLabel,
+            old_data: null,
+            new_data: null,
         });
     }
 }

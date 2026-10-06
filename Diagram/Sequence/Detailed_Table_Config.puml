@@ -1,0 +1,15 @@
+@startuml
+participant Admin
+participant "Frontend (React)" as UI
+participant "Config Controller" as Ctrl
+participant "Config Service" as Svc
+participant Supabase as DB
+
+Admin -> UI: Modify Table Structure (Add/Remove Column)
+UI -> Ctrl: POST /api/config/table
+Ctrl -> Svc: updateTableSchema()
+Svc -> DB: Run ALTER TABLE / Schema Migration
+DB --> Svc: Schema Updated
+Svc --> Ctrl: Success
+Ctrl --> UI: Update UI Config
+@enduml
