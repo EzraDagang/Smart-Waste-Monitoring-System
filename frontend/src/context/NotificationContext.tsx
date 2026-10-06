@@ -32,7 +32,11 @@ export const useNotification = () => {
     return context;
 };
 
-export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+interface NotificationProviderProps {
+    children: React.ReactNode;
+}
+
+export const NotificationProvider = ({ children } : NotificationProviderProps) => {
     const [toast, setToast] = useState<{ message: string; type: NotificationType } | null>(null);
     const [modal, setModal] = useState<ModalOptions | null>(null);
 
