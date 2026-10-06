@@ -17,9 +17,8 @@ const AnomalyBadge = ({ submissionId}: { submissionId: string; isAnomaly?: boole
             .catch(() => {});
     }, [submissionId, isAnomaly]);
 
-    if (isAnomaly === undefined || isAnomaly === false) return (
-        <div>No Anomaly</div>
-    );
+    if (isAnomaly === undefined || !isAnomaly)
+        return
 
     const tooltipText = `${anomalyCount} anomaly${anomalyCount !== 1 ? 'ies' : 'y'} detected`;
 

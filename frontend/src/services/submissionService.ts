@@ -1,4 +1,5 @@
 import {getAuthHeaders} from "./authService.ts";
+import type {SubmissionAnomaly} from "../types/SubmissionAnomaly.ts";
 
 const API_BASE_URL = 'http://localhost:5000/api';
 
@@ -71,7 +72,7 @@ export const getBatchSubmissions = async (batchId: string) => {
     return response.json();
 };
 
-export const getAnomaliesBySubmissionId = async (submissionId: string) => {
+export const getAnomaliesBySubmissionId = async (submissionId: string): Promise<SubmissionAnomaly[]> => {
     const response = await fetch(`${API_BASE_URL}/submission-anomalies/submission/${submissionId}`,{
         headers: await getAuthHeaders()
     });

@@ -1,10 +1,46 @@
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
-import { getSubmissionById, updateSubmissionStatus, getBatchSubmissions } from '../services/submissionService.ts';
+import { getSubmissionById, updateSubmissionStatus, getBatchSubmissions, getAnomaliesBySubmissionId } from '../services/submissionService.ts';
+import { getColumnConfig } from '../services/configService.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { type FieldConfig, fieldConfigAPIListTODataList } from "../types/FieldConfig.ts";
+import type { SubmissionAnomaly } from "../types/SubmissionAnomaly.ts";
+
+const AnomalyTooltip = ({ columnLabel, reasons }: { columnLabel: string; reasons: string[] }) => (
+    <span style={{ position: 'relative', display: 'inline-block', marginLeft: '0.25rem' }}>
+        <style>{`
+            .anomaly-tooltip-wrapper:hover .anomaly-tooltip-content {
+                opacity: 1 !important;
+            }
+        `}</style>
+        <span className="anomaly-tooltip-wrapper" style={{ cursor: 'help' }}>
+            <FontAwesomeIcon icon={faCircleExclamation} style={{ color: '#f59e0b' }} />
+            <span className="anomaly-tooltip-content" style={{
+                position: 'absolute',
+                bottom: '100%',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                marginBottom: '0.25rem',
+                padding: '0.25rem 0.5rem',
+                backgroundColor: '#f59e0b',
+                color: '#fff',
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                borderRadius: '0.25rem',
+                whiteSpace: 'nowrap',
+                opacity: 0,
+                pointerEvents: 'none',
+                transition: 'opacity 0.1s',
+                zIndex: 10,
+            }}>
+                {columnLabel}: {reasons.join(', ')}
+            </span>
+        </span>
+    </span>
+);
 
 export const SubmissionDetails = () => {
     const { user } = useAuth();
@@ -13,6 +49,8 @@ export const SubmissionDetails = () => {
     const navigate = useNavigate();
     const [submissions, setSubmissions] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const [fieldConfigs, setFieldConfigs] = useState<FieldConfig[]>([]);
+    const [anomalyMap, setAnomalyMap] = useState<Record<string, string[]>>({});
 
     useEffect(() => {
         if (batchId) {
@@ -38,6 +76,39 @@ export const SubmissionDetails = () => {
         }
     }, [id, batchId]);
 
+    useEffect(() => {
+        getColumnConfig()
+            .then(data => setFieldConfigs(fieldConfigAPIListTODataList(data)))
+            .catch(err => console.error('Error fetching field config:', err));
+    }, []);
+
+    useEffect(() => {
+        submissions.forEach(sub => {
+            if (sub.id && !anomalyMap[sub.id]) {
+                getAnomaliesBySubmissionId(sub.id)
+                    .then(anomalies => {
+                        const reasons = anomalies.length > 0
+                            ? anomalies.map((a: SubmissionAnomaly) => a.reason)
+                            : (sub.is_anomaly && sub.anomaly_reason) ? sub.anomaly_reason : [];
+                        if (reasons.length > 0) {
+                            setAnomalyMap(prev => ({
+                                ...prev,
+                                [sub.id]: reasons
+                            }));
+                        }
+                    })
+                    .catch(() => {
+                        if (sub.is_anomaly && sub.anomaly_reason) {
+                            setAnomalyMap(prev => ({
+                                ...prev,
+                                [sub.id]: sub.anomaly_reason
+                            }));
+                        }
+                    });
+            }
+        });
+    }, [submissions]);
+
     const handleStatusChange = async (status: 'Approved' | 'Rejected') => {
         const targetId = id || (submissions.length > 0 ? submissions[0].id : null);
         if (!targetId) return;
@@ -62,60 +133,35 @@ export const SubmissionDetails = () => {
     if (submissions.length === 0) return <div className="dashboard-card">Submission not found</div>;
 
     const isBatch = submissions.length > 1 || !!batchId;
+    const displayFields = fieldConfigs.filter(f => !['id', 'batch_id', 'is_anomaly', 'anomaly_reason'].includes(f.key));
 
     return (
         <div className="dashboard-card">
             <h2 className="green-header">
                 {isBatch ? `Batch Submission Review: ${batchId}` : `Submission Review: ${submissions[0].main_collection_area}`}
             </h2>
-            
+
             {isBatch && (
                 <div style={{ marginTop: '1rem', overflowX: 'auto' }}>
                     <table className="data-table">
                         <thead>
                             <tr>
-                                <th>Date</th>
-                                <th>Collection Area</th>
-                                <th>Wet Waste (kg)</th>
-                                <th>Dry Waste (kg)</th>
-                                <th>Food (Open Air) (kg)</th>
-                                <th>Food (AD) (kg)</th>
-                                <th>Green (Open Air) (kg)</th>
-                                <th>Textile (Recycled) (kg)</th>
-                                <th>Separated (kg)</th>
-                                <th>Cooking Oil (kg)</th>
-                                <th>Aerobic (kg)</th>
-                                <th>Anaerobic (kg)</th>
-                                <th>Composted (kg)</th>
-                                <th>Landfill (kg)</th>
-                                <th>Disposal Method</th>
-                                <th>Submitted By</th>
+                                {displayFields.map(field => (
+                                    <th key={field.key}>{field.label}</th>
+                                ))}
                             </tr>
                         </thead>
                         <tbody>
                             {submissions.map((sub, idx) => (
                                 <tr key={sub.id || idx}>
-                                    <td>
-                                        {sub.date}
-                                         {sub.is_anomaly && sub.anomaly_reason?.map((reason: string, idx: number) => (
-                                             <FontAwesomeIcon key={idx} icon={faCircleExclamation} style={{ color: '#f59e0b', marginLeft: '0.25rem', cursor: 'help' }} title={reason} />
-                                         ))}
-                                    </td>
-                                    <td>{sub.main_collection_area}</td>
-                                    <td>{sub.wet_waste_mix}</td>
-                                    <td>{sub.dry_waste_landscape}</td>
-                                    <td>{sub.food_waste_compost_open_air}</td>
-                                    <td>{sub.food_waste_anaerobic_digestion}</td>
-                                    <td>{sub.green_waste_compost_open_air}</td>
-                                    <td>{sub.textile_waste_recycled_reused}</td>
-                                    <td>{sub.waste_separated_collected}</td>
-                                    <td>{sub.used_cooking_oil}</td>
-                                    <td>{sub.aerobic_composting}</td>
-                                    <td>{sub.anaerobic_composting}</td>
-                                    <td>{sub.waste_composted}</td>
-                                    <td>{sub.waste_to_landfill}</td>
-                                    <td>{sub.main_disposal_method}</td>
-                                    <td>{sub.submitted_by}</td>
+                                    {displayFields.map(field => (
+                                        <td key={field.key}>
+                                            {sub[field.key]}
+                                            {anomalyMap[sub.id] && anomalyMap[sub.id].length > 0 && (
+                                                <AnomalyTooltip columnLabel={field.label} reasons={anomalyMap[sub.id]} />
+                                            )}
+                                        </td>
+                                    ))}
                                 </tr>
                             ))}
                         </tbody>
@@ -127,29 +173,32 @@ export const SubmissionDetails = () => {
                 <div style={{ marginTop: '1rem', overflowX: 'auto' }}>
                     <table className="data-table">
                         <tbody>
-                            {Object.entries(submissions[0]).map(([key, value]) => (
-                                <tr key={key}>
-                                    <td><strong>{key.replace(/_/g, ' ').toUpperCase()}</strong></td>
-                                    <td>
-                                        {typeof value === 'object' && value !== null ? (
-                                            <ul style={{ margin: 0, paddingLeft: '1.2rem' }}>
-                                                {Object.entries(value).map(([subKey, subValue]) => (
-                                                    <li key={subKey}>
-                                                        <strong>{subKey}:</strong> {String(subValue)}
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        ) : (
-                                            <>
-                                                {String(value)}
-                                                {key === 'is_anomaly' && value === true && submissions[0].anomaly_reason?.map((reason: string, idx: number) => (
-                                                    <FontAwesomeIcon key={idx} icon={faCircleExclamation} style={{ color: '#f59e0b', marginLeft: '0.5rem', cursor: 'help' }} title={reason} />
-                                                ))}
-                                            </>
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
+                            {displayFields.map(field => {
+                                const value = submissions[0][field.key];
+                                return (
+                                    <tr key={field.key}>
+                                        <td><strong>{field.label}</strong></td>
+                                        <td>
+                                            {typeof value === 'object' && value !== null ? (
+                                                <ul style={{ margin: 0, paddingLeft: '1.2rem' }}>
+                                                    {Object.entries(value).map(([subKey, subValue]) => (
+                                                        <li key={subKey}>
+                                                            <strong>{subKey}:</strong> {String(subValue)}
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            ) : (
+                                                <>
+                                                    {String(value)}
+                                                    {field.key === 'is_anomaly' && value === true && anomalyMap[submissions[0].id] && anomalyMap[submissions[0].id].length > 0 && (
+                                                        <AnomalyTooltip columnLabel={field.label} reasons={anomalyMap[submissions[0].id]} />
+                                                    )}
+                                                </>
+                                            )}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
                         </tbody>
                     </table>
                 </div>
