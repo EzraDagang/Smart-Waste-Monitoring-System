@@ -11,6 +11,10 @@ interface AuthContextType {
     isLoading: boolean;
 }
 
+interface AuthProviderProps {
+    children: React.ReactNode;
+}
+
 const AuthContext = createContext<AuthContextType>({
     user: null,
     role: null,
@@ -19,7 +23,7 @@ const AuthContext = createContext<AuthContextType>({
     isLoading: true,
 });
 
-export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({children}) => {
+export const AuthProvider= ({children} : AuthProviderProps) => {
     const [user, setUser] = useState<User | null>(null);
     const [role, setRole] = useState<string | null>(null);
     const [permissions, setPermissions] = useState<string[]>([]);
