@@ -5,7 +5,7 @@ import { setupCleanupCron } from "./config/cleanupCron.js";
 import { setupTrainModelCron, runInitialTraining } from "./config/trainModelCron.js";
 import userRoutes from "./routes/userRoutes.js";
 
-import submissionRouter from "./routes/submission-router.js";
+import submissionRouter from "./routes/submissionRouter.js";
 import dataManagementRouter from "./routes/dataManagementRouter.js";
 import auditRouter from "./routes/auditRouter.js";
 import configRouter from "./routes/configRouter.js";
