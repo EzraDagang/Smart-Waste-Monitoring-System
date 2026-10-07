@@ -1,73 +1,30 @@
-import {getAuthHeaders} from "./authService.ts";
-
-const API_BASE_URL = 'http://localhost:5000/api/users';
-
-/**
- * Helper to get the current session token for authorized requests
- */
+import { apiFetch } from "./apiFetch.ts";
 
 export const fetchAllAccounts = async () => {
-    const headers = await getAuthHeaders();
-    const response = await fetch(`${API_BASE_URL}/`, { headers });
-    
-    if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to fetch accounts');
-    }
-    
-    return response.json();
+    return apiFetch('/users/');
 };
 
 export const provisionAccount = async (payload: { email: string; role: string; password?: string }) => {
-    const headers = await getAuthHeaders();
-    
-    // We provide a default password if none is given, as the backend/supabase requires it
     const finalPayload = {
         ...payload,
-        password: payload.password || 'TemporaryPassword123!' // User should change this later
+        password: payload.password || 'TemporaryPassword123!'
     };
 
-    const response = await fetch(`${API_BASE_URL}/provision`, {
+    return apiFetch('/users/provision', {
         method: 'POST',
-        headers,
         body: JSON.stringify(finalPayload),
     });
-
-    if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to provision account');
-    }
-
-    return response.json();
 };
 
 export const updateAccount = async (id: string, payload: { email?: string; role?: string }) => {
-    const headers = await getAuthHeaders();
-    const response = await fetch(`${API_BASE_URL}/${id}`, {
+    return apiFetch(`/users/${id}`, {
         method: 'PUT',
-        headers,
         body: JSON.stringify(payload),
     });
-
-    if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to update account');
-    }
-
-    return response.json();
 };
 
 export const deleteAccount = async (id: string) => {
-    const headers = await getAuthHeaders();
-    const response = await fetch(`${API_BASE_URL}/${id}`, {
+    return apiFetch(`/users/${id}`, {
         method: 'DELETE',
-        headers
     });
-
-    if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to delete account');
-    }
-
-    return response.json();
 };

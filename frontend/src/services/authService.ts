@@ -26,12 +26,3 @@ export const loginUser = async (email: string, password: string) => {
     };
 };
 
-export const getAuthHeaders = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    const token = session?.access_token;
-
-    return {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`
-    };
-};
