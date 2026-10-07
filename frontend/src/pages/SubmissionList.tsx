@@ -19,7 +19,7 @@ const AnomalyBadge = ({ submissionId}: { submissionId: string; isAnomaly?: boole
     if (isAnomaly === undefined || !isAnomaly)
         return
 
-    const tooltipText = `${anomalyCount} anomaly${anomalyCount !== 1 ? 'ies' : 'y'} detected`;
+    const tooltipText = `${anomalyCount} anomal${anomalyCount !== 1 ? 'ies' : 'y'} detected`;
 
     return (
         <span style={{ position: 'absolute', top: '0.75rem', right: '1rem', cursor: 'help' }}>

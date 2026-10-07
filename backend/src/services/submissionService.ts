@@ -163,7 +163,7 @@ class SubmissionService {
             .from('waste_submissions')
             .select('*')
             .eq('status', 'Pending')
-            .order('date', { ascending: false });
+            .order('created_at', { ascending: false });
 
         if (error) {
             log('getPendingSubmissions', LogLevels.ERROR, 'Error fetching submissions', error);
