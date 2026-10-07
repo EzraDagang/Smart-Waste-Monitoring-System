@@ -10,7 +10,6 @@ const AnomalyBadge = ({ submissionId}: { submissionId: string; isAnomaly?: boole
     useEffect(() => {
         getAnomaliesBySubmissionId(submissionId)
             .then(anomalies => {
-                console.log("anomalies", anomalies)
                 setIsAnomaly(anomalies.length>0);
                 setAnomalyCount(anomalies.length)
             })

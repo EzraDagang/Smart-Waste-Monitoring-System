@@ -32,7 +32,7 @@ export const DataSubmission = () => {
         getColumnConfig()
             .then(data => {
                 // Merge fetched data with defaults to ensure new fields are included
-                setConfig(fieldConfigAPIListTODataList(data));
+                setConfig(fieldConfigAPIListTODataList(data).filter(d=>d.isInForm));
             })
             .catch(() => {
                 console.error("Failed to fetch form")
@@ -53,8 +53,6 @@ export const DataSubmission = () => {
 
             return form;
         }, {})
-
-        console.log("Form: ", formData)
         setFormData(formData)
     }
 
@@ -65,9 +63,10 @@ export const DataSubmission = () => {
             try{
                 const data = await getColumnConfig();
                 const newColumnConfig: FieldConfig[] = fieldConfigAPIListTODataList(data)
+                const filteredColumnConfig = newColumnConfig.filter(d=> d.isInForm);
                 if(isMounted) {
-                    setConfig(newColumnConfig);
-                    resetFormData(newColumnConfig)
+                    setConfig(filteredColumnConfig);
+                    resetFormData(filteredColumnConfig);
                 }
             } catch (error) {
                 console.error("failed to fetch column config: ",error);
