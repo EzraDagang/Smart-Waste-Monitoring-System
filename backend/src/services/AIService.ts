@@ -2,7 +2,7 @@ import { supabaseAdmin } from "../config/supabase.js";
 import {LogLevels, logService} from "../utils/logger.js";
 import {ApplicationError} from "../utils/applicationError.js";
 import type {AnalyzationResult} from "../types/ai.js";
-const AI_SERVICE_API_BASE_URL = process.env.AI_SERVICE_API_BASE_URL + "/anomaly-detection"
+const AI_SERVICE_API_BASE_URL = "http://127.0.0.1:8000/api"
 
 class AIService {
 
@@ -18,7 +18,7 @@ class AIService {
     };
 
     async trainAnomalyDetectionModel() {
-        const url = AI_SERVICE_API_BASE_URL + "/train";
+        const url = AI_SERVICE_API_BASE_URL + "/anomaly-detection/train";
 
         logService('AIService', 'trainAnomalyDetectionModel', LogLevels.INFO, "Initiating model retraining pipeline...");
 
@@ -85,7 +85,7 @@ class AIService {
 
 
     async analyzeData(data: any): Promise<AnalyzationResult[]> {
-        const url = AI_SERVICE_API_BASE_URL + "/analyze";
+        const url = AI_SERVICE_API_BASE_URL + "/anomaly-detection/analyze";
 
         logService('AIService', 'analyzeData', LogLevels.DEBUG, "Sending data to AI service for anomaly evaluation", { payload: data });
 
