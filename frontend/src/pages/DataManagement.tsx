@@ -689,7 +689,7 @@ const DataManagement = () => {
                 <div style={{ padding: '1rem' }}>
                     <h3 className="green-header">Select Fields for Submission Form</h3>
                     <ul style={{ listStyle: 'none', padding: 0 }}>
-                        {Object.values(fieldConfigs).map(c => (
+                        {Object.values(fieldConfigs).filter(d=> d.isPublic).map(c => (
                             <li key={c.key} style={{ padding: '0.5rem 0', borderBottom: '1px solid var(--border)' }}>
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
                                     <input type="checkbox" checked={c.isInForm} onChange={() => toggleField(c.key)} />
