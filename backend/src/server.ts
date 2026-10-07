@@ -1,7 +1,8 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
-import { setupCleanupCron } from "./config/cleanup-cron.js";
+import { setupCleanupCron } from "./config/cleanupCron.js";
+import { setupTrainModelCron, runInitialTraining } from "./config/trainModelCron.js";
 import userRoutes from "./routes/userRoutes.js";
 
 import submissionRouter from "./routes/submission-router.js";
@@ -27,6 +28,9 @@ supabaseAdmin.rpc("check_system_role").then(({ data, error }) => {
 
 // Initialize Cron Jobs
 setupCleanupCron();
+setupTrainModelCron();
+
+runInitialTraining();
 
 //Setup Remote Config
 await RemoteConfigService.init()
