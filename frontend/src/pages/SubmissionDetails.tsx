@@ -50,7 +50,7 @@ export const SubmissionDetails = () => {
     const [submissions, setSubmissions] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [fieldConfigs, setFieldConfigs] = useState<FieldConfig[]>([]);
-    const [anomalyMap, setAnomalyMap] = useState<Record<string, string[]>>({});
+    const [anomalies, setAnomalies] = useState<SubmissionAnomaly[]>([]);
 
     useEffect(() => {
         if (batchId) {
@@ -84,27 +84,12 @@ export const SubmissionDetails = () => {
 
     useEffect(() => {
         submissions.forEach(sub => {
-            if (sub.id && !anomalyMap[sub.id]) {
+            if (sub.id) {
                 getAnomaliesBySubmissionId(sub.id)
                     .then(anomalies => {
-                        const reasons = anomalies.length > 0
-                            ? anomalies.map((a: SubmissionAnomaly) => a.reason)
-                            : (sub.is_anomaly && sub.anomaly_reason) ? sub.anomaly_reason : [];
-                        if (reasons.length > 0) {
-                            setAnomalyMap(prev => ({
-                                ...prev,
-                                [sub.id]: reasons
-                            }));
-                        }
+                        setAnomalies(prev => [...prev, ...anomalies]);
                     })
-                    .catch(() => {
-                        if (sub.is_anomaly && sub.anomaly_reason) {
-                            setAnomalyMap(prev => ({
-                                ...prev,
-                                [sub.id]: sub.anomaly_reason
-                            }));
-                        }
-                    });
+                    .catch(() => {});
             }
         });
     }, [submissions]);
@@ -154,14 +139,19 @@ export const SubmissionDetails = () => {
                         <tbody>
                             {submissions.map((sub, idx) => (
                                 <tr key={sub.id || idx}>
-                                    {displayFields.map(field => (
-                                        <td key={field.key}>
-                                            {sub[field.key]}
-                                            {anomalyMap[sub.id] && anomalyMap[sub.id].length > 0 && (
-                                                <AnomalyTooltip columnLabel={field.label} reasons={anomalyMap[sub.id]} />
-                                            )}
-                                        </td>
-                                    ))}
+                                    {displayFields.map(field => {
+                                        const cellAnomalies = anomalies.filter(
+                                            a => a.submission_id === sub.id && a.column_name === field.key
+                                        );
+                                        return (
+                                            <td key={field.key}>
+                                                {sub[field.key]}
+                                                {cellAnomalies.length > 0 && (
+                                                    <AnomalyTooltip columnLabel={field.label} reasons={cellAnomalies.map(a => a.reason)} />
+                                                )}
+                                            </td>
+                                        );
+                                    })}
                                 </tr>
                             ))}
                         </tbody>
@@ -175,6 +165,9 @@ export const SubmissionDetails = () => {
                         <tbody>
                             {displayFields.map(field => {
                                 const value = submissions[0][field.key];
+                                const cellAnomalies = anomalies.filter(
+                                    a => a.submission_id === submissions[0].id && a.column_name === field.key
+                                );
                                 return (
                                     <tr key={field.key}>
                                         <td><strong>{field.label}</strong></td>
@@ -190,8 +183,8 @@ export const SubmissionDetails = () => {
                                             ) : (
                                                 <>
                                                     {String(value)}
-                                                    {field.key === 'is_anomaly' && value === true && anomalyMap[submissions[0].id] && anomalyMap[submissions[0].id].length > 0 && (
-                                                        <AnomalyTooltip columnLabel={field.label} reasons={anomalyMap[submissions[0].id]} />
+                                                    {cellAnomalies.length > 0 && (
+                                                        <AnomalyTooltip columnLabel={field.label} reasons={cellAnomalies.map(a => a.reason)} />
                                                     )}
                                                 </>
                                             )}
