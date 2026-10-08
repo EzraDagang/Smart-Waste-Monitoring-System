@@ -194,6 +194,7 @@ class DataManagementService {
             col_label: colLabel
         })
 
+        // const handleAddColumnError()
         if(error){
             log("addColumn", LogLevels.ERROR, "Failed to add a new column with name: " + colName + ", type: " + colType, error);
             throw error
