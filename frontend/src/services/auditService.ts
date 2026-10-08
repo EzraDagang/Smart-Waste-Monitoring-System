@@ -25,3 +25,17 @@ export const restoreColumn = async (columnName: string, logId: string) => {
         body: JSON.stringify({ columnName, logId }),
     });
 };
+
+export const deleteRecordsPermanently = async (logId: string) => {
+    return apiFetch('/audit/delete-records-permanently', {
+        method: 'POST',
+        body: JSON.stringify({ logId }),
+    });
+};
+
+export const deleteColumnPermanently = async (logId: string) => {
+    return apiFetch('/audit/delete-column-permanently', {
+        method: 'POST',
+        body: JSON.stringify({ logId }),
+    });
+};

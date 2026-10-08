@@ -1,21 +1,28 @@
 import { supabaseAdmin } from "../config/supabase.js";
 import { LogLevels, logService } from "../utils/logger.js";
+import type { AuditLog, AuditLogFilter, AuditLogInsert, AuditLogListResponse } from "../types/auditLog.js";
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
     logService("AuditService", method, level, message, data)
 };
 
-export interface AuditLogEntry {
-    performed_by: string;
-    action_type: 'INSERT' | 'UPDATE' | 'DELETE' | 'ADD COLUMN' | 'DROP COLUMN' | 'RESTORE';
-    record_id?: string | string[];
-    old_data?: any;
-    new_data?: any;
-    status?: "INFO LOG" | "RESTORED" | "EXPIRED" | "PENDING RESTORE";
-}
+const parseRecordIds = (recordId: string | null | undefined): string[] => {
+    if (!recordId) return [];
+    if (Array.isArray(recordId)) return recordId.map(String);
+    const trimmed = recordId.trim();
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+        try {
+            const parsed = JSON.parse(trimmed);
+            if (Array.isArray(parsed)) return parsed.map(String);
+        } catch {
+            return [trimmed.replace(/[[\]"]/g, '')];
+        }
+    }
+    return [trimmed];
+};
 
 class AuditService {
-    async getLogs(page?: number, pageSize?: number, filters?: { field: string, operator: string, value: any }[]) {
+    async getLogs(page?: number, pageSize?: number, filters?: AuditLogFilter[]): Promise<AuditLogListResponse> {
         let query = supabaseAdmin
             .from('audit_logs')
             .select('*', { count: 'exact' })
@@ -57,7 +64,9 @@ class AuditService {
         return { data, total: count || 0 };
     }
 
-    async logAction(entry: AuditLogEntry) {
+    async logAction(entry: AuditLogInsert): Promise<AuditLog> {
+        log("logAction", LogLevels.DEBUG, "Logging audit action", { action_type: entry.action_type, performed_by: entry.performed_by });
+
         if(entry.action_type === "DELETE" || entry.action_type === "DROP COLUMN") {
             entry.status = "PENDING RESTORE"
         } else{
@@ -80,6 +89,7 @@ class AuditService {
     }
 
     async restoreRecords(ids: string[], logId: string, performedBy: string) {
+        log("restoreRecords", LogLevels.DEBUG, "Starting record restoration", { ids, logId, performedBy });
         log("restoreRecords", LogLevels.INFO, `Restoring records: ${ids.join(', ')} (Audit Log: ${logId})`);
 
         const { data: itemsToRestore, error: fetchError } = await supabaseAdmin
@@ -135,6 +145,7 @@ class AuditService {
     }
 
     async restoreColumn(columnLabel: string, logId: string, performedBy: string){
+        log("restoreColumn", LogLevels.DEBUG, "Starting column restoration", { columnLabel, logId, performedBy });
         log("restoreColumn", LogLevels.INFO, `Restoring column: ${columnLabel} (Audit Log: ${logId})`);
 
         const { data: columnToRestore, error: fetchError } = await supabaseAdmin
@@ -186,6 +197,97 @@ class AuditService {
         });
 
         log("restoreColumn", LogLevels.INFO, "Successfully restored column", { columnLabel, logId });
+    }
+
+    async deleteRecordsPermanently(logId: string): Promise<void> {
+        log("deleteRecordsPermanently", LogLevels.DEBUG, "Starting permanent record deletion", { logId });
+
+        const { data: logEntry, error } = await supabaseAdmin
+            .from("audit_logs")
+            .select()
+            .eq("id", logId)
+            .single()
+
+        if (error) {
+            log("deleteRecordsPermanently", LogLevels.ERROR, `Error fetching audit log ${logId}`, error);
+            throw error
+        }
+
+        const ids = parseRecordIds(logEntry.record_id);
+        log("deleteRecordsPermanently", LogLevels.INFO, "Extracted record ids", { logId, ids });
+
+        const { data: deletedData, error: deleteError } = await supabaseAdmin
+            .from("waste_submissions_recovery")
+            .delete()
+            .in("id", ids)
+            .select()
+
+        if (deleteError) {
+            log("deleteRecordsPermanently", LogLevels.ERROR, "Error deleting records from recovery table", deleteError);
+            throw deleteError;
+        }
+
+        const { error: updateError } = await supabaseAdmin
+            .from("audit_logs")
+            .update({ status: "EXPIRED" })
+            .eq("id", logId);
+
+        if (updateError) {
+            log("deleteRecordsPermanently", LogLevels.ERROR, `Error updating audit log ${logId}`, updateError);
+            throw updateError;
+        }
+
+        log("deleteRecordsPermanently", LogLevels.INFO, "Successfully deleted records permanently", { logId, deletedCount: deletedData.length });
+    }
+
+    async deleteColumnPermanently(logId: string): Promise<void> {
+        log("deleteColumnPermanently", LogLevels.DEBUG, "Starting permanent column deletion", { logId });
+
+        const { data: logEntry, error } = await supabaseAdmin
+            .from("audit_logs")
+            .select()
+            .eq("id", logId)
+            .single()
+
+        if (error) {
+            log("deleteColumnPermanently", LogLevels.ERROR, `Error fetching audit log ${logId}`, error);
+            throw error
+        }
+
+        const columnLabel = logEntry.record_id;
+        log("deleteColumnPermanently", LogLevels.INFO, `Deleting column permanently: ${columnLabel} (Audit Log: ${logId})`);
+
+        const { data: columnToDelete, error: fetchError } = await supabaseAdmin
+            .from("waste_columns")
+            .select("column_name")
+            .eq("label", columnLabel)
+            .single()
+
+        if (fetchError) {
+            log("deleteColumnPermanently", LogLevels.ERROR, "Error fetching column from waste_columns", fetchError);
+            throw fetchError;
+        }
+
+        const { error: dropError } = await supabaseAdmin.rpc("drop_allowed_waste_data_column", {
+            col_name: columnToDelete.column_name,
+        })
+
+        if (dropError) {
+            log("deleteColumnPermanently", LogLevels.ERROR, `Error dropping column ${columnToDelete.column_name}`, dropError);
+            throw dropError;
+        }
+
+        const { error: updateError } = await supabaseAdmin
+            .from("audit_logs")
+            .update({ status: "EXPIRED" })
+            .eq("id", logId);
+
+        if (updateError) {
+            log("deleteColumnPermanently", LogLevels.ERROR, `Error updating audit log ${logId}`, updateError);
+            throw updateError;
+        }
+
+        log("deleteColumnPermanently", LogLevels.INFO, "Successfully deleted column permanently", { columnLabel, logId });
     }
 }
 

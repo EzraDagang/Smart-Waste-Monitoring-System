@@ -52,5 +52,8 @@ export const apiFetch = async (endpoint: string, options: RequestInit = {}) => {
     if (!response.ok) {
         await handleResponseError(response, `Request failed: ${response.status}`);
     }
+    if (response.status === 204 || response.headers.get('content-length') === '0') {
+        return null;
+    }
     return response.json();
 };

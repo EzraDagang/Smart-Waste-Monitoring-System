@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getAuditLogs, restoreRecords, restoreColumn } from '../services/auditService';
+import { getAuditLogs, restoreRecords, restoreColumn, deleteRecordsPermanently, deleteColumnPermanently } from '../services/auditService';
 import { useNotification } from '../context/NotificationContext';
 import {
     type AuditLog,
@@ -39,7 +39,10 @@ export const AuditLogs = () => {
     }, [currentPage, pageSize, filters]);
 
     useEffect(() => {
-        fetchLogs();
+        const doFetchLogs = ()=> {
+            fetchLogs()
+        }
+        doFetchLogs()
     }, [fetchLogs]);
 
     const handleRestoreRecord = async (ids: string[], deleteLogId: string) => {
@@ -57,11 +60,11 @@ export const AuditLogs = () => {
                     await restoreRecords(ids, deleteLogId);
                     showToast('Records restored successfully!');
                     await fetchLogs(); // Refresh logs to show the RESTORE action
-                } catch (error: any) {
+                } catch (error) {
                     console.error('Error restoring records:', error);
                     showModal({
                         title: 'Restore Failed',
-                        message: `Failed to restore records: ${error.message}`,
+                        message: `Failed to restore records: ${(error as Error).message}`,
                         type: 'error'
                     });
                 } finally {
@@ -92,11 +95,11 @@ export const AuditLogs = () => {
                     await restoreColumn(columnName, deleteLogId);
                     showToast('Records restored successfully!');
                     await fetchLogs(); // Refresh logs to show the RESTORE action
-                } catch (error: any) {
+                } catch (error) {
                     console.error('Error restoring records:', error);
                     showModal({
                         title: 'Restore Failed',
-                        message: `Failed to restore records: ${error.message}`,
+                        message: `Failed to restore records: ${(error as Error).message}`,
                         type: 'error'
                     });
                 } finally {
@@ -105,6 +108,39 @@ export const AuditLogs = () => {
             }
         });
     }
+
+    const handleDelete = async (log: AuditLog) => {
+        if (isSubmitting) return;
+
+        const isRecord = log.actionType === 'DELETE';
+        const target = isRecord ? 'records' : `column "${log.recordId}"`;
+
+        showModal({
+            title: 'Confirm Permanent Deletion',
+            message: `Are you sure you want to permanently delete ${target}? This action cannot be undone.`,
+            onConfirm: async () => {
+                setIsSubmitting(true);
+                try {
+                    if (isRecord) {
+                        await deleteRecordsPermanently(log.id);
+                    } else {
+                        await deleteColumnPermanently(log.id);
+                    }
+                    showToast(`${isRecord ? 'Records' : 'Column'} permanently deleted!`);
+                    await fetchLogs();
+                } catch (error) {
+                    console.error('Error deleting permanently:', error);
+                    showModal({
+                        title: 'Delete Failed',
+                        message: `Failed to delete permanently: ${(error as Error).message}`,
+                        type: 'error'
+                    });
+                } finally {
+                    setIsSubmitting(false);
+                }
+            }
+        });
+    };
 
     const addFilter = () => setFilters([...filters, { field: '', operator: '', value: '' }]);
     const updateFilter = (index: number, key: string, value: string) => {
@@ -129,7 +165,7 @@ export const AuditLogs = () => {
         ));
     };
 
-    const formatRecordId = (recordId: any) => {
+    const formatRecordId = (recordId: string | string[] | undefined) => {
         let ids: string[] = [];
         
         if (Array.isArray(recordId)) {
@@ -142,7 +178,7 @@ export const AuditLogs = () => {
                     ids = [recordId];
                 }
             } catch {
-                ids = [recordId.replace(/[\[\]"]/g, '')];
+                ids = [recordId.replace(/[[\]"]/g, '')];
             }
         } else if (recordId) {
             ids = [String(recordId)];
@@ -217,7 +253,7 @@ export const AuditLogs = () => {
         }
     };
 
-    const getStatusColor = (status: AuditLogStatus): string => {
+    const getStatusColor = (status: AuditLogStatus | undefined): string => {
         switch (status) {
             // Restored (Pastel Blue)
             case 'RESTORED':
@@ -306,6 +342,7 @@ export const AuditLogs = () => {
                     <thead>
                         <tr>
                             { [
+                                { key: 'id', label: 'id'},
                                 { key: 'time', label: 'Time' },
                                 { key: 'user', label: 'User' },
                                 { key: 'action_type', label: 'Action Type' },
@@ -331,6 +368,7 @@ export const AuditLogs = () => {
 
                             return (
                                 <tr key={log.id}>
+                                    <td style={{ width: columnWidths['id'] || '150px' }}>{log.id}</td>
                                     <td style={{ width: columnWidths['time'] || '150px' }}>{new Date(log.createdAt).toLocaleString()}</td>
                                     <td style={{ width: columnWidths['user'] || '150px', wordBreak: 'break-all' }}>{log.performedBy}</td>
                                     <td style={{ width: columnWidths['action_type'] || '150px', minWidth: '150px' }}>
@@ -359,6 +397,14 @@ export const AuditLogs = () => {
                                                     disabled={isSubmitting || isExpired || isRestored}
                                                     style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}>
                                                 {isSubmitting ? 'Restoring...' : 'Restore'}
+                                            </button>
+                                        }
+                                        {isRestorable &&
+                                            <button className="btn-action btn-reject"
+                                                    onClick={() => handleDelete(log)}
+                                                    disabled={isSubmitting}
+                                                    style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem', marginLeft: '0.25rem' }}>
+                                                {isSubmitting ? 'Deleting...' : 'Delete'}
                                             </button>
                                         }
                                     </td>

@@ -16,11 +16,11 @@ export const setupCleanupCron = () => {
     });
 };
 
-const cleanupRecords = async (thirtyDaysAgo: Date) =>{
+const cleanupRecords = async (expiryDate: Date) =>{
     const {data: deletedRows, error: dataRecoveryError } = await supabaseAdmin
         .from('waste_submissions_recovery')
         .delete()
-        .lt('deleted_at', thirtyDaysAgo.toISOString())
+        .lt('deleted_at', expiryDate.toISOString())
         .select();
 
     if (dataRecoveryError) {
@@ -43,12 +43,12 @@ const cleanupRecords = async (thirtyDaysAgo: Date) =>{
     }
 }
 
-const cleanupColumn = async (thirtyDaysAgo: Date) => {
+const cleanupColumn = async (expiryDate: Date) => {
     const {data : deactivatedColumn, error: deactivatedColumnQueryError} = await supabaseAdmin
         .from("waste_columns")
         .select("column_name, label")
         .eq('is_active', false)
-        .lt('deactivated_at', thirtyDaysAgo.toISOString())
+        .lt('deactivated_at', expiryDate.toISOString())
 
     if(deactivatedColumnQueryError) {
         logService("cleanup-cron", "cleanupColumn", LogLevels.ERROR, "Fail to query delete columns", deactivatedColumnQueryError);
