@@ -175,7 +175,7 @@ class DataManagementService {
     }
 
     async addColumn(colLabel: string, colType: string, defaultVal: string, performedBy: string){
-
+        //Change the label to appropiate formate for db column name
         const toSnakeCase = (colLabel: string) => {
             return colLabel
                 .trim()
@@ -194,10 +194,35 @@ class DataManagementService {
             col_label: colLabel
         })
 
-        // const handleAddColumnError()
+        //Handle error when a deleted but recoverable column is trying to be added
+        const handleAddColumnError = async (err: any) => {
+
+            const errorCode = err.code || err.cause?.code;
+            //pass the error for wrong error code
+            if(errorCode!="23505")
+                throw err
+
+            const {data, error} = await supabaseAdmin
+                .from("waste_columns")
+                .select()
+                .eq("column_name", colName)
+                .single()
+
+            if(error){
+                log("handleAddColumnError", LogLevels.WARN, "Failed to fetch existing column")
+                throw err
+            }
+
+            //pass error if the data is currently column is stil active
+            if(data.is_active)
+                throw err
+
+            throw new ApplicationError("VALIDATION_ERROR", "Column with the same name is recoverable", 400)
+        }
+
         if(error){
             log("addColumn", LogLevels.ERROR, "Failed to add a new column with name: " + colName + ", type: " + colType, error);
-            throw error
+            await handleAddColumnError(error)
         }
 
         log("addColumn", LogLevels.INFO, "Successfully added a new column with name: " + colName + ", type: " + colType)
