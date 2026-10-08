@@ -1,5 +1,5 @@
 import { faker } from '@faker-js/faker';
-import type { WasteSubmission } from '../../src/types/DTO/waste-dto.js';
+import type { WasteSubmission } from '../../src/types/wasteSubmission.js';
 
 export const generateWasteDatasetByRange = (startYear: number = 2020, endYear: number = 2026): WasteSubmission[] => {
     const dataset: WasteSubmission[] = [];

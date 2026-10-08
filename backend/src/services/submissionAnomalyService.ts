@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "../config/supabase.js";
 import AuditService from "./auditService.js";
-import type { SubmissionAnomaly, SubmissionAnomalyStatus } from "../types/DTO/submission-anomaly-dto.js";
+import type { SubmissionAnomaly} from "../types/submissionAnomaly.js";
 import { LogLevels, logService } from "../utils/logger.js";
 import { ApplicationError } from "../utils/applicationError.js";
 

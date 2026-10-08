@@ -1,5 +1,5 @@
 import { supabaseAdmin } from "../config/supabase.js";
-import type {WasteSubmission} from "../types/DTO/waste-dto.js";
+import type {WasteSubmission} from "../types/wasteSubmission.js";
 import AuditService from "./auditService.js";
 import AIService from "./AIService.js";
 import {LogLevels, logService} from "../utils/logger.js";

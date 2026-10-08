@@ -28,19 +28,6 @@ export const DataSubmission = () => {
         }
     }, [location.search]);
 
-    useEffect(() => {
-        getColumnConfig()
-            .then(data => {
-                // Merge fetched data with defaults to ensure new fields are included
-                setConfig(fieldConfigAPIListTODataList(data).filter(d=>d.isInForm));
-            })
-            .catch(() => {
-                console.error("Failed to fetch form")
-            });
-    }, []);
-
-
-
     const resetFormData = (columnConfig: FieldConfig[]) => {
         const formData = columnConfig.reduce<Record<string, FormFieldValue>>((form, c) => {
             const key = c.key; // adjust to match your property key

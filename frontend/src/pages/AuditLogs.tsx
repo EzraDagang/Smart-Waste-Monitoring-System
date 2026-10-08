@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getAuditLogs, restoreRecords, restoreColumn } from '../services/auditService';
-import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
 import {
     type AuditLog,

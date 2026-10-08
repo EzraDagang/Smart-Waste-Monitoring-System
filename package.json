@@ -10,7 +10,8 @@
     "dev:frontend": "npm run dev --prefix frontend",
     "setup:python": "cd ai-service && python -m venv .venv && .\\.venv\\Scripts\\python -m pip install --upgrade pip && .\\.venv\\Scripts\\python -m pip install -r requirements.txt",
     "dev:python": "cd ai-service && .\\.venv\\Scripts\\python -m uvicorn main:app --reload",
-    "dev": "concurrently \"npm run dev:frontend\" \"npm run dev:backend\" \"npm run dev:python\""
+    "dev:backend:wait": "wait-on tcp:127.0.0.1:8000 && npm run dev:backend",
+    "dev": "concurrently \"npm run dev:frontend\" \"npm run dev:python\" \"npm run dev:backend:wait\""
   },
   "repository": {
     "type": "git",
@@ -26,6 +27,7 @@
   "homepage": "https://github.com/EzraDagang/Smart-Waste-Monitoring-System#readme",
   "description": "",
   "devDependencies": {
-    "concurrently": "^10.0.3"
+    "concurrently": "^10.0.3",
+    "wait-on": "^9.5.1"
   }
 }
