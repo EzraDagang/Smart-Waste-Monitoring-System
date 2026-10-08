@@ -36,7 +36,8 @@ const DataManagement = () => {
     const openInsertModal = () => {
         const defaults: any = {};
         const currentDate = new Date().toISOString().split('T')[0];
-        fieldConfigs.forEach(field => {
+        console.log(fieldConfigs)
+        fieldConfigs.filter(c => c.isPublic).forEach(field => {
             if (field.type === 'boolean') defaults[field.key] = "True";
             else if(field.formattedType == "date") defaults[field.key] = currentDate;
             else if (field.formattedType === 'number') defaults[field.key] = 0;
@@ -521,7 +522,7 @@ const DataManagement = () => {
                 <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
                     <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '0.5rem', minWidth: '400px', maxHeight: '80vh', overflowY: 'auto' }}>
                         <h3>Insert New Row</h3>
-                        {fieldConfigs.map(field => (
+                        {fieldConfigs.filter(c => c.isPublic).map(field => (
                             <div key={field.key} style={{ marginBottom: '1rem' }}>
                                 <label style={{ display: 'block' }}>{field.label}</label>
                                 {field.key === 'main_disposal_method' ? (
@@ -753,9 +754,6 @@ const DataManagement = () => {
                                     style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', boxSizing: 'border-box', height: '2.5rem', fontSize: '1rem' }}
                                 >
                                     <option value="">Select Column</option>
-                                    <option value="id">ID</option>
-                                    <option value="reviewed_by">Reviewed By</option>
-                                    <option value="submitted_by">Submitted By</option>
                                     {fieldConfigs.map(f => (<option key={f.key} value={f.key}>{f.label}</option>))}
                                 </select>
 
