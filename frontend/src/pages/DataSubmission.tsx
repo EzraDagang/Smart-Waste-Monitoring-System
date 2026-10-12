@@ -95,7 +95,7 @@ export const DataSubmission = () => {
             console.error("Submission failed:", error);
             showModal({
                 title: 'Submission Failed',
-                message: 'Failed to submit data.',
+                message: (error as Error).message,
                 type: 'error'
             });
         }
