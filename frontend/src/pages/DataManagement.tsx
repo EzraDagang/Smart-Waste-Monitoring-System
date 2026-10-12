@@ -54,11 +54,7 @@ const DataManagement = () => {
 
 // 3. Open Delete Column Modal with default selection set to the first column
     const openDeleteColumnModal = () => {
-        if (fieldConfigs.length > 0) {
-            setSelectedColumnToDelete('');
-        } else {
-            setSelectedColumnToDelete('');
-        }
+        setSelectedColumnToDelete('');
         setIsDeleteColumnModalOpen(true);
     };
 

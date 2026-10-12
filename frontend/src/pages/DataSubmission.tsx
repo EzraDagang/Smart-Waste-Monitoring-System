@@ -75,10 +75,15 @@ export const DataSubmission = () => {
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
         const { name, value, type } = e.target;
-        setFormData(prev => ({
-            ...prev,
-            [name]: type === 'number' ? (parseFloat(value) || 0) : value
-        }));
+        if (type === 'number') {
+            const num = parseFloat(value);
+            setFormData(prev => ({
+                ...prev,
+                [name]: isNaN(num) ? 0 : Math.max(0, num)
+            }));
+        } else {
+            setFormData(prev => ({ ...prev, [name]: value }));
+        }
     };
 
     const handleSubmit = async () => {
@@ -364,7 +369,14 @@ export const DataSubmission = () => {
                                             <option value="Landfill">Landfill</option>
                                         </select>
                                     ) : (
-                                        <input type={formattedType} name={key} value={String(value)} onChange={handleChange} className="form-input" />
+                                        <input
+                                            type={formattedType}
+                                            name={key}
+                                            value={String(value)}
+                                            onChange={handleChange}
+                                            className="form-input"
+                                            min={(type === 'numeric' || type === 'integer') ? 0 : undefined}
+                                        />
                                     )}
 
                                 </div>

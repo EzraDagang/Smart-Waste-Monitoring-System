@@ -91,6 +91,15 @@ export class ApplicationError extends Error {
                 message = "Invalid column selection or parameter format.";
                 statusCode = 400;
                 break;
+            case '23514': { // Check Constraint Violation
+                errorType = "VALIDATION_ERROR";
+                statusCode = 400;
+                // Extract the constraint name from the Postgres error message
+                // Example: 'new row for relation "some_table" violates check constraint "some_constraint"'
+                const constraintName = error.constraint || error.message?.match(/violates check constraint "([^"]+)"/)?.[1] || "";
+                message = constraintName ? `A field value violates the "${constraintName}" constraint. Please check that all values are valid.` : error.message || "One or more field values violate the required constraints.";
+                break;
+            }
 
             // Supabase / PostgREST Error Codes
             case 'PGRST116': // Single row query matched no rows

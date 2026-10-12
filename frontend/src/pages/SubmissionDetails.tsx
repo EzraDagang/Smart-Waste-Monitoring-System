@@ -118,7 +118,7 @@ export const SubmissionDetails = () => {
     if (submissions.length === 0) return <div className="dashboard-card">Submission not found</div>;
 
     const isBatch = submissions.length > 1 || !!batchId;
-    const displayFields = fieldConfigs.filter(f => !['id', 'batch_id', 'is_anomaly', 'anomaly_reason'].includes(f.key));
+    const displayFields = fieldConfigs.filter(f => !['is_anomaly', 'anomaly_reason'].includes(f.key));
 
     return (
         <div className="dashboard-card">
