@@ -34,7 +34,7 @@ class AuditService {
             filters.forEach(f => {
                 if (!f.field || !f.value) return;
 
-                if (f.field === 'action_type' || f.field === "status") {
+                if (f.field === 'action_type' || f.field === "status" || f.field === "id") {
                     query = query.eq(f.field, f.value);
                 } else if (f.field === 'performed_by') {
                     query = query.ilike('performed_by', `%${f.value}%`);

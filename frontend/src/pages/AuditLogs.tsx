@@ -30,7 +30,6 @@ export const AuditLogs = () => {
     const fetchLogs = useCallback(async () => {
         try {
             const result = await getAuditLogs(currentPage, pageSize, filters);
-            console.log(result);
             setLogs(auditLogAPIResponseListToAuditLogList(result.data));
             setTotalItems(result.total);
         } catch (error) {
@@ -147,6 +146,7 @@ export const AuditLogs = () => {
         const newFilters = [...filters];
         (newFilters[index] as any)[key] = value;
         setFilters(newFilters);
+        console.log(newFilters)
         if(key == "value"){
             setCurrentPage(1);
         }
@@ -190,6 +190,7 @@ export const AuditLogs = () => {
     const auditLogsFieldOptions = () =>{
         return (<>
             <option value="">Select Column</option>
+            <option value="id">ID</option>
             <option value="action_type">Action Type</option>
             <option value="performed_by">User</option>
             <option value="status">Status</option>
