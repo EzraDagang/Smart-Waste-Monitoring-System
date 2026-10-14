@@ -1,5 +1,5 @@
 import type {Request, Response} from 'express';
-import RemoteConfigService, {CONFIG_KEYS} from "../services/RemoteConfigService.js";
+import RemoteConfigService, {CONFIG_KEYS} from "../services/remoteConfigService.js";
 export enum LogLevels {
     INFO = "INFO",
     WARN = "WARN",

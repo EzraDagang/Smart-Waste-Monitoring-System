@@ -1,5 +1,5 @@
 import { apiFetch } from "./apiFetch.ts";
-import type { FieldConfigAPIResponse } from "../types/FieldConfig.ts";
+import {fieldConfigAPIListTODataList, type FieldConfigAPIResponse} from "../types/FieldConfig.ts";
 
 export const getConfig = async (key: string) => {
     return apiFetch(`/config/${key}`);
@@ -13,7 +13,8 @@ export const updateConfig = async (key: string, value: any) => {
 };
 
 export const getColumnConfig = async () => {
-    return apiFetch('/config/column') as Promise<FieldConfigAPIResponse[]>;
+    const data = await (apiFetch('/config/column') as Promise<FieldConfigAPIResponse[]>);
+    return fieldConfigAPIListTODataList(data)
 };
 
 export const toggleFormConfig = async (colName: string) => {

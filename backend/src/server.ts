@@ -14,8 +14,9 @@ import submissionAnomalyRouter from "./routes/submissionAnomalyRouter.js";
 import {supabaseAdmin} from "./config/supabase.js";
 import {requestLogger} from "./middleware/requestLogger.js";
 import {errorHandler} from "./middleware/errorHandler.js";
-import RemoteConfigService from "./services/RemoteConfigService.js";
+import RemoteConfigService from "./services/remoteConfigService.js";
 import { LogLevels, logService } from "./utils/logger.js";
+import {realtimeService} from "./services/realTimeService.js";
 dotenv.config();
 
 supabaseAdmin.rpc("check_system_role").then(({ data, error }) => {
@@ -38,6 +39,7 @@ await RemoteConfigService.init()
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+realtimeService.init()
 app.use(cors());
 app.use(express.json());
 app.use(requestLogger)

@@ -1,6 +1,6 @@
 import { supabase } from '../config/supabaseClient';
 
-const API_BASE_URL = 'http://localhost:5000/api';
+export const API_BASE_URL = 'http://localhost:5000/api';
 
 export class ApiError extends Error {
     public readonly success = false;

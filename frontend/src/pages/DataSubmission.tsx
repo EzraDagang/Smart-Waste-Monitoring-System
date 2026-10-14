@@ -4,7 +4,7 @@ import {getAllSubmissions, submitData} from '../services/submissionService.ts';
 import {getColumnConfig} from '../services/configService.ts';
 import {useAuth} from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
-import {type FieldConfig, fieldConfigAPIListTODataList} from "../types/FieldConfig.ts";
+import {type FieldConfig} from "../types/FieldConfig.ts";
 
 export const DataSubmission = () => {
     type FormFieldValue = string | number | boolean;
@@ -48,8 +48,7 @@ export const DataSubmission = () => {
 
         async function loadFieldConfigAndResetFormData(){
             try{
-                const data = await getColumnConfig();
-                const newColumnConfig: FieldConfig[] = fieldConfigAPIListTODataList(data)
+                const newColumnConfig = await getColumnConfig();
                 const filteredColumnConfig = newColumnConfig.filter(d=> d.isInForm);
                 if(isMounted) {
                     setConfig(filteredColumnConfig);

@@ -100,8 +100,7 @@ const DataManagement = () => {
 
     const loadFieldConfig = useCallback(async () => {
         try {
-            const data = await getColumnConfig();
-            const newColumnConfig: FieldConfig[] = fieldConfigAPIListTODataList(data);
+            const newColumnConfig = await getColumnConfig();
 
             setFieldConfigs(newColumnConfig);
             setIsConfigLoaded(true);

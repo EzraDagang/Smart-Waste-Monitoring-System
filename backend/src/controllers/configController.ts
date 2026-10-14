@@ -1,5 +1,7 @@
-import type { Request, Response, NextFunction } from 'express';
+import type {NextFunction, Request, Response} from 'express';
 import configServices from '../services/configService.js';
+import {sseService} from "../services/SSEService.js";
+import {getSubsById, SubscriptionId} from "../config/realtimeSubscriptions.js";
 
 export const getConfigByKey = async (req: Request, res: Response, next: NextFunction) => {
     const { key } = req.params;
@@ -43,19 +45,6 @@ export const updateConfigByKey = async (req: Request, res: Response, next: NextF
     }
 };
 
-export const fetchColumnConfig = async (req: Request, res: Response, next: NextFunction) => {
-    try {
-        const columns = await configServices.getColumnConfig();
-
-        if (columns === null || columns === undefined) {
-            return res.status(500).json({ message: "Failed to fetch waste columns." });
-        }
-
-        res.status(200).json(columns);
-    } catch (error: any) {
-        next(error);
-    }
-};
 
 export const toggleFormConfig = async (req: Request, res: Response, next: NextFunction) => {
     const { colName } = req.body;
@@ -79,3 +68,29 @@ export const toggleFormConfig = async (req: Request, res: Response, next: NextFu
         next(error);
     }
 };
+
+export const fetchColumnConfig = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const columns = await configServices.getColumnConfig();
+
+        if (columns === null || columns === undefined) {
+            return res.status(500).json({ message: "Failed to fetch waste columns." });
+        }
+
+        res.status(200).json(columns);
+    } catch (error: any) {
+        next(error);
+    }
+};
+
+export const streamColumnConfig = (req: Request, res: Response)=> {
+    const topic = getSubsById(SubscriptionId.COLUMN_CONFIGS).getTopic();
+
+    // 1. Pass the HTTP response object to the SSEService
+    const clientId = sseService.addClient(topic, res);
+
+    // 2. Clean up when client disconnects
+    req.on('close', () => {
+        sseService.removeClient(clientId);
+    });
+}

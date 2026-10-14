@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
-import { type FieldConfig, fieldConfigAPIListTODataList } from "../types/FieldConfig.ts";
+import { type FieldConfig} from "../types/FieldConfig.ts";
 import type { SubmissionAnomaly } from "../types/SubmissionAnomaly.ts";
 
 const AnomalyTooltip = ({ columnLabel, reasons }: { columnLabel: string; reasons: string[] }) => (
@@ -78,7 +78,7 @@ export const SubmissionDetails = () => {
 
     useEffect(() => {
         getColumnConfig()
-            .then(data => setFieldConfigs(fieldConfigAPIListTODataList(data)))
+            .then(data => setFieldConfigs(data))
             .catch(err => console.error('Error fetching field config:', err));
     }, []);
 

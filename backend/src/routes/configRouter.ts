@@ -9,5 +9,6 @@ router.get('/column', configController.fetchColumnConfig);
 router.post('/form', configController.toggleFormConfig)
 router.get('/:key', configController.getConfigByKey);
 router.post('/:key', isStaff, configController.updateConfigByKey);
+router.post("/stream/columnConfig", configController.streamColumnConfig);
 
 export default router;
