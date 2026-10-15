@@ -17,6 +17,7 @@ interface RealtimeCacheConfig<T> {
     streamUrl: string;
     eventName?: string;
     idField?: keyof EntityItem<T>;
+    mapRow?: (row: unknown) => EntityItem<T>;
 }
 
 export function useRealtimeCache<T>({
@@ -25,6 +26,7 @@ export function useRealtimeCache<T>({
                                         streamUrl,
                                         eventName = 'message',
                                         idField = 'id' as keyof EntityItem<T>,
+                                        mapRow,
                                     }: RealtimeCacheConfig<T>) {
     const queryClient = useQueryClient();
 
@@ -49,7 +51,7 @@ export function useRealtimeCache<T>({
         const handleEvent = (event: MessageEvent) => {
             try {
                 const payload = JSON.parse(event.data);
-
+                console.log(payload);
                 queryClient.setQueryData<T>(queryKey, (oldData) => {
                     // Case A: Payload is a DB Delta Packet ({ eventType, new, old })
                     if (
@@ -60,27 +62,31 @@ export function useRealtimeCache<T>({
                     ) {
                         const { eventType, new: newRow, old: oldRow } = payload as SSEDatabasePayload;
 
+                        // Apply mapRow converter if provided
+                        const mappedNew = newRow != null ? (mapRow ? mapRow(newRow) : newRow) : null;
+                        const mappedOld = oldRow != null ? (mapRow ? mapRow(oldRow) : oldRow) : null;
+
                         // If the cache currently holds an array (Collection-level caching)
                         if (Array.isArray(oldData)) {
                             switch (eventType) {
                                 case 'INSERT': {
-                                    if (!newRow) return oldData;
-                                    const newRecord = newRow as Record<string, unknown>;
+                                    if (!mappedNew) return oldData;
+                                    const newRecord = mappedNew as Record<string, unknown>;
                                     const exists = oldData.some(
                                         (item) => (item as Record<string, unknown>)[key] === newRecord[key]
                                     );
-                                    return (exists ? oldData : [...oldData, newRow]) as unknown as T;
+                                    return (exists ? oldData : [...oldData, mappedNew]) as unknown as T;
                                 }
                                 case 'UPDATE': {
-                                    if (!newRow) return oldData;
-                                    const newRecord = newRow as Record<string, unknown>;
+                                    if (!mappedNew) return oldData;
+                                    const newRecord = mappedNew as Record<string, unknown>;
                                     return oldData.map((item) =>
-                                        (item as Record<string, unknown>)[key] === newRecord[key] ? newRow : item
+                                        (item as Record<string, unknown>)[key] === newRecord[key] ? mappedNew : item
                                     ) as unknown as T;
                                 }
                                 case 'DELETE': {
-                                    if (!oldRow) return oldData;
-                                    const oldRecord = oldRow as Record<string, unknown>;
+                                    if (!mappedOld) return oldData;
+                                    const oldRecord = mappedOld as Record<string, unknown>;
                                     return oldData.filter(
                                         (item) => (item as Record<string, unknown>)[key] !== oldRecord[key]
                                     ) as unknown as T;
@@ -91,7 +97,7 @@ export function useRealtimeCache<T>({
                         }
 
                         // If the cache holds a single object row
-                        return (newRow ?? oldData) as T;
+                        return (mappedNew ?? oldData) as T;
                     }
 
                     // Case B: Payload is the Direct/Whole Updated Object or Array
@@ -118,7 +124,7 @@ export function useRealtimeCache<T>({
             }
             eventSource.close();
         };
-    }, [streamUrl, eventName, queryClient, JSON.stringify(queryKey), idField]);
+    }, [streamUrl, eventName, queryClient, JSON.stringify(queryKey), idField, mapRow]);
 
     return {
         data: query.data,

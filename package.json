@@ -30,7 +30,5 @@
     "concurrently": "^10.0.3",
     "wait-on": "^9.5.1"
   },
-  "dependencies": {
-    "@tanstack/react-query": "^5.104.2"
-  }
+  "dependencies": {}
 }

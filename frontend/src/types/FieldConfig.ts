@@ -1,7 +1,9 @@
 export interface FieldConfigAPIResponse{
+    id: number;
     column_name: string;
     label: string;
     type: string;
+    is_active: boolean;
     is_in_form: boolean;
     is_deletable: boolean;
     is_editable: boolean;
@@ -9,6 +11,7 @@ export interface FieldConfigAPIResponse{
 }
 
 export interface FieldConfig {
+    id?: number;
     key: string;
     label: string;
     type?: ColumnType
@@ -17,6 +20,7 @@ export interface FieldConfig {
     isDeletable?: boolean;
     isEditable?: boolean;
     isPublic?: boolean;
+    isActive?: boolean;
 }
 
 export type ColumnType = 'date' | 'numeric' | 'text' |'integer' | 'boolean'
@@ -25,6 +29,7 @@ export type FormattedColumnType = 'date' | 'text' | 'number'
 export const fieldConfigAPIListTODataList = (config: FieldConfigAPIResponse[]): FieldConfig[] => {
     if (!Array.isArray(config)) return [];
     return config.map((d: FieldConfigAPIResponse) => ({
+        id: d.id,
         key: d.column_name,
         label: d.label,
         type: d.type as FieldConfig['type'],
@@ -33,6 +38,7 @@ export const fieldConfigAPIListTODataList = (config: FieldConfigAPIResponse[]): 
         isDeletable: d.is_deletable,
         isEditable: d.is_editable,
         isPublic: d.is_public,
+        isActive: d.is_active,
     }));
 };
 

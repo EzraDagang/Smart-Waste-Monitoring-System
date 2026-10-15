@@ -16,7 +16,7 @@ export const realtimeSubscriptions: SubscriptionConfig[] = [
         id: SubscriptionId.COLUMN_CONFIGS,
         channelName: 'db-column-configs',
         table: 'waste_columns',
-        eventName: 'config_updated',
+        eventName: 'column_config_updated',
         getTopic: () => `all_column_configs`,
         extractData: (payload) => payload,
     }

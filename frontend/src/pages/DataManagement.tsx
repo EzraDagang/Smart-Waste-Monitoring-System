@@ -1,8 +1,9 @@
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 import {addData, deleteData, deleteMultipleData, getAllData, updateData, addColumn, deleteColumn} from '../services/dataManagementService.ts';
-import {getColumnConfig, toggleFormConfig} from '../services/configService.ts';
+import {toggleFormConfig} from '../services/configService.ts';
 import {useNotification} from '../context/NotificationContext';
-import {type FieldConfig, type ColumnType, formatFieldType, fieldConfigAPIListTODataList} from "../types/FieldConfig.ts";
+import {type FieldConfig, type ColumnType, formatFieldType} from "../types/FieldConfig.ts";
+import {useColumnConfig} from '../hooks/useColumnConfig.js';
 
 const DataManagement = () => {
 
@@ -20,8 +21,7 @@ const DataManagement = () => {
     const [isInsertModalOpen, setIsInsertModalOpen] = useState(false);
     const [newRowData, setNewRowData] = useState<any>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [isConfigLoaded, setIsConfigLoaded] = useState(false);
-    const [fieldConfigs, setFieldConfigs] = useState<FieldConfig[]>([])
+    const { data: fieldConfigs = [], isLoading } = useColumnConfig();
     const [isAddColumnModalOpen, setIsAddColumnModalOpen] = useState(false);
     const [isDeleteColumnModalOpen, setIsDeleteColumnModalOpen] = useState(false);
     const [newColumnConfig, setNewColumnConfig] = useState({colLabel: '', colType: 'text' as ColumnType , defaultValue: ""});
@@ -36,7 +36,6 @@ const DataManagement = () => {
     const openInsertModal = () => {
         const defaults: any = {};
         const currentDate = new Date().toISOString().split('T')[0];
-        console.log(fieldConfigs)
         fieldConfigs.filter(c => c.isPublic).forEach(field => {
             if (field.type === 'boolean') defaults[field.key] = "True";
             else if(field.formattedType == "date") defaults[field.key] = currentDate;
@@ -65,7 +64,6 @@ const DataManagement = () => {
                 throw new Error("Please fill the column name")
             }
             await addColumn(newColumnConfig.colLabel, newColumnConfig.colType, newColumnConfig.defaultValue);
-            await loadFieldConfig()
             setIsAddColumnModalOpen(false);
             showToast(`Successfully added a new column: ${newColumnConfig.colLabel}`);
             setNewColumnConfig({colLabel: '', colType: "text", defaultValue: ""})
@@ -84,7 +82,6 @@ const DataManagement = () => {
             throw new Error("No column selected");
 
         await deleteColumn(selectedColumnToDelete);
-        await loadFieldConfig()
         setIsDeleteColumnModalOpen(false);
     };
 
@@ -98,29 +95,6 @@ const DataManagement = () => {
         return () => clearTimeout(timer);
     }, [modalConfig, countdown]);
 
-    const loadFieldConfig = useCallback(async () => {
-        try {
-            const newColumnConfig = await getColumnConfig();
-
-            setFieldConfigs(newColumnConfig);
-            setIsConfigLoaded(true);
-        } catch (error) {
-            console.error("Failed to fetch column config: ", error);
-        }
-    }, []);
-
-    const hasFetchedConfig = useRef(false);
-
-    //Fetch The config
-    useEffect(() => {
-        if (hasFetchedConfig.current) return;
-        hasFetchedConfig.current = true;
-        const fetchConfig = async () => {
-            await loadFieldConfig();
-        };
-        fetchConfig();
-    }, [loadFieldConfig]);
-
     const getAllFields = () => {
         return [
             { key: 'index', label: '#' },
@@ -130,13 +104,13 @@ const DataManagement = () => {
     }
     const fetchData = useCallback(async () => {
 
-        if(isConfigLoaded) {
+        if(!isLoading) {
             const result = await getAllData(currentPage, pageSize, filters);
             setData(result.data);
             setTotalItems(result.total);
             setFilteredData(result.data);
         }
-    }, [currentPage, pageSize, filters, isConfigLoaded]);
+    }, [currentPage, pageSize, filters, isLoading]);
 
 
     useEffect(() => {
@@ -174,9 +148,7 @@ const DataManagement = () => {
 
     const toggleField = async (colName: string) => {
         try {
-            const fieldConfigAPIResponses = await toggleFormConfig(colName);
-            const newFieldConfig: FieldConfig[] = fieldConfigAPIListTODataList(fieldConfigAPIResponses)
-            setFieldConfigs(newFieldConfig);
+            await toggleFormConfig(colName);
             showToast('Configuration updated successfully!');
         } catch (error) {
             console.error("Error updating config:", error);
