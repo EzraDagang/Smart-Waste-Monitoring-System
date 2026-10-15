@@ -5,6 +5,7 @@ import {getColumnConfig} from '../services/configService.ts';
 import {useAuth} from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
 import {type FieldConfig} from "../types/FieldConfig.ts";
+import {useColumnConfig} from "../hooks/useColumnConfig.ts";
 
 export const DataSubmission = () => {
     type FormFieldValue = string | number | boolean;
@@ -14,7 +15,7 @@ export const DataSubmission = () => {
     const location = useLocation();
     const [activeTab, setActiveTab] = useState<'submit' | 'upload' | 'history'>('submit');
     const [history, setHistory] = useState<any[]>([]);
-    const [config, setConfig] = useState<FieldConfig[]>([]);
+    const {data: config = []} = useColumnConfig()
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [isDragging, setIsDragging] = useState(false);
     const [validationErrors, setValidationErrors] = useState<{ row: string, message: string }[]>([]);
@@ -51,7 +52,6 @@ export const DataSubmission = () => {
                 const newColumnConfig = await getColumnConfig();
                 const filteredColumnConfig = newColumnConfig.filter(d=> d.isInForm);
                 if(isMounted) {
-                    setConfig(filteredColumnConfig);
                     resetFormData(filteredColumnConfig);
                 }
             } catch (error) {
