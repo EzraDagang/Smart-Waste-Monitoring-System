@@ -1,13 +1,12 @@
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { getSubmissionById, updateSubmissionStatus, getBatchSubmissions, getAnomaliesBySubmissionId } from '../services/submissionService.ts';
-import { getColumnConfig } from '../services/configService.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
-import { type FieldConfig} from "../types/FieldConfig.ts";
 import type { SubmissionAnomaly } from "../types/SubmissionAnomaly.ts";
+import {useColumnConfig} from "../hooks/useColumnConfig.ts";
 
 const AnomalyTooltip = ({ columnLabel, reasons }: { columnLabel: string; reasons: string[] }) => (
     <span style={{ position: 'relative', display: 'inline-block', marginLeft: '0.25rem' }}>
@@ -49,7 +48,7 @@ export const SubmissionDetails = () => {
     const navigate = useNavigate();
     const [submissions, setSubmissions] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
-    const [fieldConfigs, setFieldConfigs] = useState<FieldConfig[]>([]);
+    const {data: fieldConfigs} = useColumnConfig();
     const [anomalies, setAnomalies] = useState<SubmissionAnomaly[]>([]);
 
     useEffect(() => {
@@ -75,12 +74,6 @@ export const SubmissionDetails = () => {
                 });
         }
     }, [id, batchId]);
-
-    useEffect(() => {
-        getColumnConfig()
-            .then(data => setFieldConfigs(data))
-            .catch(err => console.error('Error fetching field config:', err));
-    }, []);
 
     useEffect(() => {
         submissions.forEach(sub => {

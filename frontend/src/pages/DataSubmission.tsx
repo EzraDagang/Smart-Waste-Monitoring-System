@@ -1,7 +1,6 @@
 import {useEffect, useState} from 'react';
 import {Link, useLocation} from 'react-router-dom';
 import {getAllSubmissions, submitData} from '../services/submissionService.ts';
-import {getColumnConfig} from '../services/configService.ts';
 import {useAuth} from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
 import {type FieldConfig} from "../types/FieldConfig.ts";
@@ -9,11 +8,11 @@ import {useColumnConfig} from "../hooks/useColumnConfig.ts";
 
 export const DataSubmission = () => {
     type FormFieldValue = string | number | boolean;
-
+    type Tabs = 'submit' | 'upload' | 'history';
     const { user } = useAuth();
     const { showToast, showModal } = useNotification();
     const location = useLocation();
-    const [activeTab, setActiveTab] = useState<'submit' | 'upload' | 'history'>('submit');
+    const [activeTab, setActiveTab] = useState<Tabs>('submit');
     const [history, setHistory] = useState<any[]>([]);
     const {data: config = []} = useColumnConfig()
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -49,8 +48,7 @@ export const DataSubmission = () => {
 
         async function loadFieldConfigAndResetFormData(){
             try{
-                const newColumnConfig = await getColumnConfig();
-                const filteredColumnConfig = newColumnConfig.filter(d=> d.isInForm);
+                const filteredColumnConfig = config.filter(d=> d.isInForm);
                 if(isMounted) {
                     resetFormData(filteredColumnConfig);
                 }
@@ -75,10 +73,10 @@ export const DataSubmission = () => {
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
         const { name, value, type } = e.target;
         if (type === 'number') {
-            const num = parseFloat(value);
+            const num = Number.parseFloat(value);
             setFormData(prev => ({
                 ...prev,
-                [name]: isNaN(num) ? 0 : Math.max(0, num)
+                [name]: Number.isNaN(num) ? 0 : Math.max(0, num)
             }));
         } else {
             setFormData(prev => ({ ...prev, [name]: value }));
@@ -194,8 +192,8 @@ export const DataSubmission = () => {
                 if (['wet_waste_mix', 'dry_waste_landscape', 'food_waste_compost_open_air', 'food_waste_anaerobic_digestion', 'green_waste_compost_open_air', 'textile_waste_recycled_reused', 'waste_separated_collected', 'used_cooking_oil', 'aerobic_composting', 'anaerobic_composting', 'waste_composted', 'waste_to_landfill'].includes(header)) {
                     if (val === '') { errors.push({ row: rowLabel, message: `${header} cannot be empty.` }); rowHasError = true; }
                     else {
-                        const num = parseFloat(val);
-                        if (isNaN(num)) { errors.push({ row: rowLabel, message: `${header} must be a valid number (found "${val}").` }); rowHasError = true; }
+                        const num = Number.parseFloat(val);
+                        if (Number.isNaN(num)) { errors.push({ row: rowLabel, message: `${header} must be a valid number (found "${val}").` }); rowHasError = true; }
                         else if (num < 0) { errors.push({ row: rowLabel, message: `${header} must be a positive number (found "${val}").` }); rowHasError = true; }
                         else row[header] = num;
                     }
@@ -209,7 +207,7 @@ export const DataSubmission = () => {
                     } else {
                         const [day, month, year] = val.split('/').map(Number);
                         const d = new Date(year, month - 1, day);
-                        if (isNaN(d.getTime()) || d.getDate() !== day || d.getMonth() !== month - 1 || d.getFullYear() !== year) {
+                        if (Number.isNaN(d.getTime()) || d.getDate() !== day || d.getMonth() !== month - 1 || d.getFullYear() !== year) {
                             errors.push({ row: rowLabel, message: `Invalid chronological date: "${val}".` });
                             rowHasError = true;
                         } else {
@@ -282,6 +280,133 @@ export const DataSubmission = () => {
         transition: 'all 0.2s ease'
     });
 
+    // Define status styles in a helper outside the component body
+    const getStatusStyles = (status: string): React.CSSProperties => {
+        switch (status) {
+            case 'Pending':
+                return { backgroundColor: '#fef9c3', color: '#854d0e' };
+            case 'Approved':
+                return { backgroundColor: '#dcfce7', color: '#166534' };
+            case 'Rejected':
+                return { backgroundColor: '#fee2e2', color: '#991b1b' };
+            default:
+                return { backgroundColor: 'transparent', color: 'inherit' };
+        }
+    }
+
+    // Define select option lists outside component body
+    const COLLECTION_AREA_OPTIONS = [
+        { value: "1st Residential College (Kolej Kediaman Tuanku Abdul Rahman)", label: "1st Residential College" },
+        { value: "2nd Residential College (Kolej Kediaman Tuanku Bahiyah)", label: "2nd Residential College" },
+        { value: "3rd Residential College (Kolej Kediaman Tuanku Kurshiah)", label: "3rd Residential College" },
+        { value: "4th Residential College (Kolej Kediaman Bestari)", label: "4th Residential College" },
+        { value: "5th Residential College (Kolej Kediaman Dayasari)", label: "5th Residential College" },
+        { value: "6th Residential College (Kolej Kediaman Ibnu Sina)", label: "6th Residential College" },
+        { value: "7th Residential College (Kolej Kediaman Za'ba)", label: "7th Residential College" },
+        { value: "8th Residential College (Kolej Kediaman Kinabalu)", label: "8th Residential College" },
+        { value: "9th Residential College (Kolej Kediaman Tun Syed Zahiruddin)", label: "9th Residential College" },
+        { value: "10th Residential College (Kolej Kediaman Tun Ahmad Zaidi)", label: "10th Residential College" },
+        { value: "11th Residential College (Kolej Kediaman Ungku Aziz)", label: "11th Residential College" },
+        { value: "12th Residential College (Kolej Kediaman Raja Dr. Nazrin Shah)", label: "12th Residential College" },
+        { value: "13th Residential College (KK13)", label: "13th Residential College" },
+        { value: "Faculty of Computer Science and Information Technology (FCSIT/FSKTM)", label: "Faculty of Computer Science and Information Technology" },
+        { value: "Faculty of Engineering", label: "Faculty of Engineering" },
+        { value: "Faculty of Science", label: "Faculty of Science" },
+        { value: "Faculty of Medicine", label: "Faculty of Medicine" },
+        { value: "Faculty of Dentistry", label: "Faculty of Dentistry" },
+        { value: "Faculty of Pharmacy", label: "Faculty of Pharmacy" },
+        { value: "Faculty of Law", label: "Faculty of Law" },
+        { value: "Faculty of Business and Economics", label: "Faculty of Business and Economics" },
+        { value: "Faculty of Built Environment", label: "Faculty of Built Environment" },
+        { value: "Faculty of Arts and Social Sciences", label: "Faculty of Arts and Social Sciences" },
+        { value: "Faculty of Languages and Linguistics", label: "Faculty of Languages and Linguistics" },
+        { value: "Faculty of Education", label: "Faculty of Education" },
+        { value: "Academy of Islamic Studies", label: "Academy of Islamic Studies" },
+        { value: "Academy of Malay Studies", label: "Academy of Malay Studies" },
+        { value: "Centre for Foundation Studies (PASUM)", label: "Centre for Foundation Studies" },
+        { value: "Sports and Exercise Sciences Centre", label: "Sports and Exercise Sciences Centre" },
+        { value: "Cultural Centre (Pusat Kebudayaan)", label: "Cultural Centre" },
+        { value: "Universiti Malaya Centre for Continuing Education (UMCCeD)", label: "Universiti Malaya Centre for Continuing Education" },
+        { value: "Chancellery (Pansor)", label: "Chancellery" },
+        { value: "Universiti Malaya Medical Centre (UMMC/PPUM)", label: "Universiti Malaya Medical Centre" },
+        { value: "Main Library (Universiti Malaya Library)", label: "Main Library" },
+        { value: "Institute for Advanced Studies (IAS)", label: "Institute for Advanced Studies" },
+        { value: "Asia-Europe Institute (AEI)", label: "Asia-Europe Institute" },
+        { value: "International Institute of Public Policy and Management (INPUMA)", label: "International Institute of Public Policy and Management" },
+        { value: "Perdanasiswa Complex (Student Affairs Department/HEP)", label: "Perdanasiswa Complex" },
+        { value: "Dewan Tunku Canselor (DTC)", label: "Dewan Tunku Canselor" },
+        { value: "UM Arena Complex / Varsity Stadium", label: "UM Arena Complex / Varsity Stadium" },
+    ];
+
+    const DISPOSAL_METHOD_OPTIONS = [
+        { value: "Composting", label: "Composting" },
+        { value: "Anaerobic Digestion", label: "Anaerobic Digestion" },
+        { value: "Recycling", label: "Recycling" },
+        { value: "Landfill", label: "Landfill" },
+    ];
+
+    function renderFormField(
+        key: string,
+        type: string,
+        formattedType: string,
+        value: unknown,
+        formData: Record<string, unknown> = {},
+        handleChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void
+    ) {
+        if (type === 'boolean') {
+            return (
+                <select
+                    name={key}
+                    value={formData[key] === true ? 'true' : 'false'}
+                    onChange={(e) => {
+                        // Create a synthetic-like object or call handleChange directly
+                        const isTrue = e.target.value === 'true';
+                        handleChange({
+                            target: { name: key, value: isTrue }
+                        } as unknown as React.ChangeEvent<HTMLSelectElement>);
+                    }}
+                    className="form-input"
+                >
+                    <option value="true">True</option>
+                    <option value="false">False</option>
+                </select>
+            );
+        }
+
+        if (key === 'main_collection_area' || key === 'main_disposal_method') {
+            const isArea = key === 'main_collection_area';
+            const options = isArea ? COLLECTION_AREA_OPTIONS : DISPOSAL_METHOD_OPTIONS;
+            const placeholder = isArea ? 'Select Area' : 'Select Method';
+
+            return (
+                <select
+                    name={key}
+                    value={String(formData[key] ?? '')}
+                    onChange={handleChange}
+                    className="form-input"
+                >
+                    <option value="">{placeholder}</option>
+                    {options.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                        </option>
+                    ))}
+                </select>
+            );
+        }
+
+        return (
+            <input
+                type={formattedType}
+                name={key}
+                value={String(value ?? '')}
+                onChange={handleChange}
+                className="form-input"
+                min={(type === 'numeric' || type === 'integer') ? 0 : undefined}
+            />
+        );
+    }
+
     return (
         <div className="dashboard-card">
             <div style={{ display: 'flex', gap: '1rem', borderBottom: '1px solid var(--border)', marginBottom: '2rem' }}>
@@ -301,83 +426,10 @@ export const DataSubmission = () => {
                             // 3. MUST include 'return' and a top-level 'key' prop
                             return (
                                 <div key={key} className="form-group">
-                                    <label className="form-label" style={{ color: '#000000' }}>{label}</label>
-                                    {type === 'boolean' ? (
-                                        <select
-                                            name={key}
-                                            value={formData[key] === true ? 'true' : 'false'}
-                                            onChange={(e) => {
-                                                const isTrue = e.target.value === 'true';
-                                                setFormData((prev) => ({ ...prev, [key]: isTrue }));
-                                            }}
-                                            className="form-input"
-                                        >
-                                            <option value="true">True</option>
-                                            <option value="false">False</option>
-                                        </select>
-                                    ) : key === 'main_collection_area' ? (
-                                        <select name={key} value={String(formData[key]) || ''} onChange={handleChange} className="form-input">
-                                            <option value="">Select Area</option>
-                                            <option value="1st Residential College (Kolej Kediaman Tuanku Abdul Rahman)">1st Residential College</option>
-                                            <option value="2nd Residential College (Kolej Kediaman Tuanku Bahiyah)">2nd Residential College</option>
-                                            <option value="3rd Residential College (Kolej Kediaman Tuanku Kurshiah)">3rd Residential College</option>
-                                            <option value="4th Residential College (Kolej Kediaman Bestari)">4th Residential College</option>
-                                            <option value="5th Residential College (Kolej Kediaman Dayasari)">5th Residential College</option>
-                                            <option value="6th Residential College (Kolej Kediaman Ibnu Sina)">6th Residential College</option>
-                                            <option value="7th Residential College (Kolej Kediaman Za'ba)">7th Residential College</option>
-                                            <option value="8th Residential College (Kolej Kediaman Kinabalu)">8th Residential College</option>
-                                            <option value="9th Residential College (Kolej Kediaman Tun Syed Zahiruddin)">9th Residential College</option>
-                                            <option value="10th Residential College (Kolej Kediaman Tun Ahmad Zaidi)">10th Residential College</option>
-                                            <option value="11th Residential College (Kolej Kediaman Ungku Aziz)">11th Residential College</option>
-                                            <option value="12th Residential College (Kolej Kediaman Raja Dr. Nazrin Shah)">12th Residential College</option>
-                                            <option value="13th Residential College (KK13)">13th Residential College</option>
-                                            <option value="Faculty of Computer Science and Information Technology (FCSIT/FSKTM)">Faculty of Computer Science and Information Technology</option>
-                                            <option value="Faculty of Engineering">Faculty of Engineering</option>
-                                            <option value="Faculty of Science">Faculty of Science</option>
-                                            <option value="Faculty of Medicine">Faculty of Medicine</option>
-                                            <option value="Faculty of Dentistry">Faculty of Dentistry</option>
-                                            <option value="Faculty of Pharmacy">Faculty of Pharmacy</option>
-                                            <option value="Faculty of Law">Faculty of Law</option>
-                                            <option value="Faculty of Business and Economics">Faculty of Business and Economics</option>
-                                            <option value="Faculty of Built Environment">Faculty of Built Environment</option>
-                                            <option value="Faculty of Arts and Social Sciences">Faculty of Arts and Social Sciences</option>
-                                            <option value="Faculty of Languages and Linguistics">Faculty of Languages and Linguistics</option>
-                                            <option value="Faculty of Education">Faculty of Education</option>
-                                            <option value="Academy of Islamic Studies">Academy of Islamic Studies</option>
-                                            <option value="Academy of Malay Studies">Academy of Malay Studies</option>
-                                            <option value="Centre for Foundation Studies (PASUM)">Centre for Foundation Studies</option>
-                                            <option value="Sports and Exercise Sciences Centre">Sports and Exercise Sciences Centre</option>
-                                            <option value="Cultural Centre (Pusat Kebudayaan)">Cultural Centre</option>
-                                            <option value="Universiti Malaya Centre for Continuing Education (UMCCeD)">Universiti Malaya Centre for Continuing Education</option>
-                                            <option value="Chancellery (Pansor)">Chancellery</option>
-                                            <option value="Universiti Malaya Medical Centre (UMMC/PPUM)">Universiti Malaya Medical Centre</option>
-                                            <option value="Main Library (Universiti Malaya Library)">Main Library</option>
-                                            <option value="Institute for Advanced Studies (IAS)">Institute for Advanced Studies</option>
-                                            <option value="Asia-Europe Institute (AEI)">Asia-Europe Institute</option>
-                                            <option value="International Institute of Public Policy and Management (INPUMA)">International Institute of Public Policy and Management</option>
-                                            <option value="Perdanasiswa Complex (Student Affairs Department/HEP)">Perdanasiswa Complex</option>
-                                            <option value="Dewan Tunku Canselor (DTC)">Dewan Tunku Canselor</option>
-                                            <option value="UM Arena Complex / Varsity Stadium">UM Arena Complex / Varsity Stadium</option>
-                                        </select>
-                                    ) : key === 'main_disposal_method' ? (
-                                        <select name={key} value={String(formData[key]) || ''} onChange={handleChange} className="form-input">
-                                            <option value="">Select Method</option>
-                                            <option value="Composting">Composting</option>
-                                            <option value="Anaerobic Digestion">Anaerobic Digestion</option>
-                                            <option value="Recycling">Recycling</option>
-                                            <option value="Landfill">Landfill</option>
-                                        </select>
-                                    ) : (
-                                        <input
-                                            type={formattedType}
-                                            name={key}
-                                            value={String(value)}
-                                            onChange={handleChange}
-                                            className="form-input"
-                                            min={(type === 'numeric' || type === 'integer') ? 0 : undefined}
-                                        />
-                                    )}
-
+                                    <label className="form-label" style={{ color: '#000000' }}>
+                                        {label}
+                                    </label>
+                                    {renderFormField(key, type ?? '', formattedType ?? '', value, formData, handleChange)}
                                 </div>
                             );
                         })}
@@ -521,7 +573,7 @@ export const DataSubmission = () => {
                                     {item.is_batch ? (
                                         <span>Batch Upload ({item.record_count} records)</span>
                                     ) : (
-                                        <span>Manual Submission</span>
+                                        <span>Form Submission</span>
                                     )}
                                 </td>
                                 <td>{item.date}</td>
@@ -529,17 +581,12 @@ export const DataSubmission = () => {
                                     <span style={{
                                         padding: '0.25rem 0.5rem',
                                         borderRadius: '0.25rem',
-                                        backgroundColor: item.status === 'Pending' ? '#fef9c3' :
-                                                         item.status === 'Approved' ? '#dcfce7' :
-                                                         item.status === 'Rejected' ? '#fee2e2' : 'transparent',
-                                        color: item.status === 'Pending' ? '#854d0e' :
-                                               item.status === 'Approved' ? '#166534' :
-                                               item.status === 'Rejected' ? '#991b1b' : 'inherit',
                                         fontWeight: 500,
-                                        fontSize: '0.875rem'
+                                        fontSize: '0.875rem',
+                                        ...getStatusStyles(item.status)
                                     }}>
-                                        {item.status}
-                                    </span>
+    {item.status}
+</span>
                                 </td>
                                 <td>
                                     <Link 
