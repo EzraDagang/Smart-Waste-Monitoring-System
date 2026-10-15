@@ -1,0 +1,109 @@
+@startuml SSE Realtime Cache Flow
+
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 200
+
+title SSE + Realtime Cache Flow\n(Column Config Example)
+
+actor "React Component" as Component
+box "Frontend (TanStack Query)" #LightBlue
+    participant "useColumnConfig" as Hook
+    participant "useRealtimeCache" as Cache
+    participant "EventSource" as ES
+end box
+
+box "Backend (Express)" #LightGreen
+    participant "configController" as Controller
+    participant "SSEService" as SSE
+    participant "RealtimeService" as RT
+    participant "realtimeSubscriptions\n(config)" as Subs
+end box
+
+database "Supabase\nPostgres" as DB
+
+== 1. Initial Data Fetch (REST) ==
+
+Component -> Hook: useColumnConfig()
+Hook -> Cache: useRealtimeCache({ queryKey, fetcher, streamUrl, ... })
+Cache -> Cache: useQuery({ queryKey, queryFn: fetcher })
+note right: staleTime: Infinity\ngcTime: 24h\nrefetchOnMount: false\nrefetchOnWindowFocus: false
+
+Cache ->> Controller: GET /config/column
+Controller -> Controller: configServices.getColumnConfig()
+Controller -->> Cache: FieldConfig[] (JSON)
+Cache ->> Cache: setQueryData(queryKey, data)
+Cache -->> Hook: { data, isLoading, ... }
+Hook -> Hook: activeConfigs = data.filter(c => c.isActive)
+Hook -->> Component: { data: activeConfigs, ... }
+
+== 2. SSE Connection Setup ==
+
+Cache -> ES: new EventSource("/config/stream/columnConfig")
+ES ->> Controller: GET /config/stream/columnConfig
+Controller -> Subs: getSubsById(COLUMN_CONFIGS).getTopic()
+Subs -->> Controller: "all_column_configs"
+Controller -> SSE: addClient("all_column_configs", res)
+SSE -> SSE: setHeaders(text/event-stream)\nflushHeaders()
+SSE -->> ES: event: connected\ndata: { clientId, topic }
+SSE -> SSE: client registered in\nMap<clientId, SSEClient>
+
+== 3. Real-time DB Change Propagation ==
+
+DB -> RT: postgres_changes event\non channel "db-column-configs"\n(table: waste_columns)
+activate RT
+RT -> RT: getTopic(payload)\n→ "all_column_configs"
+RT -> RT: extractData(payload)\n→ raw payload { eventType, new, old }
+RT -> SSE: broadcastToTopic(\n  "all_column_configs",\n  "column_config_updated",\n  payload)
+SSE -> SSE: format:\nevent: column_config_updated\ndata: JSON.stringify(payload)
+SSE -->> ES: write to all clients on\ntopic "all_column_configs"
+deactivate RT
+
+== 4. Frontend Cache Mutation ==
+
+ES -> Cache: handleEvent(MessageEvent)
+Cache -> Cache: JSON.parse(event.data)
+note right
+  Payload shape:
+  { eventType: "INSERT" | "UPDATE" | "DELETE",
+    new: {...} | null,
+    old: {...} | null }
+end note
+
+alt payload has eventType + new/old
+    Cache -> Cache: queryClient.setQueryData(queryKey, oldData => { ... })
+
+    alt eventType == "INSERT"
+        Cache -> Cache: Check if id exists → append mappedNew
+    else eventType == "UPDATE"
+        Cache -> Cache: Map & replace matching id with mappedNew
+    else eventType == "DELETE"
+        Cache -> Cache: Filter out matching id using mappedOld
+    end
+
+else payload is direct object/array
+    Cache -> Cache: setQueryData(queryKey, payload)
+end
+
+Cache -->> Hook: new cache value (reactive)
+Hook -> Hook: activeConfigs = data.filter(c => c.isActive)
+Hook -->> Component: { data: activeConfigs, ... }
+Component -> Component: Re-render UI
+
+== 5. Heartbeat (every 30s) ==
+
+SSE -> SSE: setInterval(30_000)
+loop every 30 seconds
+    SSE ->> ES: : ping\n\n
+end
+
+== 6. Cleanup / Disconnect ==
+
+Component -> Cache: unmount / route change
+Cache -> ES: eventSource.close()
+ES ->> Controller: connection closed
+Controller -> SSE: removeClient(clientId)
+SSE -> SSE: clients.delete(clientId)
+
+@enduml
