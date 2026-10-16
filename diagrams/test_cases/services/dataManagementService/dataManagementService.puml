@@ -1,0 +1,123 @@
+@startuml DataManagementService Test Cases
+
+title DataManagementService - Test Cases
+
+skinparam backgroundColor #FEFEFE
+skinparam handwritten false
+
+actor "Test Suite" as Test
+
+rectangle "DataManagementService" {
+
+  ' ===== getAllData =====
+  package "getAllData(page?, pageSize?, filters?)" as GetAll {
+    usecase "TC-01: Fetch all approved data (no filters, no pagination)" as TC01
+    usecase "TC-02: Fetch with pagination (page=1, pageSize=10)" as TC02
+    usecase "TC-03: Filter by ID field (exact UUID match)" as TC03
+    usecase "TC-04: Filter with '>' operator on numeric field" as TC04
+    usecase "TC-05: Filter with '<' operator on numeric field" as TC05
+    usecase "TC-06: Filter with '=' operator on numeric field" as TC06
+    usecase "TC-07: Filter by date with operator" as TC07
+    usecase "TC-08: Filter by boolean value (true/false)" as TC08
+    usecase "TC-09: Filter by text field (ilike partial match)" as TC09
+    usecase "TC-10: Skip filter with missing field or value" as TC10
+    usecase "TC-11: Multiple filters combined" as TC11
+    usecase "TC-12: Supabase returns error -> throw" as TC12
+    usecase "TC-13: Empty result set returned" as TC13
+    usecase "TC-63: Invalid operator silently ignored" as TC63
+    usecase "TC-64: Actual boolean value filter" as TC64
+    usecase "TC-65: Negative pagination values" as TC65
+  }
+
+  ' ===== addData =====
+  package "addData(newData, performedBy?)" as AddData {
+    usecase "TC-14: Add single submission (object)" as TC14
+    usecase "TC-15: Add multiple submissions (array)" as TC15
+    usecase "TC-16: Default performedBy = 'System'" as TC16
+    usecase "TC-17: Default status = 'Approved'" as TC17
+    usecase "TC-18: Insert error -> ApplicationError thrown" as TC18
+    usecase "TC-19: Audit log with INSERT action" as TC19
+    usecase "TC-20: AI detects anomaly -> insert anomaly records" as TC20
+    usecase "TC-21: AI returns no anomalies" as TC21
+    usecase "TC-66: Custom performedBy value used" as TC66
+    usecase "TC-67: Mixed anomaly results in batch" as TC67
+  }
+
+  ' ===== updateData =====
+  package "updateData(id, updatedData, performedBy?)" as UpdateData {
+    usecase "TC-22: Update single field successfully" as TC22
+    usecase "TC-23: Audit log only includes changed fields" as TC23
+    usecase "TC-24: Fetch old data for comparison" as TC24
+    usecase "TC-25: Look up column label from waste_columns" as TC25
+    usecase "TC-26: No changes -> update skipped entirely, action log bypassed" as TC26
+    usecase "TC-27: updated_at excluded from audit comparison" as TC27
+    usecase "TC-28: Supabase update returns error -> throw" as TC28
+    usecase "TC-29: Column label lookup fails -> throw" as TC29
+    usecase "TC-68: Multi-field update with partial label lookup" as TC68
+  }
+
+  ' ===== addColumn =====
+  package "addColumn(colLabel, colType, defaultVal, performedBy)" as AddColumn {
+    usecase "TC-30: camelCase label -> snake_case conversion" as TC30
+    usecase "TC-31: Spaces/special chars cleaned" as TC31
+    usecase "TC-32: RPC call with correct parameters" as TC32
+    usecase "TC-33: Audit log with ADD COLUMN action" as TC33
+    usecase "TC-34: Duplicate + inactive column -> ApplicationError ('Column with the same name is recoverable')" as TC34
+    usecase "TC-35: Duplicate + active column -> throw original error" as TC35
+    usecase "TC-36: Non-23505 error -> throw as-is" as TC36
+  }
+
+  ' ===== dropAllowedColumn =====
+  package "dropAllowedColumn(colName, performedBy)" as DropColumn {
+    usecase "TC-37: Successfully deactivate column" as TC37
+    usecase "TC-38: Sets is_active=false and deactivated_at" as TC38
+    usecase "TC-39: Audit log with DROP COLUMN action" as TC39
+    usecase "TC-40: Supabase returns error -> throw" as TC40
+    usecase "TC-69: Column not found -> throws error" as TC69
+  }
+
+  ' ===== deleteData =====
+  package "deleteData(id, performedBy?)" as DeleteData {
+    usecase "TC-41: Delete existing item successfully" as TC41
+    usecase "TC-42: Item stored in recovery table with delete_log_id matching audit log id" as TC42
+    usecase "TC-43: Action log recorded with DELETE action (fires last)" as TC43
+    usecase "TC-44: Item not found -> throw Error" as TC44
+    usecase "TC-45: Recovery table insert fails -> throw" as TC45
+    usecase "TC-46: Delete from main table fails -> throw" as TC46
+  }
+
+  ' ===== deleteMultipleData =====
+  package "deleteMultipleData(ids, performedBy?)" as DeleteMultiple {
+    usecase "TC-47: Delete multiple items successfully" as TC47
+    usecase "TC-48: All items stored in recovery table with delete_log_id matching audit log id" as TC48
+    usecase "TC-49: Action log recorded with DELETE action (fires last)" as TC49
+    usecase "TC-53: Empty ids array -> skip recovery, action log fires, returns true" as TC53
+    usecase "TC-50: Fetch error -> throw" as TC50
+    usecase "TC-51: Recovery table insert fails -> throw" as TC51
+    usecase "TC-52: Delete fails -> throw" as TC52
+    usecase "TC-70: Partial deletion with non-existent IDs" as TC70
+  }
+
+  ' ===== getSummaryByYear =====
+  package "getSummaryByYear(year)" as SummaryByYear {
+    usecase "TC-57: Aggregate data for a full year" as TC57
+    usecase "TC-58: Returns all 12 months initialized" as TC58
+    usecase "TC-59: Correctly sums all metrics per month" as TC59
+    usecase "TC-60: Handles null/NaN numeric fields" as TC60
+    usecase "TC-61: Months with no data remain zeroed" as TC61
+    usecase "TC-62: Supabase returns error -> throw" as TC62
+    usecase "TC-71: Empty year -> all months zeroed" as TC71
+  }
+}
+
+' Test actor connects to all use cases
+Test --> GetAll
+Test --> AddData
+Test --> UpdateData
+Test --> AddColumn
+Test --> DropColumn
+Test --> DeleteData
+Test --> DeleteMultiple
+Test --> SummaryByYear
+
+@enduml

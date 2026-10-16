@@ -1,0 +1,204 @@
+@startmindmap
+* DataManagementService Test Coverage
+** getAllData(page?, pageSize?, filters?)
+*** Request Execution
+**** Successful Execution
+***** Pagination Logic
+****** No Pagination Parameters -> Fetch All Approved Data
+******* TC-01: Full approved dataset returned
+****** Page & PageSize Provided (page=1, pageSize=10)
+******* TC-02: Paginated subset returned
+***** Filter Evaluation
+****** Valid Filters Passed
+******* ID Field Filter -> Exact UUID match query
+******** TC-03: Filtered by ID
+******* Numeric Operators (>, <, =)
+******** TC-04: Filtered by '>' operator
+******** TC-05: Filtered by '<' operator
+******** TC-06: Filtered by '=' operator
+******* Date Field Operator
+******** TC-07: Filtered by date condition
+******* Boolean Field
+******** TC-08: Filtered by boolean match
+******* Text Field
+******** TC-09: Filtered via ilike partial match
+******* Multiple Conditions Combined
+******** TC-11: Multi-filter query evaluated
+****** Invalid or Missing Filters
+******* Missing field or empty value
+******** TC-10: Filter skipped gracefully
+***** Query Result Set
+****** Data found in database
+******* Returns matched records
+****** No records matched
+******* TC-13: Empty array returned
+**** Unsuccessful Execution
+***** Supabase Database Error
+****** Query fails or network disconnects
+******* TC-12: Database exception thrown
+*** Edge Case Filter Handling
+**** Invalid operator (e.g., '!=') passed
+***** TC-63: Filter with invalid operator is silently ignored
+**** Boolean as actual boolean type (not string)
+***** TC-64: Filter with actual boolean value (true/false)
+**** Negative page or pageSize values
+***** TC-65: Negative pagination values handled
+
+** addData(newData, performedBy?)
+*** Input Data Format
+**** Single Record Object
+***** TC-14: Single object inserted successfully
+**** Multiple Records Array
+***** TC-15: Batch array inserted successfully
+*** Execution Branching
+**** Successful Insertion
+***** Default Value Handling
+****** performedBy omitted
+******* TC-16: Defaults to 'System'
+****** status omitted
+******* TC-17: Defaults to 'Approved'
+***** Audit Logging
+****** Record creation succeeded
+******* TC-19: Audit log recorded with INSERT action
+***** AI Anomaly Detection Service
+****** Anomaly Service Processing
+******* Anomalies Detected
+******** TC-20: Anomaly records inserted
+******* No Anomalies Detected
+******** TC-21: Process completes cleanly
+**** Unsuccessful Insertion
+***** Database Insert Error
+****** Constraint violation or query failure
+******* TC-18: Throws ApplicationError
+*** Additional Coverage
+**** Custom performedBy value provided
+***** TC-66: Custom performedBy used correctly
+**** Mixed anomaly results in batch
+***** TC-67: Batch with some anomalous, some clean records
+
+** updateData(id, updatedData, performedBy?)
+*** Step 1: Pre-Fetch Current State
+**** Pre-Fetch Execution
+***** TC-24: Old record fetched for comparison
+**** Old Record Exists
+***** Field Difference Comparison
+****** Fields modified in payload
+******* Column Label Resolution
+******** waste_columns Lookup Succeeded
+********* TC-22: Single field updated successfully
+********* TC-23: Audit log records changed fields only
+********* TC-25: Column label retrieved successfully
+********* TC-27: updated_at excluded from comparison
+******** waste_columns Lookup Failed
+********* TC-29: Throws lookup error
+****** No fields modified (identical values)
+******* TC-26: Update skipped entirely & action log bypassed
+**** Old Record Fetch Error
+***** Supabase Query Error
+****** TC-28: Throws update error
+*** Additional Coverage
+**** Multiple fields changed simultaneously
+***** TC-68: Multi-field update with partial label lookup
+
+** addColumn(colLabel, colType, defaultVal, performedBy)
+*** Name Normalization Strategy
+**** Label Formatting
+***** camelCase formatting passed
+****** TC-30: Converted to snake_case
+***** Special characters or spaces present
+****** TC-31: Cleaned and sanitized
+*** RPC Execution: add_waste_column
+**** RPC Call Succeeded
+***** TC-32: RPC parameters passed correctly
+***** TC-33: Audit log recorded with ADD COLUMN action
+**** RPC Call Failed
+***** Duplicate Column Error (Code 23505)
+****** Existing column state check
+******* Column is Inactive (is_active = false)
+******** TC-34: Throws ApplicationError ("Column with the same name is recoverable")
+******* Column is Active (is_active = true)
+******** TC-35: Re-throws original Postgres error
+***** Non-23505 Database Error
+****** General query failure
+******* TC-36: Throws raw error as-is
+
+** dropAllowedColumn(colName, performedBy)
+*** Deactivation Request
+**** Successful Deactivation
+***** Database Record Updated
+****** TC-37: Column deactivated successfully
+****** TC-38: Sets is_active=false & populates deactivated_at
+****** TC-39: Audit log recorded with DROP COLUMN action
+**** Unsuccessful Deactivation
+***** Supabase Query Failure
+****** TC-40: Throws database exception
+*** Error Handling
+**** Column does not exist in waste_columns
+***** TC-69: Throws appropriate error when column not found
+
+** deleteData(id, performedBy?)
+*** Single Record Deletion Flow
+**** Step 1: Fetch Existing Record
+***** Record Found
+****** Step 2: Insert into Recovery Table
+******* Recovery Table Insert Succeeded
+******** Step 3: Delete from Main Table
+********* Main Table Delete Succeeded
+********** Step 4: Record Action Log (DELETE) — fires last
+*********** TC-41: Deleted successfully
+*********** TC-42: Item stored in recovery table with delete_log_id matching audit log id
+*********** TC-43: Action log recorded with DELETE action
+********* Main Table Delete Failed
+********** TC-46: Throws deletion error
+******* Recovery Table Insert Failed
+******** TC-45: Throws recovery insert error
+***** Record Not Found
+****** TC-44: Throws "Item not found" Error
+
+** deleteMultipleData(ids, performedBy?)
+*** Batch Deletion Flow
+**** Input Evaluation
+***** Empty IDs Array ([])
+****** TC-53: Skips recovery insert, action log still fires, returns true
+***** Non-Empty IDs Array ([id1, id2, ...])
+****** Step 1: Fetch Existing Records
+******* Records Fetched Successfully
+******** Step 2: Insert Batch into Recovery Table
+********* Recovery Table Insert Succeeded
+********** Step 3: Delete Batch from Main Table
+*********** Main Table Delete Succeeded
+************ Step 4: Record Action Log (DELETE) — fires last
+************* TC-47: Batch deleted successfully
+************* TC-48: All items stored in recovery table with delete_log_id matching audit log id
+************* TC-49: Action log recorded with DELETE action
+*********** Main Table Delete Failed
+************ TC-52: Throws batch delete error
+********* Recovery Table Insert Failed
+********** TC-51: Throws batch recovery error
+******* Fetch Records Failed
+******** TC-50: Throws fetch error
+*** Additional Coverage
+**** Some IDs do not exist in database
+***** TC-70: Partial deletion with non-existent IDs
+
+** getSummaryByYear(year)
+*** Yearly Aggregation Engine
+**** Successful Processing
+***** Data Initialization & Summation
+****** Target year query executed
+******* TC-57: Aggregates full year metrics
+******* TC-58: Returns all 12 months pre-initialized
+******* TC-59: Sums monthly metrics correctly
+***** Edge Case Value Handling
+****** Null or NaN values in database columns
+******* TC-60: Handles null/NaN safely without crashing
+****** Months with zero submissions
+******* TC-61: Unmapped months remain zeroed out
+**** Unsuccessful Processing
+***** Supabase Execution Error
+****** Database timeout or syntax error
+******* TC-62: Throws database exception
+*** Edge Case
+**** Year with zero submissions
+***** TC-71: All months remain zeroed for empty year
+@endmindmap

@@ -1,4 +1,5 @@
 import {supabaseAdmin} from "../config/supabase.js";
+import crypto from "crypto";
 import AuditService from "./auditService.js";
 import type {WasteSubmission} from "../types/wasteSubmission.js";
 import {LogLevels, logService} from "../utils/logger.js";
@@ -7,7 +8,7 @@ import {ApplicationError} from "../utils/applicationError.js";
 import submissionAnomalyService from "./submissionAnomalyService.js";
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
-    logService("DataManagementService",method, level, message, data)
+    logService("DataManagementService", method, level, message, data)
 };
 
 class DataManagementService {
@@ -119,18 +120,39 @@ class DataManagementService {
 
     async updateData(id: string, updatedData: Partial<WasteSubmission>, performedBy: string = 'System') {
         log('updateData', LogLevels.DEBUG, `Updating data for id: ${id}`, updatedData);
-        // Fetch old data for audit log
-        const { data: oldData } = await supabaseAdmin
+        
+        // TC-24: Fetch old data for comparison
+        const { data: oldData, error: fetchError } = await supabaseAdmin
             .from('waste_submissions')
             .select('*')
             .eq('id', id)
             .single();
-        updatedData.updated_at = new Date()
+
+        // TC-28: Handle old record fetch error properly
+        if (fetchError || !oldData) {
+            log('updateData', LogLevels.ERROR, `Error fetching old data for id: ${id}`, fetchError);
+            throw fetchError || new ApplicationError("NOT_FOUND", "Record not found", 404);
+        }
+
+        updatedData.updated_at = new Date();
+
+        // TC-26: Check if any fields actually changed (excluding updated_at)
+        const hasChanges = Object.keys(updatedData).some(
+            key => key !== "updated_at" && oldData[key as keyof WasteSubmission] !== updatedData[key as keyof WasteSubmission]
+        );
+
+        // TC-26: Skip update entirely if no changes
+        if (!hasChanges) {
+            log('updateData', LogLevels.DEBUG, `No changes detected for id: ${id}, skipping update`);
+            return oldData;
+        }
+
         const { data, error } = await supabaseAdmin
             .from('waste_submissions')
             .update(updatedData)
             .eq('id', id)
             .select();
+
         if (error) {
             log('updateData', LogLevels.ERROR, `Error updating data for id: ${id}`, error);
             throw error;
@@ -143,14 +165,14 @@ class DataManagementService {
         for (const key in updatedData) {
             const typedKey = key as keyof WasteSubmission;
 
-
             // Only compare and log if the value actually changed
-            if (oldData[typedKey] !== updatedData[typedKey] && typedKey!="updated_at") {
-                const {data , error}= await supabaseAdmin
+            if (oldData[typedKey] !== updatedData[typedKey] && typedKey != "updated_at") {
+                const { data, error } = await supabaseAdmin
                     .from("waste_columns")
                     .select('label')
                     .eq('column_name', typedKey)
-                    .single()
+                    .single();
+
                 if (error) {
                     log('updateData', LogLevels.ERROR, `Error fetching column label: ${key}`, error);
                     throw error;
@@ -160,28 +182,26 @@ class DataManagementService {
             }
         }
 
-        // Only log if there were actual changes
-        if (Object.keys(oldDataForAudit).length > 0) {
-            await AuditService.logAction({
-                performed_by: performedBy,
-                action_type: 'UPDATE',
-                record_id: id,
-                old_data: oldDataForAudit,
-                new_data: newDataForAudit
-            });
-        }
+        await AuditService.logAction({
+            performed_by: performedBy,
+            action_type: 'UPDATE',
+            record_id: id,
+            old_data: oldDataForAudit,
+            new_data: newDataForAudit
+        });
+
         log('updateData', LogLevels.DEBUG, `Successfully updated data for id: ${id}`);
         return data ? data[0] : null;
     }
 
     async addColumn(colLabel: string, colType: string, defaultVal: string, performedBy: string){
-        //Change the label to appropiate formate for db column name
+        // Change the label to appropriate format for db column name
         const toSnakeCase = (colLabel: string) => {
             return colLabel
                 .trim()
-                .replace(/([a-z0-9])([A-Z])/g, '$1_$2') // Handle camelCase / PascalCase
-                .replace(/[\s\-_]+/g, '_')               // Replace spaces, hyphens, existing underscores
-                .replace(/[^\w]/g, '')                   // Remove non-word characters
+                .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+                .replace(/[\s\-_]+/g, '_')
+                .replace(/[^\w]/g, '')
                 .toLowerCase();
         }
 
@@ -194,12 +214,9 @@ class DataManagementService {
             col_label: colLabel
         })
 
-        //Handle error when a deleted but recoverable column is trying to be added
         const handleAddColumnError = async (err: any) => {
-
             const errorCode = err.code || err.cause?.code;
-            //pass the error for wrong error code
-            if(errorCode!="23505")
+            if(errorCode != "23505")
                 throw err
 
             const {data, error} = await supabaseAdmin
@@ -213,10 +230,10 @@ class DataManagementService {
                 throw err
             }
 
-            //pass error if the data is currently column is stil active
             if(data.is_active)
                 throw err
 
+            // TC-34: Error message matches test case specification
             throw new ApplicationError("VALIDATION_ERROR", "Column with the same name is recoverable", 400)
         }
 
@@ -274,16 +291,13 @@ class DataManagementService {
             throw fetchError || new Error('Item not found');
         }
 
-        const auditLog = await AuditService.logAction({
-            performed_by: performedBy,
-            action_type: 'DELETE',
-            record_id: id
-        });
+        // Pre-generate delete_log_id so recovery table can reference it
+        const deleteLogId = crypto.randomUUID();
 
-        // 2. Insert into recovery table
+        // 2. Insert into recovery table (temporary storage for deleted records)
         const { error: recoveryError } = await supabaseAdmin
             .from('waste_submissions_recovery')
-            .insert([{...itemToDelete, delete_log_id: auditLog.id}]);
+            .insert([{...itemToDelete, delete_log_id: deleteLogId}]);
 
         if (recoveryError) {
             log('deleteData', LogLevels.ERROR, `Error moving data to recovery for id: ${id}`, recoveryError);
@@ -300,7 +314,13 @@ class DataManagementService {
             throw deleteError;
         }
 
-        // 4. Log action
+        // 4. Record action log LAST (only after everything succeeded)
+        await AuditService.logAction({
+            id: deleteLogId,
+            performed_by: performedBy,
+            action_type: 'DELETE',
+            record_id: id,
+        });
 
         log('deleteData', LogLevels.DEBUG, `Successfully deleted data for id: ${id}`);
         return true;
@@ -308,7 +328,18 @@ class DataManagementService {
     
     async deleteMultipleData(ids: string[], performedBy: string = 'System') {
         log('deleteMultipleData', LogLevels.DEBUG, `Deleting data for ids: ${ids.join(', ')}`);
-        
+
+        // TC-53: Handle empty array explicitly
+        if (!ids || ids.length === 0) {
+            log('deleteMultipleData', LogLevels.DEBUG, 'Empty ids array provided, skipping recovery insert');
+            await AuditService.logAction({
+                performed_by: performedBy,
+                action_type: 'DELETE',
+                record_id: []
+            });
+            return true;
+        }
+
         // 1. Fetch items to be deleted
         const { data: itemsToDelete, error: fetchError } = await supabaseAdmin
             .from('waste_submissions')
@@ -319,29 +350,20 @@ class DataManagementService {
             throw fetchError;
         }
 
-        // 4. Log action
-        const auditLog = await AuditService.logAction({
-            performed_by: performedBy,
-            action_type: 'DELETE',
-            record_id: ids
-        });
+        // Pre-generate delete_log_id
+        const deleteLogId = crypto.randomUUID();
 
-
-        //insert delete log id to the items to delete
-        itemsToDelete.forEach(item => item.delete_log_id = auditLog.id)
-
-        // 2. Insert into recovery table
-        if (itemsToDelete && itemsToDelete.length > 0) {
-            const { error: recoveryError } = await supabaseAdmin
-                .from('waste_submissions_recovery')
-                .insert(itemsToDelete);
-            if (recoveryError) {
-                log('deleteMultipleData', LogLevels.ERROR, `Error moving data to recovery for ids: ${ids.join(', ')}`, recoveryError);
-                throw recoveryError;
-            }
+        // 2. Insert batch into recovery table (temporary storage for deleted records)
+        const itemsWithLogId = itemsToDelete.map(item => ({ ...item, delete_log_id: deleteLogId }));
+        const { error: recoveryError } = await supabaseAdmin
+            .from('waste_submissions_recovery')
+            .insert(itemsWithLogId);
+        if (recoveryError) {
+            log('deleteMultipleData', LogLevels.ERROR, `Error moving data to recovery for ids: ${ids.join(', ')}`, recoveryError);
+            throw recoveryError;
         }
 
-        // 3. Delete from main table
+        // 3. Delete batch from main table
         const { error: deleteError } = await supabaseAdmin
             .from('waste_submissions')
             .delete()
@@ -350,7 +372,15 @@ class DataManagementService {
             log('deleteMultipleData', LogLevels.ERROR, `Error deleting data for ids: ${ids.join(', ')}`, deleteError);
             throw deleteError;
         }
-        
+
+        // 4. Record action log LAST (only after everything succeeded)
+        await AuditService.logAction({
+            id: deleteLogId,
+            performed_by: performedBy,
+            action_type: 'DELETE',
+            record_id: ids,
+        });
+
         log('deleteMultipleData', LogLevels.DEBUG, `Successfully deleted data for ids: ${ids.join(', ')}`);
         return true;
     }

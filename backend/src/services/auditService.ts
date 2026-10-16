@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "../config/supabase.js";
 import { LogLevels, logService } from "../utils/logger.js";
 import type { AuditLog, AuditLogFilter, AuditLogInsert, AuditLogListResponse } from "../types/auditLog.js";
+import {validate} from 'uuid';
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
     logService("AuditService", method, level, message, data)
@@ -73,9 +74,12 @@ class AuditService {
             entry.status = "INFO LOG";
         }
 
+        const insertData = { ...entry };
+        if (validate(insertData.id)) delete insertData.id;
+
         const { data, error } = await supabaseAdmin
             .from('audit_logs')
-            .insert([entry])
+            .insert([insertData])
             .select()
             .single()
 

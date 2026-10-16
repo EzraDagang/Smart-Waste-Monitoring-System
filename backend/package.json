@@ -7,7 +7,8 @@
     "dev:once": "tsx src/server.ts",
     "db:seed": "tsx db/seed/runSeeder.ts",
     "build": "tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "test": "vitest run"
   },
   "keywords": [],
   "author": "",
@@ -22,7 +23,8 @@
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "node-cron": "^4.2.1",
-    "smart-waste-monitoring-system": "file:.."
+    "smart-waste-monitoring-system": "file:..",
+    "uuid": "^14.0.3"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
@@ -33,6 +35,7 @@
     "prettier": "^3.8.3",
     "ts-node": "^10.9.2",
     "tsx": "^4.22.4",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "^5.0.4"
   }
 }

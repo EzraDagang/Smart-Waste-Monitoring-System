@@ -14,6 +14,7 @@ export interface AuditLog {
 }
 
 export interface AuditLogInsert {
+    id?: string;
     performed_by: string;
     action_type: AuditLogActionType;
     record_id?: string | string[];
