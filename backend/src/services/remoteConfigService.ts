@@ -1,5 +1,5 @@
 import {RealtimeChannel} from '@supabase/supabase-js';
-import {supabaseAdmin} from '../config/supabase.js';
+import {supabaseAdmin} from '../config/databaseConnection.js';
 import {LogLevels, logService} from "../utils/logger.js";
 
 // Define row structure based on your database schema

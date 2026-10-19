@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '../../src/config/supabase.js'; 
+import { supabaseAdmin } from '../../src/config/databaseConnection.js';
 import { generateWasteDatasetByRange, chunkDataset } from './mockData.js';
 
 const runSeeder = async () => {

@@ -11,7 +11,7 @@ import auditRouter from "./routes/auditRouter.js";
 import configRouter from "./routes/configRouter.js";
 import AIRouter from "./routes/AIRouter.js";
 import submissionAnomalyRouter from "./routes/submissionAnomalyRouter.js";
-import {supabaseAdmin} from "./config/supabase.js";
+import {supabaseAdmin} from "./config/databaseConnection.js";
 import {requestLogger} from "./middleware/requestLogger.js";
 import {errorHandler} from "./middleware/errorHandler.js";
 import RemoteConfigService from "./services/remoteConfigService.js";

@@ -1,5 +1,5 @@
 import cron from 'node-cron';
-import { supabaseAdmin } from './supabase.js';
+import { supabaseAdmin } from './databaseConnection.js';
 import { LogLevels, logService } from '../utils/logger.js';
 
 export const setupCleanupCron = () => {

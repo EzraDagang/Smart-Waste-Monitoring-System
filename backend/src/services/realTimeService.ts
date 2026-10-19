@@ -1,5 +1,5 @@
 import {sseService} from "./SSEService.js";
-import {supabaseAdmin} from "../config/supabase.js";
+import {supabaseAdmin} from "../config/databaseConnection.js";
 import {realtimeSubscriptions} from "../config/realtimeSubscriptions.js";
 import {LogLevels, logService} from "../utils/logger.js";
 

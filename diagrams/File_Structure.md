@@ -2,7 +2,7 @@ Smart-Waste-Monitoring-System/
 ├── backend/
 │   ├── src/
 │   │   ├── config/
-│   │   │   └── supabase.ts
+│   │   │   └── databaseConnection.ts
 │   │   ├── controllers/
 │   │   │   └── userController.ts
 │   │   ├── middleware/

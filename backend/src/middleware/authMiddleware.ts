@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from 'express';
-import { supabaseAdmin } from '../config/supabase.js';
+import { supabaseAdmin } from '../config/databaseConnection.js';
 
 export const isAdmin = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {

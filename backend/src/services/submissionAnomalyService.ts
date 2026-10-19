@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "../config/supabase.js";
+import { supabaseAdmin } from "../config/databaseConnection.js";
 import AuditService from "./auditService.js";
 import type { SubmissionAnomaly} from "../types/submissionAnomaly.js";
 import { LogLevels, logService } from "../utils/logger.js";

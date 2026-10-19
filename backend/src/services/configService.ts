@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "../config/supabase.js";
+import { supabaseAdmin } from "../config/databaseConnection.js";
 import {LogLevels, logService} from "../utils/logger.js";
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {

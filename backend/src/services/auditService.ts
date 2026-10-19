@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "../config/supabase.js";
+import { supabaseAdmin } from "../config/databaseConnection.js";
 import { LogLevels, logService } from "../utils/logger.js";
 import type { AuditLog, AuditLogFilter, AuditLogInsert, AuditLogListResponse } from "../types/auditLog.js";
 import {validate} from 'uuid';

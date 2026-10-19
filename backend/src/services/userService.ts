@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '../config/supabase.js';
+import { supabaseAdmin } from '../config/databaseConnection.js';
 import type { UserProvisioningPayload, UserResponse, UserUpdatePayload } from '../models/userModel.js';
 import { LogLevels, logService } from "../utils/logger.js";
 
