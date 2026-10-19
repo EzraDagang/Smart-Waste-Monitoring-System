@@ -1,4 +1,4 @@
-import {supabaseAdmin} from "../config/databaseConnection.js";
+import {supabaseAdmin, db} from "../config/databaseConnection.js";
 import crypto from "crypto";
 import AuditService from "./auditService.js";
 import type {WasteSubmission} from "../types/wasteSubmission.js";
