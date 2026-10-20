@@ -1,4 +1,5 @@
-import { supabaseClient } from "../config/databaseConnection.js";
+import { supabaseClient, db } from "../config/databaseConnection.js";
+import { auditLogs } from "../db/schema.js";
 import { LogLevels, logService } from "../utils/logger.js";
 import type { AuditLog, AuditLogFilter, AuditLogInsert, AuditLogListResponse } from "../types/auditLog.js";
 import {validate} from 'uuid';
@@ -65,7 +66,7 @@ class AuditService {
         return { data, total: count || 0 };
     }
 
-    async logAction(entry: AuditLogInsert): Promise<AuditLog> {
+    async logAction(entry: AuditLogInsert, tx?: any): Promise<AuditLog> {
         log("logAction", LogLevels.DEBUG, "Logging audit action", { action_type: entry.action_type, performed_by: entry.performed_by });
 
         if(entry.action_type === "DELETE" || entry.action_type === "DROP COLUMN") {
@@ -76,6 +77,28 @@ class AuditService {
 
         const insertData = { ...entry };
         if (validate(insertData.id)) delete insertData.id;
+
+        // Use Drizzle transaction if tx is provided, otherwise use supabaseClient
+        if (tx) {
+            const record = {
+                performedBy: insertData.performed_by,
+                actionType: insertData.action_type,
+                recordId: Array.isArray(insertData.record_id) ? JSON.stringify(insertData.record_id) : insertData.record_id,
+                oldData: insertData.old_data || null,
+                newData: insertData.new_data || null,
+                status: insertData.status || 'INFO LOG',
+            };
+
+            const [data] = await tx.insert(auditLogs).values(record).returning();
+
+            if (!data) {
+                log("logAction", LogLevels.ERROR, "Error logging audit action", "Insert returned no data");
+                throw new Error("Failed to log audit action");
+            }
+
+            log("logAction", LogLevels.INFO, "Successfully logged audit action", { action_type: entry.action_type });
+            return data as AuditLog;
+        }
 
         const { data, error } = await supabaseClient
             .from('audit_logs')

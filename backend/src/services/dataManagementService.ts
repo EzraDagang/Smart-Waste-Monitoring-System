@@ -1,4 +1,5 @@
 import {supabaseClient, db} from "../config/databaseConnection.js";
+import { sql } from "drizzle-orm";
 import crypto from "crypto";
 import AuditService from "./auditService.js";
 import type {WasteSubmission} from "../types/wasteSubmission.js";
@@ -79,29 +80,55 @@ class DataManagementService {
         }));
 
         log('addData', LogLevels.DEBUG, 'Adding new data', JSON.stringify(processedData));
-        const { data: insertedData, error: insertError } = await supabaseClient
-            .from('waste_submissions')
-            .insert(processedData)
-            .select()
-        if (insertError) {
-            const appError = ApplicationError.fromCaughtError(insertError, "Unexpected error occurred when inserting data")
-            log('addData', LogLevels.ERROR, 'Error inserting data', appError);
-            throw appError;
-        }
-        const ids = insertedData.map(d => d.id);
-        await AuditService.logAction({
-            performed_by: performedBy,
-            action_type: 'INSERT',
-            record_id: ids
-        });
-        log('addData', LogLevels.DEBUG, 'Successfully added data', { id: insertedData[0].id });
 
+        // Transaction: insert data + audit log atomically
+        const insertedData = await db.transaction(async (tx) => {
+            // 1. Insert into waste_submissions using raw SQL (supports dynamic columns)
+            const columns = Object.keys(processedData[0] as any);
+            const columnList = columns.map(c => `"${c}"`).join(', ');
+
+            // Build parameterized VALUES for batch insert
+            const allValues: any[] = [];
+            const valueRows = processedData.map((record, i) => {
+                const rowValues = columns.map((col, j) => {
+                    allValues.push((record as any)[col]);
+                    return `$${i * columns.length + j + 1}`;
+                });
+                return `(${rowValues.join(', ')})`;
+            }).join(', ');
+
+            const result = await tx.execute(sql`
+                INSERT INTO waste_submissions (${sql.raw(columnList)})
+                VALUES ${sql.raw(valueRows)}
+                RETURNING *
+            `);
+
+            const inserted = result as unknown as Record<string, any>[];
+
+            if (!inserted || inserted.length === 0) {
+                throw new ApplicationError("INSERT_FAILED", "Unexpected error occurred when inserting data", 500);
+            }
+
+            // 2. Insert audit log within the same transaction
+            const ids = inserted.map((d: any) => d.id);
+            await AuditService.logAction({
+                performed_by: performedBy,
+                action_type: 'INSERT',
+                record_id: ids
+            }, tx);
+
+            return inserted;
+        });
+
+        log('addData', LogLevels.DEBUG, 'Successfully added data', { id: insertedData[0]?.id });
+
+        // AI analysis and anomaly inserts are intentionally OUTSIDE the transaction
         const analyzationResult = await AIService.analyzeData(insertedData);
         for (const d of insertedData) {
-            const r = analyzationResult.find(a => a.id === d.id);
+            const r = analyzationResult.find((a: any) => a.id === d.id);
             if (r && r.is_anomaly) {
-                d.is_anomaly = true;
-                d.anomaly_reason = r.anomalies.map(a => a.reason).join(', ');
+                (d as any).is_anomaly = true;
+                (d as any).anomaly_reason = r.anomalies.map((a: any) => a.reason).join(', ');
                 log('addData', LogLevels.WARN, `Anomaly detected for record ${d.id}`, { anomalies: r.anomalies });
 
                 for (const anomaly of r.anomalies) {
