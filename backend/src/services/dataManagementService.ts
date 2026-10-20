@@ -87,19 +87,15 @@ class DataManagementService {
             const columns = Object.keys(processedData[0] as any);
             const columnList = columns.map(c => `"${c}"`).join(', ');
 
-            // Build parameterized VALUES for batch insert
-            const allValues: any[] = [];
-            const valueRows = processedData.map((record, i) => {
-                const rowValues = columns.map((col, j) => {
-                    allValues.push((record as any)[col]);
-                    return `$${i * columns.length + j + 1}`;
-                });
-                return `(${rowValues.join(', ')})`;
-            }).join(', ');
+            // Build parameterized VALUES using Drizzle sql template (automatic $1, $2 binding)
+            const valueRows = processedData.map((record) => {
+                const rowValues = columns.map(col => sql`${(record as any)[col]}`);
+                return sql`(${sql.join(rowValues, sql`, `)})`;
+            });
 
             const result = await tx.execute(sql`
                 INSERT INTO waste_submissions (${sql.raw(columnList)})
-                VALUES ${sql.raw(valueRows)}
+                VALUES ${sql.join(valueRows, sql`, `)}
                 RETURNING *
             `);
 
