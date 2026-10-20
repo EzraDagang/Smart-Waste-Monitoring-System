@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "../config/databaseConnection.js";
+import { supabaseClient } from "../config/databaseConnection.js";
 import { LogLevels, logService } from "../utils/logger.js";
 import type { AuditLog, AuditLogFilter, AuditLogInsert, AuditLogListResponse } from "../types/auditLog.js";
 import {validate} from 'uuid';
@@ -24,7 +24,7 @@ const parseRecordIds = (recordId: string | null | undefined): string[] => {
 
 class AuditService {
     async getLogs(page?: number, pageSize?: number, filters?: AuditLogFilter[]): Promise<AuditLogListResponse> {
-        let query = supabaseAdmin
+        let query = supabaseClient
             .from('audit_logs')
             .select('*', { count: 'exact' })
             .order('created_at', { ascending: false });
@@ -77,7 +77,7 @@ class AuditService {
         const insertData = { ...entry };
         if (validate(insertData.id)) delete insertData.id;
 
-        const { data, error } = await supabaseAdmin
+        const { data, error } = await supabaseClient
             .from('audit_logs')
             .insert([insertData])
             .select()
@@ -96,7 +96,7 @@ class AuditService {
         log("restoreRecords", LogLevels.DEBUG, "Starting record restoration", { ids, logId, performedBy });
         log("restoreRecords", LogLevels.INFO, `Restoring records: ${ids.join(', ')} (Audit Log: ${logId})`);
 
-        const { data: itemsToRestore, error: fetchError } = await supabaseAdmin
+        const { data: itemsToRestore, error: fetchError } = await supabaseClient
             .from('waste_submissions_recovery')
             .select('*')
             .in('id', ids);
@@ -107,7 +107,7 @@ class AuditService {
         }
 
         const cleanedItemToRestore = itemsToRestore.map(({deleted_at, delete_log_id, ...rest}) => rest)
-        const { error: insertError } = await supabaseAdmin
+        const { error: insertError } = await supabaseClient
             .from('waste_submissions')
             .insert(cleanedItemToRestore);
 
@@ -116,7 +116,7 @@ class AuditService {
             throw insertError;
         }
 
-        const { error: deleteError } = await supabaseAdmin
+        const { error: deleteError } = await supabaseClient
             .from('waste_submissions_recovery')
             .delete()
             .in('id', ids);
@@ -126,7 +126,7 @@ class AuditService {
             throw deleteError;
         }
 
-        const { error: updateError } = await supabaseAdmin
+        const { error: updateError } = await supabaseClient
             .from('audit_logs')
             .update({status: 'RESTORED'})
             .eq('id', logId);
@@ -152,7 +152,7 @@ class AuditService {
         log("restoreColumn", LogLevels.DEBUG, "Starting column restoration", { columnLabel, logId, performedBy });
         log("restoreColumn", LogLevels.INFO, `Restoring column: ${columnLabel} (Audit Log: ${logId})`);
 
-        const { data: columnToRestore, error: fetchError } = await supabaseAdmin
+        const { data: columnToRestore, error: fetchError } = await supabaseClient
             .from('waste_columns')
             .select('*')
             .eq('label', columnLabel)
@@ -167,7 +167,7 @@ class AuditService {
             log("restoreColumn", LogLevels.ERROR, `The column "${columnLabel}" is already active`);
         }
 
-        const { error: updateColumnError } = await supabaseAdmin
+        const { error: updateColumnError } = await supabaseClient
             .from('waste_columns')
             .update({
                 is_active: true,
@@ -180,7 +180,7 @@ class AuditService {
             throw updateColumnError;
         }
 
-        const { error: updateLogError } = await supabaseAdmin
+        const { error: updateLogError } = await supabaseClient
             .from('audit_logs')
             .update({
                 status: "RESTORED"
@@ -206,7 +206,7 @@ class AuditService {
     async deleteRecordsPermanently(logId: string): Promise<void> {
         log("deleteRecordsPermanently", LogLevels.DEBUG, "Starting permanent record deletion", { logId });
 
-        const { data: logEntry, error } = await supabaseAdmin
+        const { data: logEntry, error } = await supabaseClient
             .from("audit_logs")
             .select()
             .eq("id", logId)
@@ -220,7 +220,7 @@ class AuditService {
         const ids = parseRecordIds(logEntry.record_id);
         log("deleteRecordsPermanently", LogLevels.INFO, "Extracted record ids", { logId, ids });
 
-        const { data: deletedData, error: deleteError } = await supabaseAdmin
+        const { data: deletedData, error: deleteError } = await supabaseClient
             .from("waste_submissions_recovery")
             .delete()
             .in("id", ids)
@@ -231,7 +231,7 @@ class AuditService {
             throw deleteError;
         }
 
-        const { error: updateError } = await supabaseAdmin
+        const { error: updateError } = await supabaseClient
             .from("audit_logs")
             .update({ status: "EXPIRED" })
             .eq("id", logId);
@@ -247,7 +247,7 @@ class AuditService {
     async deleteColumnPermanently(logId: string): Promise<void> {
         log("deleteColumnPermanently", LogLevels.DEBUG, "Starting permanent column deletion", { logId });
 
-        const { data: logEntry, error } = await supabaseAdmin
+        const { data: logEntry, error } = await supabaseClient
             .from("audit_logs")
             .select()
             .eq("id", logId)
@@ -261,7 +261,7 @@ class AuditService {
         const columnLabel = logEntry.record_id;
         log("deleteColumnPermanently", LogLevels.INFO, `Deleting column permanently: ${columnLabel} (Audit Log: ${logId})`);
 
-        const { data: columnToDelete, error: fetchError } = await supabaseAdmin
+        const { data: columnToDelete, error: fetchError } = await supabaseClient
             .from("waste_columns")
             .select("column_name")
             .eq("label", columnLabel)
@@ -272,7 +272,7 @@ class AuditService {
             throw fetchError;
         }
 
-        const { error: dropError } = await supabaseAdmin.rpc("drop_allowed_waste_data_column", {
+        const { error: dropError } = await supabaseClient.rpc("drop_allowed_waste_data_column", {
             col_name: columnToDelete.column_name,
         })
 
@@ -281,7 +281,7 @@ class AuditService {
             throw dropError;
         }
 
-        const { error: updateError } = await supabaseAdmin
+        const { error: updateError } = await supabaseClient
             .from("audit_logs")
             .update({ status: "EXPIRED" })
             .eq("id", logId);

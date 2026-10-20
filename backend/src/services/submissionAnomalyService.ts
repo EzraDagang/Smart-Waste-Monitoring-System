@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "../config/databaseConnection.js";
+import { supabaseClient } from "../config/databaseConnection.js";
 import AuditService from "./auditService.js";
 import type { SubmissionAnomaly} from "../types/submissionAnomaly.js";
 import { LogLevels, logService } from "../utils/logger.js";
@@ -12,7 +12,7 @@ class SubmissionAnomalyService {
     async insert(anomalyData: Partial<SubmissionAnomaly>) {
         log('insert', LogLevels.DEBUG, 'Inserting new anomaly', JSON.stringify(anomalyData));
 
-        const { data, error } = await supabaseAdmin
+        const { data, error } = await supabaseClient
             .from('submission_anomalies')
             .insert([anomalyData])
             .select()
@@ -31,7 +31,7 @@ class SubmissionAnomalyService {
     async getAll() {
         log('getAll', LogLevels.DEBUG, 'Fetching all anomalies');
 
-        const { data, error } = await supabaseAdmin
+        const { data, error } = await supabaseClient
             .from('submission_anomalies')
             .select('*')
             .order('created_at', { ascending: false });
@@ -48,7 +48,7 @@ class SubmissionAnomalyService {
     async getBySubmissionId(submissionId: string) {
         log('getBySubmissionId', LogLevels.DEBUG, `Fetching anomalies for submission: ${submissionId}`);
 
-        const { data, error } = await supabaseAdmin
+        const { data, error } = await supabaseClient
             .from('submission_anomalies')
             .select('*')
             .eq('submission_id', submissionId)
@@ -66,13 +66,13 @@ class SubmissionAnomalyService {
     async update(id: number, updateData: Partial<SubmissionAnomaly>, performedBy: string = 'System') {
         log('update', LogLevels.DEBUG, `Updating anomaly for id: ${id}`, updateData);
 
-        const { data: oldData } = await supabaseAdmin
+        const { data: oldData } = await supabaseClient
             .from('submission_anomalies')
             .select('*')
             .eq('id', id)
             .single();
 
-        const { data, error } = await supabaseAdmin
+        const { data, error } = await supabaseClient
             .from('submission_anomalies')
             .update(updateData)
             .eq('id', id)
@@ -113,7 +113,7 @@ class SubmissionAnomalyService {
     async delete(id: number, performedBy: string = 'System') {
         log('delete', LogLevels.DEBUG, `Deleting anomaly for id: ${id}`);
 
-        const { data: itemToDelete, error: fetchError } = await supabaseAdmin
+        const { data: itemToDelete, error: fetchError } = await supabaseClient
             .from('submission_anomalies')
             .select('*')
             .eq('id', id)
@@ -130,7 +130,7 @@ class SubmissionAnomalyService {
             record_id: id.toString()
         });
 
-        const { error: deleteError } = await supabaseAdmin
+        const { error: deleteError } = await supabaseClient
             .from('submission_anomalies')
             .delete()
             .eq('id', id);

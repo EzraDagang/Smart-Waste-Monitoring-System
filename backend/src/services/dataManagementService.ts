@@ -1,4 +1,4 @@
-import {supabaseAdmin, db} from "../config/databaseConnection.js";
+import {supabaseClient, db} from "../config/databaseConnection.js";
 import crypto from "crypto";
 import AuditService from "./auditService.js";
 import type {WasteSubmission} from "../types/wasteSubmission.js";
@@ -15,7 +15,7 @@ class DataManagementService {
     async getAllData(page?: number, pageSize?: number, filters?: { field: string, operator: string, value: any }[]) {
         log('getAllData', LogLevels.DEBUG, `Fetching approved data ${page ? '(Page: ' + page + ', Size: ' + pageSize + ')' : 'all'}`);
         
-        let query = supabaseAdmin
+        let query = supabaseClient
             .from('waste_submissions')
             .select('*', { count: 'exact' })
             .eq('status', 'Approved')
@@ -79,7 +79,7 @@ class DataManagementService {
         }));
 
         log('addData', LogLevels.DEBUG, 'Adding new data', JSON.stringify(processedData));
-        const { data: insertedData, error: insertError } = await supabaseAdmin
+        const { data: insertedData, error: insertError } = await supabaseClient
             .from('waste_submissions')
             .insert(processedData)
             .select()
@@ -122,7 +122,7 @@ class DataManagementService {
         log('updateData', LogLevels.DEBUG, `Updating data for id: ${id}`, updatedData);
         
         // TC-24: Fetch old data for comparison
-        const { data: oldData, error: fetchError } = await supabaseAdmin
+        const { data: oldData, error: fetchError } = await supabaseClient
             .from('waste_submissions')
             .select('*')
             .eq('id', id)
@@ -147,7 +147,7 @@ class DataManagementService {
             return oldData;
         }
 
-        const { data, error } = await supabaseAdmin
+        const { data, error } = await supabaseClient
             .from('waste_submissions')
             .update(updatedData)
             .eq('id', id)
@@ -167,7 +167,7 @@ class DataManagementService {
 
             // Only compare and log if the value actually changed
             if (oldData[typedKey] !== updatedData[typedKey] && typedKey != "updated_at") {
-                const { data, error } = await supabaseAdmin
+                const { data, error } = await supabaseClient
                     .from("waste_columns")
                     .select('label')
                     .eq('column_name', typedKey)
@@ -207,7 +207,7 @@ class DataManagementService {
 
         const colName = toSnakeCase(colLabel);
 
-        const {error} = await supabaseAdmin.rpc("add_waste_data_column", {
+        const {error} = await supabaseClient.rpc("add_waste_data_column", {
             col_name: colName,
             col_type: colType,
             default_val: defaultVal,
@@ -219,7 +219,7 @@ class DataManagementService {
             if(errorCode != "23505")
                 throw err
 
-            const {data, error} = await supabaseAdmin
+            const {data, error} = await supabaseClient
                 .from("waste_columns")
                 .select()
                 .eq("column_name", colName)
@@ -253,7 +253,7 @@ class DataManagementService {
 
     async dropAllowedColumn(colName: string, performedBy: string){
 
-        const {data, error} = await supabaseAdmin
+        const {data, error} = await supabaseClient
             .from("waste_columns")
             .update({
                 is_active: false,
@@ -281,7 +281,7 @@ class DataManagementService {
         log('deleteData', LogLevels.DEBUG, `Deleting data for id: ${id}`);
 
         // 1. Fetch item to be deleted
-        const { data: itemToDelete, error: fetchError } = await supabaseAdmin
+        const { data: itemToDelete, error: fetchError } = await supabaseClient
             .from('waste_submissions')
             .select('*')
             .eq('id', id)
@@ -295,7 +295,7 @@ class DataManagementService {
         const deleteLogId = crypto.randomUUID();
 
         // 2. Insert into recovery table (temporary storage for deleted records)
-        const { error: recoveryError } = await supabaseAdmin
+        const { error: recoveryError } = await supabaseClient
             .from('waste_submissions_recovery')
             .insert([{...itemToDelete, delete_log_id: deleteLogId}]);
 
@@ -305,7 +305,7 @@ class DataManagementService {
         }
 
         // 3. Delete from main table
-        const { error: deleteError } = await supabaseAdmin
+        const { error: deleteError } = await supabaseClient
             .from('waste_submissions')
             .delete()
             .eq('id', id);
@@ -341,7 +341,7 @@ class DataManagementService {
         }
 
         // 1. Fetch items to be deleted
-        const { data: itemsToDelete, error: fetchError } = await supabaseAdmin
+        const { data: itemsToDelete, error: fetchError } = await supabaseClient
             .from('waste_submissions')
             .select('*')
             .in('id', ids);
@@ -355,7 +355,7 @@ class DataManagementService {
 
         // 2. Insert batch into recovery table (temporary storage for deleted records)
         const itemsWithLogId = itemsToDelete.map(item => ({ ...item, delete_log_id: deleteLogId }));
-        const { error: recoveryError } = await supabaseAdmin
+        const { error: recoveryError } = await supabaseClient
             .from('waste_submissions_recovery')
             .insert(itemsWithLogId);
         if (recoveryError) {
@@ -364,7 +364,7 @@ class DataManagementService {
         }
 
         // 3. Delete batch from main table
-        const { error: deleteError } = await supabaseAdmin
+        const { error: deleteError } = await supabaseClient
             .from('waste_submissions')
             .delete()
             .in('id', ids);
@@ -388,7 +388,7 @@ class DataManagementService {
     async getSummaryByYear(year: string) {
         log('getSummaryByYear', LogLevels.DEBUG, `Generating summary for year: ${year}`);
         
-        const { data, error } = await supabaseAdmin
+        const { data, error } = await supabaseClient
             .from('waste_submissions')
             .select('*')
             .eq('status', 'Approved')

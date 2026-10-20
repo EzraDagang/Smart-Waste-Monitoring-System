@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "../config/databaseConnection.js";
+import { supabaseClient } from "../config/databaseConnection.js";
 import {LogLevels, logService} from "../utils/logger.js";
 import {ApplicationError} from "../utils/applicationError.js";
 import type {AnalyzationResult} from "../types/ai.js";
@@ -23,7 +23,7 @@ class AIService {
         logService('AIService', 'trainAnomalyDetectionModel', LogLevels.INFO, "Initiating model retraining pipeline...");
 
         // Fetch latest 3000 data from DB
-        let { data: wasteData, error } = await supabaseAdmin
+        let { data: wasteData, error } = await supabaseClient
             .from('waste_submissions')
             .select('*', { count: 'exact' })
             .eq('status', 'Approved')

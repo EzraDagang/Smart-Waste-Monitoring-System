@@ -48,7 +48,7 @@ vi.mock('crypto', () => ({
     },
 }));
 
-import { supabaseAdmin } from '../../config/databaseConnection.js';
+import { supabaseClient } from '../../config/databaseConnection.js';
 import type {WasteSubmission} from "../../types/wasteSubmission.js";
 
 // Test Data Fixtures
@@ -75,7 +75,7 @@ const mockColumnLabel = {
     label: 'Food Waste',
 };
 
-const supabaseAdminMock = vi.mocked(supabaseAdmin);
+const supabaseAdminMock = vi.mocked(supabaseClient);
 
 import { createChainableMock, resetAllMocks } from './helpers/supabaseMock.js';
 

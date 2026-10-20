@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "../config/databaseConnection.js";
+import { supabaseClient } from "../config/databaseConnection.js";
 import type {WasteSubmission} from "../types/wasteSubmission.js";
 import AuditService from "./auditService.js";
 import AIService from "./AIService.js";
@@ -24,7 +24,7 @@ class SubmissionService {
 
         log('submitData', LogLevels.DEBUG, 'Submitting data to database', processedData);
 
-        const { data: insertedData, error } = await supabaseAdmin
+        const { data: insertedData, error } = await supabaseClient
             .from('waste_submissions')
             .insert(processedData)
             .select();
@@ -67,13 +67,13 @@ class SubmissionService {
     async updateStatus(id: string, status: 'Approved' | 'Rejected', performedBy: string = 'System') {
         log('updateStatus', LogLevels.DEBUG, `Updating status for id: ${id} to ${status}`);
 
-        const { data: targetData } = await supabaseAdmin
+        const { data: targetData } = await supabaseClient
             .from('waste_submissions')
             .select('status, batch_id')
             .eq('id', id)
             .single();
 
-        let query = supabaseAdmin.from('waste_submissions').update({
+        let query = supabaseClient.from('waste_submissions').update({
             status: status,
             reviewed_by: performedBy
         });
@@ -106,7 +106,7 @@ class SubmissionService {
 
     async getBatchSubmissions(batchId: string) {
         log('getBatchSubmissions', LogLevels.DEBUG, `Fetching all submissions for batch: ${batchId}`);
-        const { data, error } = await supabaseAdmin
+        const { data, error } = await supabaseClient
             .from('waste_submissions')
             .select('*')
             .eq('batch_id', batchId);
@@ -120,7 +120,7 @@ class SubmissionService {
 
     async getAllSubmissions(submittedBy?: string) {
         log('getAllSubmissions', LogLevels.DEBUG, `Fetching all submissions ${submittedBy ? 'for ' + submittedBy : ''}`);
-        let query = supabaseAdmin
+        let query = supabaseClient
             .from('waste_submissions')
             .select('*')
             .order('date', { ascending: false });
@@ -159,7 +159,7 @@ class SubmissionService {
 
     async getPendingSubmissions() {
         log('getPendingSubmissions', LogLevels.DEBUG, 'Fetching all pending submissions');
-        const { data, error } = await supabaseAdmin
+        const { data, error } = await supabaseClient
             .from('waste_submissions')
             .select('*')
             .eq('status', 'Pending')
@@ -194,7 +194,7 @@ class SubmissionService {
 
     async getSubmissions(id: string) {
         log('getSubmissions', LogLevels.DEBUG, 'Fetching all pending submissions');
-        const { data, error } = await supabaseAdmin
+        const { data, error } = await supabaseClient
             .from('waste_submissions')
             .select('*')
             .eq('id', id)

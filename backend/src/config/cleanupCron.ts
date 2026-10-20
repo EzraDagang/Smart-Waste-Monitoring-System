@@ -1,5 +1,5 @@
 import cron from 'node-cron';
-import { supabaseAdmin } from './databaseConnection.js';
+import { supabaseClient } from './databaseConnection.js';
 import { LogLevels, logService } from '../utils/logger.js';
 
 export const setupCleanupCron = () => {
@@ -17,7 +17,7 @@ export const setupCleanupCron = () => {
 };
 
 const cleanupRecords = async (expiryDate: Date) =>{
-    const {data: deletedRows, error: dataRecoveryError } = await supabaseAdmin
+    const {data: deletedRows, error: dataRecoveryError } = await supabaseClient
         .from('waste_submissions_recovery')
         .delete()
         .lt('deleted_at', expiryDate.toISOString())
@@ -30,7 +30,7 @@ const cleanupRecords = async (expiryDate: Date) =>{
     }
     //Update Log Status
     const ids = deletedRows ? deletedRows.map( data => data.delete_log_id) : []
-    const {data: updatedLogs, error: logUpdateError} = await supabaseAdmin
+    const {data: updatedLogs, error: logUpdateError} = await supabaseClient
         .from('audit_logs')
         .update({status: 'EXPIRED'})
         .in("id", ids)
@@ -44,7 +44,7 @@ const cleanupRecords = async (expiryDate: Date) =>{
 }
 
 const cleanupColumn = async (expiryDate: Date) => {
-    const {data : deactivatedColumn, error: deactivatedColumnQueryError} = await supabaseAdmin
+    const {data : deactivatedColumn, error: deactivatedColumnQueryError} = await supabaseClient
         .from("waste_columns")
         .select("column_name, label")
         .eq('is_active', false)
@@ -60,7 +60,7 @@ const cleanupColumn = async (expiryDate: Date) => {
 
         //Update Log Status
         const labels = deactivatedColumn ? deactivatedColumn.map( data => data.label) : []
-        const {data: updatedLogs, error: logUpdateError} = await supabaseAdmin
+        const {data: updatedLogs, error: logUpdateError} = await supabaseClient
             .from('audit_logs')
             .update({status: 'EXPIRED'})
             .in("record_id", labels)
@@ -73,7 +73,7 @@ const cleanupColumn = async (expiryDate: Date) => {
         }
 
         columnNames.map(async (colName) => {
-            const {error: columnDeletionError} = await supabaseAdmin.rpc("drop_allowed_waste_data_column", {
+            const {error: columnDeletionError} = await supabaseClient.rpc("drop_allowed_waste_data_column", {
                 col_name: colName,
             })
 

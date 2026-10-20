@@ -1,5 +1,5 @@
 import {sseService} from "./SSEService.js";
-import {supabaseAdmin} from "../config/databaseConnection.js";
+import {supabaseClient} from "../config/databaseConnection.js";
 import {realtimeSubscriptions} from "../config/realtimeSubscriptions.js";
 import {LogLevels, logService} from "../utils/logger.js";
 
@@ -17,7 +17,7 @@ export class RealtimeService {
                 eventName: sub.eventName,
             });
 
-            supabaseAdmin
+            supabaseClient
                 .channel(sub.channelName)
                 .on(
                     'postgres_changes',

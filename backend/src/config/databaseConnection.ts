@@ -11,7 +11,7 @@ const supabaseUrl = process.env.SUPABASE_URL as string;
 const supabaseSecretKey = process.env.SUPABASE_SECRET_KEY as string;
 
 // Initialize the Supabase client with the Secret Key for administrative tasks
-export const supabaseAdmin = createClient(supabaseUrl, supabaseSecretKey, {
+export const supabaseClient = createClient(supabaseUrl, supabaseSecretKey, {
   auth: {
     autoRefreshToken: false,
     persistSession: false, // The server does not need to maintain a persistent user session

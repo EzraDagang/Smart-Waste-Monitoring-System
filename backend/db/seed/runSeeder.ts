@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '../../src/config/databaseConnection.js';
+import { supabaseClient } from '../../src/config/databaseConnection.js';
 import { generateWasteDatasetByRange, chunkDataset } from './mockData.js';
 
 const runSeeder = async () => {
@@ -13,7 +13,7 @@ const runSeeder = async () => {
         for (let i = 0; i < batches.length; i++) {
             console.log(`   Sending batch ${i + 1}/${batches.length} (${batches[i].length} records)...`);
 
-            const { error } = await supabaseAdmin
+            const { error } = await supabaseClient
                 .from('waste_submissions') // Matches your table name in services
                 .insert(batches[i]);
 
