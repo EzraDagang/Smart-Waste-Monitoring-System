@@ -1,4 +1,5 @@
-import { supabaseClient } from "../config/databaseConnection.js";
+import { supabaseClient, db } from "../config/databaseConnection.js";
+import { sql } from "drizzle-orm";
 import type {WasteSubmission} from "../types/wasteSubmission.js";
 import AuditService from "./auditService.js";
 import AIService from "./AIService.js";
@@ -24,22 +25,47 @@ class SubmissionService {
 
         log('submitData', LogLevels.DEBUG, 'Submitting data to database', processedData);
 
-        const { data: insertedData, error } = await supabaseClient
-            .from('waste_submissions')
-            .insert(processedData)
-            .select();
+        // Transaction: insert data + audit log atomically
+        const insertedData = await db.transaction(async (tx) => {
+            // 1. Insert into waste_submissions (raw SQL — supports dynamic columns)
+            const columns = Object.keys(processedData[0] as any);
+            const columnList = columns.map(c => `"${c}"`).join(', ');
 
-        if (error) {
-            log('submitData', LogLevels.ERROR, 'Error inserting data', error);
-            throw error;
-        }
+            const valueRows = processedData.map((record) => {
+                const rowValues = columns.map(col => sql`${(record as any)[col]}`);
+                return sql`(${sql.join(rowValues, sql`, `)})`;
+            });
 
+            const result = await tx.execute(sql`
+                INSERT INTO waste_submissions (${sql.raw(columnList)})
+                VALUES ${sql.join(valueRows, sql`, `)}
+                RETURNING *
+            `);
+
+            const inserted = result as unknown as Record<string, any>[];
+
+            if (!inserted || inserted.length === 0) {
+                throw new Error("Unexpected error occurred when inserting data");
+            }
+
+            // 2. Insert audit log within the same transaction
+            const ids = inserted.map((d: any) => d.id);
+            await AuditService.logAction({
+                performed_by: performedBy,
+                action_type: 'INSERT',
+                record_id: ids
+            }, tx);
+
+            return inserted;
+        });
+
+        // AI analysis and anomaly inserts are intentionally OUTSIDE the transaction
         const analyzationResult = await AIService.analyzeData(insertedData);
         for (const d of insertedData) {
-            const r = analyzationResult.find(a => a.id === d.id);
+            const r = analyzationResult.find((a: any) => a.id === d.id);
             if (r && r.is_anomaly) {
-                d.is_anomaly = true;
-                d.anomaly_reason = r.anomalies.map(a => a.reason).join(', ');
+                (d as any).is_anomaly = true;
+                (d as any).anomaly_reason = r.anomalies.map((a: any) => a.reason).join(', ');
                 log('submitData', LogLevels.WARN, `Anomaly detected for record ${d.id}`, { anomalies: r.anomalies });
 
                 for (const anomaly of r.anomalies) {
@@ -54,12 +80,6 @@ class SubmissionService {
         }
 
         const ids = insertedData.map(d => d.id);
-        await AuditService.logAction({
-            performed_by: performedBy,
-            action_type: 'INSERT',
-            record_id: ids
-        });
-
         log('submitData', LogLevels.DEBUG, 'Successfully inserted data', { ids });
         return { success: true, ids };
     }
@@ -67,37 +87,46 @@ class SubmissionService {
     async updateStatus(id: string, status: 'Approved' | 'Rejected', performedBy: string = 'System') {
         log('updateStatus', LogLevels.DEBUG, `Updating status for id: ${id} to ${status}`);
 
-        const { data: targetData } = await supabaseClient
+        // 1. Fetch target data (outside transaction)
+        const { data: targetData, error: fetchError } = await supabaseClient
             .from('waste_submissions')
             .select('status, batch_id')
             .eq('id', id)
             .single();
 
-        let query = supabaseClient.from('waste_submissions').update({
-            status: status,
-            reviewed_by: performedBy
-        });
-
-        if (targetData?.batch_id) {
-            log('updateStatus', LogLevels.DEBUG, `Applying status to entire batch: ${targetData.batch_id}`);
-            query = query.eq('batch_id', targetData.batch_id);
-        } else {
-            query = query.eq('id', id);
+        if (fetchError) {
+            log('updateStatus', LogLevels.ERROR, `Error fetching submission for id: ${id}`, fetchError);
+            throw fetchError;
         }
 
-        const { data, error } = await query.select();
+        // Transaction: update + audit log atomically
+        const data = await db.transaction(async (tx) => {
+            const whereClause = targetData?.batch_id
+                ? sql`batch_id = ${targetData.batch_id}`
+                : sql`id = ${id}`;
 
-        if (error) {
-            log('updateStatus', LogLevels.ERROR, `Error updating status for id: ${id}`, error);
-            throw error;
-        }
+            const updateResult = await tx.execute(sql`
+                UPDATE waste_submissions
+                SET status = ${status}, reviewed_by = ${performedBy}
+                WHERE ${whereClause}
+                RETURNING *
+            `);
 
-        await AuditService.logAction({
-            performed_by: performedBy,
-            action_type: 'UPDATE',
-            record_id: id,
-            old_data: { status: targetData?.status },
-            new_data: { status: status, reviewed_by: performedBy, is_batch: !!targetData?.batch_id }
+            const updated = updateResult as unknown as Record<string, any>[];
+
+            if (!updated || updated.length === 0) {
+                throw new Error(`Error updating status for id: ${id}`);
+            }
+
+            await AuditService.logAction({
+                performed_by: performedBy,
+                action_type: 'UPDATE',
+                record_id: id,
+                old_data: { Status: targetData?.status },
+                new_data: { Status: status, "Reviewed By": performedBy}
+            }, tx);
+
+            return updated;
         });
 
         log('updateStatus', LogLevels.DEBUG, `Successfully updated status for id: ${id}`);

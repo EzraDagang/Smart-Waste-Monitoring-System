@@ -1,10 +1,12 @@
 import cron from 'node-cron';
-import { supabaseClient } from './databaseConnection.js';
+import { supabaseClient, db } from './databaseConnection.js';
+import { sql, lt, inArray } from 'drizzle-orm';
+import { auditLogs, wasteSubmissionsRecovery } from '../db/schema.js';
 import { LogLevels, logService } from '../utils/logger.js';
 
 export const setupCleanupCron = () => {
     // Schedule to run every day at midnight
-    cron.schedule('0 0 * * *', async () => {
+    cron.schedule('*/10 * * * * *', async () => {
     // cron.schedule('*/10 * * * * *', async () => {
         logService("cleanup-cron", "setupCleanupCron", LogLevels.INFO, "Starting daily cleanup of recovery data...");
         const thirtyDaysAgo = new Date();
@@ -17,33 +19,28 @@ export const setupCleanupCron = () => {
 };
 
 const cleanupRecords = async (expiryDate: Date) =>{
-    const {data: deletedRows, error: dataRecoveryError } = await supabaseClient
-        .from('waste_submissions_recovery')
-        .delete()
-        .lt('deleted_at', expiryDate.toISOString())
-        .select();
+    // Transaction: delete recovery rows + update audit logs atomically
+    const deletedRows = await db.transaction(async (tx) => {
+        const rows = await tx.delete(wasteSubmissionsRecovery)
+            .where(lt(wasteSubmissionsRecovery.deletedAt, expiryDate))
+            .returning();
 
-    if (dataRecoveryError) {
-        logService("cleanup-cron", "cleanupRecords", LogLevels.ERROR, "Error cleaning up recovery data", dataRecoveryError);
-    } else {
-        logService("cleanup-cron", "cleanupRecords", LogLevels.INFO, `Cleanup of recovery data complete. count: ${deletedRows.length}`, deletedRows.length > 0 ? deletedRows : undefined);
-    }
-    //Update Log Status
-    const ids = deletedRows ? deletedRows.map( data => data.delete_log_id) : []
-    const {data: updatedLogs, error: logUpdateError} = await supabaseClient
-        .from('audit_logs')
-        .update({status: 'EXPIRED'})
-        .in("id", ids)
-        .select()
+        const ids = rows.map(row => row.deleteLogId).filter((id): id is string => !!id);
 
-    if (logUpdateError) {
-            logService("cleanup-cron", "cleanupColumn", LogLevels.ERROR, "Error updating log status", logUpdateError);
-    } else {
-        logService("cleanup-cron", "cleanupRecords", LogLevels.INFO, `Log updated successfully. count: ${updatedLogs.length}`, updatedLogs.length > 0 ? updatedLogs : undefined);
-    }
+        if (ids.length > 0) {
+            await tx.update(auditLogs)
+                .set({ status: 'EXPIRED' })
+                .where(inArray(auditLogs.id, ids));
+        }
+
+        return rows;
+    });
+
+    logService("cleanup-cron", "cleanupRecords", LogLevels.INFO, `Cleanup of recovery data complete. count: ${deletedRows.length}`, deletedRows.length > 0 ? deletedRows : undefined);
 }
 
 const cleanupColumn = async (expiryDate: Date) => {
+    // 1. Fetch deactivated columns (outside transaction)
     const {data : deactivatedColumn, error: deactivatedColumnQueryError} = await supabaseClient
         .from("waste_columns")
         .select("column_name, label")
@@ -52,37 +49,27 @@ const cleanupColumn = async (expiryDate: Date) => {
 
     if(deactivatedColumnQueryError) {
         logService("cleanup-cron", "cleanupColumn", LogLevels.ERROR, "Fail to query delete columns", deactivatedColumnQueryError);
+        return;
     }
-    if(deactivatedColumn) {
-        const columnNames = deactivatedColumn.map(item => item.column_name)
 
-        logService("cleanup-cron", "cleanupColumn", LogLevels.INFO, `Columns to be removed: ${columnNames}`);
+    if(!deactivatedColumn || deactivatedColumn.length === 0) return;
 
-        //Update Log Status
-        const labels = deactivatedColumn ? deactivatedColumn.map( data => data.label) : []
-        const {data: updatedLogs, error: logUpdateError} = await supabaseClient
-            .from('audit_logs')
-            .update({status: 'EXPIRED'})
-            .in("record_id", labels)
-            .select()
+    const columnNames = deactivatedColumn.map(item => item.column_name)
+    const labels = deactivatedColumn.map(item => item.label)
 
-        if (logUpdateError) {
-        logService("cleanup-cron", "cleanupRecords", LogLevels.ERROR, "Error updating log status", logUpdateError);
-        } else {
-            logService("cleanup-cron", "cleanupColumn", LogLevels.INFO, `Log updated successfully. count: ${updatedLogs.length}`, updatedLogs.length > 0 ? updatedLogs : undefined);
+    logService("cleanup-cron", "cleanupColumn", LogLevels.INFO, `Columns to be removed: ${columnNames}`);
+
+    // 2. Update logs + drop columns atomically
+    await db.transaction(async (tx) => {
+        await tx.update(auditLogs)
+            .set({status: 'EXPIRED'})
+            .where(inArray(auditLogs.recordId, labels));
+
+        for (const colName of columnNames) {
+            await tx.execute(sql`SELECT drop_allowed_waste_data_column(${colName}::text)`);
         }
+    });
 
-        columnNames.map(async (colName) => {
-            const {error: columnDeletionError} = await supabaseClient.rpc("drop_allowed_waste_data_column", {
-                col_name: colName,
-            })
-
-            if (columnDeletionError) {
-                logService("cleanup-cron", "cleanupColumn", LogLevels.ERROR, `Error cleaning up deactivated column: ${colName}`, columnDeletionError);
-            } else {
-                logService("cleanup-cron", "cleanupColumn", LogLevels.INFO, `Column deleted permanently: ${colName}`);
-            }
-        })
-    }
+    logService("cleanup-cron", "cleanupColumn", LogLevels.INFO, `Columns deleted permanently: ${columnNames}`);
 }
 

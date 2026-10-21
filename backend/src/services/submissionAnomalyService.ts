@@ -66,11 +66,16 @@ class SubmissionAnomalyService {
     async update(id: number, updateData: Partial<SubmissionAnomaly>, performedBy: string = 'System') {
         log('update', LogLevels.DEBUG, `Updating anomaly for id: ${id}`, updateData);
 
-        const { data: oldData } = await supabaseClient
+        const { data: oldData, error: fetchError } = await supabaseClient
             .from('submission_anomalies')
             .select('*')
             .eq('id', id)
             .single();
+
+        if (fetchError || !oldData) {
+            log('update', LogLevels.ERROR, `Error fetching anomaly for id: ${id}`, fetchError);
+            throw fetchError || new Error('Anomaly not found');
+        }
 
         const { data, error } = await supabaseClient
             .from('submission_anomalies')
