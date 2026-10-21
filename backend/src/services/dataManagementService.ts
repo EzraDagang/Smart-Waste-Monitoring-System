@@ -1,5 +1,6 @@
 import {supabaseClient, db} from "../config/databaseConnection.js";
 import { sql } from "drizzle-orm";
+import { wasteColumns } from "../db/schema.js";
 import crypto from "crypto";
 import AuditService from "./auditService.js";
 import type {WasteSubmission} from "../types/wasteSubmission.js";
@@ -143,82 +144,93 @@ class DataManagementService {
 
     async updateData(id: string, updatedData: Partial<WasteSubmission>, performedBy: string = 'System') {
         log('updateData', LogLevels.DEBUG, `Updating data for id: ${id}`, updatedData);
-        
-        // TC-24: Fetch old data for comparison
-        const { data: oldData, error: fetchError } = await supabaseClient
-            .from('waste_submissions')
-            .select('*')
-            .eq('id', id)
-            .single();
 
-        // TC-28: Handle old record fetch error properly
-        if (fetchError || !oldData) {
-            log('updateData', LogLevels.ERROR, `Error fetching old data for id: ${id}`, fetchError);
-            throw fetchError || new ApplicationError("NOT_FOUND", "Record not found", 404);
+        // 1. Fetch old data (outside TX)
+        const oldResult = await db.execute(sql`
+            SELECT * FROM waste_submissions WHERE id = ${id} LIMIT 1
+        `);
+        const oldData = (oldResult as unknown as Record<string, any>[])[0];
+
+        if (!oldData) {
+            throw new ApplicationError("NOT_FOUND", "Record not found", 404);
         }
 
-        updatedData.updated_at = new Date();
+        // Build updatePayload & sanitize values
+        const updatePayload: any = { updated_at: new Date().toISOString() };
+        const changedKeys: string[] = [];
 
-        // TC-26: Check if any fields actually changed (excluding updated_at)
-        const hasChanges = Object.keys(updatedData).some(
-            key => key !== "updated_at" && oldData[key as keyof WasteSubmission] !== updatedData[key as keyof WasteSubmission]
-        );
+        for (const key in updatedData) {
+            if (key === 'id' || key === 'created_at' || key === 'updated_at') continue;
+            if (oldData[key] != (updatedData as any)[key]) {
+                updatePayload[key] = (updatedData as any)[key];
+                changedKeys.push(key);
+            }
+        }
 
-        // TC-26: Skip update entirely if no changes
-        if (!hasChanges) {
+        if (changedKeys.length === 0) {
             log('updateData', LogLevels.DEBUG, `No changes detected for id: ${id}, skipping update`);
             return oldData;
         }
 
-        const { data, error } = await supabaseClient
-            .from('waste_submissions')
-            .update(updatedData)
-            .eq('id', id)
-            .select();
 
-        if (error) {
-            log('updateData', LogLevels.ERROR, `Error updating data for id: ${id}`, error);
-            throw error;
+        const labelsResult = await db.execute(sql`
+            SELECT column_name, label 
+            FROM waste_columns 
+            WHERE column_name IN ${changedKeys}
+        `);
+
+        const labelRows = (labelsResult as unknown as Record<string, any>[]) || [];
+        const labelMap = new Map(labelRows.map(row => [row.column_name, row.label]));
+
+        // 3. Construct audit data objects containing ONLY changed fields
+        const oldDataForAudit: Record<string, any> = {};
+        const newDataForAudit: Record<string, any> = {};
+
+        for (const key of changedKeys) {
+            const label = labelMap.get(key) || key;
+            oldDataForAudit[label] = oldData[key] ?? null;
+            newDataForAudit[label] = updatePayload[key] ?? null;
         }
 
-        // Construct old_data and new_data for audit log with changed fields only
-        const oldDataForAudit: any = {};
-        const newDataForAudit: any = {};
-        
-        for (const key in updatedData) {
-            const typedKey = key as keyof WasteSubmission;
+        // 3. Keep ONLY atomic mutations inside the transaction (2 queries total)
+        const result = await db.transaction(async (tx) => {
+            const updateKeys = Object.keys(updatePayload);
 
-            // Only compare and log if the value actually changed
-            if (oldData[typedKey] !== updatedData[typedKey] && typedKey != "updated_at") {
-                const { data, error } = await supabaseClient
-                    .from("waste_columns")
-                    .select('label')
-                    .eq('column_name', typedKey)
-                    .single();
+            const setClause = sql.join(
+                updateKeys.map(key => sql`${sql.raw(`"${key}"`)} = ${updatePayload[key]}`),
+                sql`, `
+            );
 
-                if (error) {
-                    log('updateData', LogLevels.ERROR, `Error fetching column label: ${key}`, error);
-                    throw error;
-                }
-                oldDataForAudit[data.label] = oldData[typedKey];
-                newDataForAudit[data.label] = updatedData[typedKey];
+            const updateResult = await tx.execute(sql`
+            UPDATE waste_submissions
+            SET ${setClause}
+            WHERE id = ${id}
+            RETURNING *
+        `);
+
+            const updated = (updateResult as unknown as Record<string, any>[])[0];
+
+            if (!updated) {
+                throw new ApplicationError("UPDATE_FAILED", `Error updating data for id: ${id}`, 500);
             }
-        }
 
-        await AuditService.logAction({
-            performed_by: performedBy,
-            action_type: 'UPDATE',
-            record_id: id,
-            old_data: oldDataForAudit,
-            new_data: newDataForAudit
+            // Single audit log insert
+            await AuditService.logAction({
+                performed_by: performedBy,
+                action_type: 'UPDATE',
+                record_id: id,
+                old_data: oldDataForAudit,
+                new_data: newDataForAudit
+            }, tx);
+
+            return updated;
         });
 
         log('updateData', LogLevels.DEBUG, `Successfully updated data for id: ${id}`);
-        return data ? data[0] : null;
+        return result;
     }
 
     async addColumn(colLabel: string, colType: string, defaultVal: string, performedBy: string){
-        // Change the label to appropriate format for db column name
         const toSnakeCase = (colLabel: string) => {
             return colLabel
                 .trim()
@@ -229,120 +241,96 @@ class DataManagementService {
         }
 
         const colName = toSnakeCase(colLabel);
+        const defaultValueFormatted = defaultVal?.trim() ? defaultVal : null; // Fixes $3
+        // Transaction: RPC + audit log atomically
+        await db.transaction(async (tx) => {
+            // 1. Call RPC to add column
+            await tx.execute(sql`
+                SELECT add_waste_data_column(
+                    ${colName}::text,
+                    ${colType}::text,
+                    ${defaultValueFormatted}::text,
+                    ${colLabel}::text
+                )
+            `);
 
-        const {error} = await supabaseClient.rpc("add_waste_data_column", {
-            col_name: colName,
-            col_type: colType,
-            default_val: defaultVal,
-            col_label: colLabel
-        })
-
-        const handleAddColumnError = async (err: any) => {
-            const errorCode = err.code || err.cause?.code;
-            if(errorCode != "23505")
-                throw err
-
-            const {data, error} = await supabaseClient
-                .from("waste_columns")
-                .select()
-                .eq("column_name", colName)
-                .single()
-
-            if(error){
-                log("handleAddColumnError", LogLevels.WARN, "Failed to fetch existing column")
-                throw err
-            }
-
-            if(data.is_active)
-                throw err
-
-            // TC-34: Error message matches test case specification
-            throw new ApplicationError("VALIDATION_ERROR", "Column with the same name is recoverable", 400)
-        }
-
-        if(error){
-            log("addColumn", LogLevels.ERROR, "Failed to add a new column with name: " + colName + ", type: " + colType, error);
-            await handleAddColumnError(error)
-        }
+            // 2. Insert audit log within the same transaction
+            await AuditService.logAction({
+                performed_by: performedBy,
+                action_type: 'ADD COLUMN',
+                record_id: colLabel
+            }, tx);
+        });
 
         log("addColumn", LogLevels.INFO, "Successfully added a new column with name: " + colName + ", type: " + colType)
-
-        await AuditService.logAction({
-            performed_by: performedBy,
-            action_type: 'ADD COLUMN',
-            new_data: { column_name: colName, column_type: colType }
-        });
     }
 
     async dropAllowedColumn(colName: string, performedBy: string){
+        // Transaction: update column + audit log atomically
+        const label = await db.transaction(async (tx) => {
+            // 1. Deactivate the column
+            const result = await tx.update(wasteColumns)
+                .set({ isActive: false, deactivatedAt: new Date() })
+                .where(sql`${wasteColumns.columnName} = ${colName}`)
+                .returning({ label: wasteColumns.label });
 
-        const {data, error} = await supabaseClient
-            .from("waste_columns")
-            .update({
-                is_active: false,
-                deactivated_at: new Date()
-            })
-            .eq('column_name', colName)
-            .select('label')
-            .single()
+            if (!result || result.length === 0) {
+                throw new ApplicationError("NOT_FOUND", `Column with name: ${colName} not found`, 404);
+            }
 
-        if(error){
-            log("dropAllowedColumn", LogLevels.ERROR, "Failed to drop a column with name: " + colName);
-            throw error
-        }
+            // 2. Insert audit log within the same transaction
+            await AuditService.logAction({
+                performed_by: performedBy,
+                action_type: 'DROP COLUMN',
+                record_id: result[0]?.label ?? ''
+            }, tx);
+
+            return result[0]?.label;
+        });
 
         log("dropAllowedColumn", LogLevels.INFO, "Successfully dropped a column with name: " + colName);
-
-        await AuditService.logAction({
-            performed_by: performedBy,
-            action_type: 'DROP COLUMN',
-            record_id: data.label
-        });
     }
 
     async deleteData(id: string, performedBy: string = 'System') {
         log('deleteData', LogLevels.DEBUG, `Deleting data for id: ${id}`);
 
-        // 1. Fetch item to be deleted
-        const { data: itemToDelete, error: fetchError } = await supabaseClient
-            .from('waste_submissions')
-            .select('*')
-            .eq('id', id)
-            .single();
-        if (fetchError || !itemToDelete) {
-            log('deleteData', LogLevels.ERROR, `Error fetching item to delete for id: ${id}`, fetchError);
-            throw fetchError || new Error('Item not found');
+        // Pre-generate delete_log_id so recovery table can reference it
+        // 1. Fetch item to be deleted (outside transaction)
+        const fetchResult = await db.execute(sql`
+            SELECT * FROM waste_submissions WHERE id = ${id} LIMIT 1
+        `);
+        const itemToDelete = (fetchResult as unknown as Record<string, any>[])[0];
+
+        if (!itemToDelete) {
+            throw new ApplicationError("NOT_FOUND", "Item not found", 404);
         }
 
-        // Pre-generate delete_log_id so recovery table can reference it
         const deleteLogId = crypto.randomUUID();
 
-        // 2. Insert into recovery table (temporary storage for deleted records)
-        const { error: recoveryError } = await supabaseClient
-            .from('waste_submissions_recovery')
-            .insert([{...itemToDelete, delete_log_id: deleteLogId}]);
+        // Transaction: insert recovery + delete + audit log atomically
+        await db.transaction(async (tx) => {
+            // 2. Insert into recovery table
+            const recoveryColumns = Object.keys(itemToDelete);
+            const recoveryColList = recoveryColumns.map(c => `"${c}"`).join(', ');
+            const recoveryValues = recoveryColumns.map(c => sql`${itemToDelete[c]}`);
 
-        if (recoveryError) {
-            log('deleteData', LogLevels.ERROR, `Error moving data to recovery for id: ${id}`, recoveryError);
-            throw recoveryError;
-        }
+            await tx.execute(sql`
+                INSERT INTO waste_submissions_recovery (${sql.raw(recoveryColList)}, delete_log_id)
+                VALUES (${sql.join(recoveryValues, sql`, `)}, ${deleteLogId})
+            `);
 
-        // 3. Delete from main table
-        const { error: deleteError } = await supabaseClient
-            .from('waste_submissions')
-            .delete()
-            .eq('id', id);
-        if (deleteError) {
-            log('deleteData', LogLevels.ERROR, `Error deleting data for id: ${id}`, deleteError);
-            throw deleteError;
-        }
+            // 3. Delete from main table
+            await tx.execute(sql`
+                DELETE FROM waste_submissions WHERE id = ${id}
+            `);
 
-        // 4. Record action log LAST (only after everything succeeded)
-        await AuditService.logAction({
-            id: deleteLogId,
-            performed_by: performedBy,
-            action_type: 'DELETE',
-            record_id: id,
+            // 4. Insert audit log within the same transaction
+            await AuditService.logAction({
+                id: deleteLogId,
+                performed_by: performedBy,
+                action_type: 'DELETE',
+                record_id: id,
+            }, tx);
         });
 
         log('deleteData', LogLevels.DEBUG, `Successfully deleted data for id: ${id}`);
@@ -363,45 +351,44 @@ class DataManagementService {
             return true;
         }
 
-        // 1. Fetch items to be deleted
-        const { data: itemsToDelete, error: fetchError } = await supabaseClient
-            .from('waste_submissions')
-            .select('*')
-            .in('id', ids);
-        if (fetchError) {
-            log('deleteMultipleData', LogLevels.ERROR, `Error fetching items to delete for ids: ${ids.join(', ')}`, fetchError);
-            throw fetchError;
+        // 1. Fetch items to be deleted (outside transaction)
+        const fetchResult = await db.execute(sql`
+            SELECT * FROM waste_submissions WHERE id IN (${sql.join(ids.map(id => sql`${id}`), sql`, `)})
+        `);
+        const itemsToDelete = fetchResult as unknown as Record<string, any>[];
+
+        if (itemsToDelete.length === 0) {
+            throw new ApplicationError("NOT_FOUND", "No items found to delete", 404);
         }
 
-        // Pre-generate delete_log_id
         const deleteLogId = crypto.randomUUID();
 
-        // 2. Insert batch into recovery table (temporary storage for deleted records)
-        const itemsWithLogId = itemsToDelete.map(item => ({ ...item, delete_log_id: deleteLogId }));
-        const { error: recoveryError } = await supabaseClient
-            .from('waste_submissions_recovery')
-            .insert(itemsWithLogId);
-        if (recoveryError) {
-            log('deleteMultipleData', LogLevels.ERROR, `Error moving data to recovery for ids: ${ids.join(', ')}`, recoveryError);
-            throw recoveryError;
-        }
+        // Transaction: insert recovery + delete + audit log atomically
+        await db.transaction(async (tx) => {
+            // 2. Insert batch into recovery table
+            for (const item of itemsToDelete) {
+                const recoveryColumns = Object.keys(item);
+                const recoveryColList = recoveryColumns.map(c => `"${c}"`).join(', ');
+                const recoveryValues = recoveryColumns.map(c => sql`${item[c]}`);
 
-        // 3. Delete batch from main table
-        const { error: deleteError } = await supabaseClient
-            .from('waste_submissions')
-            .delete()
-            .in('id', ids);
-        if (deleteError) {
-            log('deleteMultipleData', LogLevels.ERROR, `Error deleting data for ids: ${ids.join(', ')}`, deleteError);
-            throw deleteError;
-        }
+                await tx.execute(sql`
+                    INSERT INTO waste_submissions_recovery (${sql.raw(recoveryColList)}, delete_log_id)
+                    VALUES (${sql.join(recoveryValues, sql`, `)}, ${deleteLogId})
+                `);
+            }
 
-        // 4. Record action log LAST (only after everything succeeded)
-        await AuditService.logAction({
-            id: deleteLogId,
-            performed_by: performedBy,
-            action_type: 'DELETE',
-            record_id: ids,
+            // 3. Delete batch from main table
+            await tx.execute(sql`
+                DELETE FROM waste_submissions WHERE id IN (${sql.join(ids.map(id => sql`${id}`), sql`, `)})
+            `);
+
+            // 4. Insert audit log within the same transaction
+            await AuditService.logAction({
+                id: deleteLogId,
+                performed_by: performedBy,
+                action_type: 'DELETE',
+                record_id: ids,
+            }, tx);
         });
 
         log('deleteMultipleData', LogLevels.DEBUG, `Successfully deleted data for ids: ${ids.join(', ')}`);
