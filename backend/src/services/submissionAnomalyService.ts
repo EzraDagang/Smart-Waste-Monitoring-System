@@ -84,28 +84,6 @@ class SubmissionAnomalyService {
             throw error;
         }
 
-        const oldDataForAudit: any = {};
-        const newDataForAudit: any = {};
-
-        for (const key in updateData) {
-            const typedKey = key as keyof SubmissionAnomaly;
-
-            if (oldData && oldData[typedKey] !== updateData[typedKey]) {
-                oldDataForAudit[typedKey] = oldData[typedKey];
-                newDataForAudit[typedKey] = updateData[typedKey];
-            }
-        }
-
-        if (Object.keys(oldDataForAudit).length > 0) {
-            await AuditService.logAction({
-                performed_by: performedBy,
-                action_type: 'UPDATE',
-                record_id: id.toString(),
-                old_data: oldDataForAudit,
-                new_data: newDataForAudit
-            });
-        }
-
         log('update', LogLevels.DEBUG, `Successfully updated anomaly for id: ${id}`);
         return data;
     }
@@ -123,12 +101,6 @@ class SubmissionAnomalyService {
             log('delete', LogLevels.ERROR, `Error fetching anomaly to delete for id: ${id}`, fetchError);
             throw fetchError || new Error('Anomaly not found');
         }
-
-        await AuditService.logAction({
-            performed_by: performedBy,
-            action_type: 'DELETE',
-            record_id: id.toString()
-        });
 
         const { error: deleteError } = await supabaseClient
             .from('submission_anomalies')
