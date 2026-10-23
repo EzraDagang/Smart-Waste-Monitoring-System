@@ -2,8 +2,10 @@ import { supabaseClient, db } from "../config/databaseConnection.js";
 import { sql, eq, inArray } from "drizzle-orm";
 import { auditLogs, wasteColumns, wasteSubmissionsRecovery } from "../db/schema.js";
 import { LogLevels, logService } from "../utils/logger.js";
-import type { AuditLog, AuditLogFilter, AuditLogInsert, AuditLogListResponse } from "../types/auditLog.js";
+import type { AuditLog, AuditLogInsert, AuditLogListResponse } from "../types/auditLog.js";
 import {validate} from 'uuid';
+import {applyFilters, type Filter} from "../utils/filter.js";
+import {applyPagination, type PaginatedData} from "../utils/pagination.js";
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
     logService("AuditService", method, level, message, data)
@@ -25,7 +27,7 @@ const parseRecordIds = (recordId: string | null | undefined): string[] => {
 };
 
 class AuditService {
-    async getLogs(page?: number, pageSize?: number, filters?: AuditLogFilter[]): Promise<AuditLogListResponse> {
+    async getLogs(page?: number, pageSize?: number, filters?: Filter[]): Promise<AuditLogListResponse> {
         let query = supabaseClient
             .from('audit_logs')
             .select('*', { count: 'exact' })
@@ -33,29 +35,12 @@ class AuditService {
 
         log("getLogs", LogLevels.DEBUG, "Fetching audit logs", { filters, page, pageSize });
 
-        if (filters && filters.length > 0) {
-            filters.forEach(f => {
-                if (!f.field || !f.value) return;
 
-                if (f.field === 'action_type' || f.field === "status" || f.field === "id") {
-                    query = query.eq(f.field, f.value);
-                } else if (f.field === 'performed_by') {
-                    query = query.ilike('performed_by', `%${f.value}%`);
-                } else if (f.field === 'date') {
-                    if (f.operator === '>') query = query.gt('created_at', `${f.value}T23:59:59`);
-                    else if (f.operator === '<') query = query.lt('created_at', `${f.value}T00:00:00`);
-                    else query = query.gte('created_at', `${f.value}T00:00:00`).lte('created_at', `${f.value}T23:59:59`);
-                } else {
-                    query = query.ilike(f.field, `%${f.value}%`);
-                }
-            });
-        }
+        query = applyFilters(query, filters, {
+            exactFields: ["action_type", "status"]
+        })
 
-        if (page !== undefined && pageSize !== undefined) {
-            const from = (page - 1) * pageSize;
-            const to = from + pageSize - 1;
-            query = query.range(from, to);
-        }
+        query = applyPagination(query, page, pageSize)
 
         const { data, error, count } = await query;
         if (error) {
@@ -64,7 +49,7 @@ class AuditService {
         }
 
         log("getLogs", LogLevels.DEBUG, "Successfully fetched audit logs", { total: count });
-        return { data, total: count || 0 };
+        return { data, total: count || 0 } as PaginatedData<AuditLog>;
     }
 
     async logAction(entry: AuditLogInsert, tx?: any): Promise<AuditLog> {
