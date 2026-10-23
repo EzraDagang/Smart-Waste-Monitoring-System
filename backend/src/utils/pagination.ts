@@ -7,7 +7,7 @@ const DEFAULT_MAX_PAGE_SIZE = 100;
 
 /**
  * Applies 1-indexed range pagination to a Supabase query builder
- * with a safety cap on maximum page size.
+ * with safety guards against invalid numbers, non-finite values, decimals, and excessive page sizes.
  */
 export function applyPagination<T>(
     query: T,
@@ -17,15 +17,16 @@ export function applyPagination<T>(
 ): T {
     if (page === undefined || pageSize === undefined) return query;
 
-    // Convert potential string/numeric inputs and fallback if NaN
+    // Convert potential string/numeric inputs
     const numPage = Number(page);
     const numSize = Number(pageSize);
 
-    if (Number.isNaN(numPage) || Number.isNaN(numSize)) return query;
+    // Guard against NaN, Infinity, and -Infinity
+    if (!Number.isFinite(numPage) || !Number.isFinite(numSize)) return query;
 
-    // Safety guards: clamp page >= 1, clamp 1 <= pageSize <= maxPageSize
-    const safePage = Math.max(1, numPage);
-    const safePageSize = Math.min(Math.max(1, numSize), maxPageSize);
+    // Truncate decimals, clamp page >= 1, clamp 1 <= pageSize <= maxPageSize
+    const safePage = Math.max(1, Math.trunc(numPage));
+    const safePageSize = Math.min(Math.max(1, Math.trunc(numSize)), maxPageSize);
 
     const from = (safePage - 1) * safePageSize;
     const to = from + safePageSize - 1;
