@@ -1,0 +1,59 @@
+@startmindmap
+* applyFilters Functional & Boundary Test Suite
+
+** 1. Core Filter Execution & Default Fallbacks
+*** Text Search Defaults
+**** Unmatched operator or omitted operator
+***** TC-01: Applies partial text search (.ilike) with % wildcard wrappers
+*** Boolean Value Coercion
+**** String boolean "true" or "false"
+***** TC-02: Converts "true"/"false" to actual boolean primitives (true/false) using exact match (.eq)
+**** Non-string boolean values (e.g., actual boolean primitive true)
+***** TC-03: Applies standard exact comparison
+
+** 2. Exact Field Matching Rules
+*** Default Exact Fields
+**** Field matching default exact list (e.g., "id")
+***** TC-04: Applies exact equality match (.eq) regardless of filter operator
+*** Custom Exact Fields via Options
+**** Custom exact field configured in options (e.g., ["status", "role"])
+***** TC-05: Overrides text search and applies exact equality match (.eq)
+
+** 3. Column Remapping
+*** Column Alias Mapping
+**** UI field mapped to database column (e.g., date -> created_at)
+***** TC-06: Targets mapped column name in Supabase query chain instead of UI field name
+
+** 4. Date & Timestamp Formatting Rules
+*** Date Fields ("date" or fields ending with "_at")
+**** Greater than operator ('>')
+***** TC-07: Expands date to end-of-day ISO timestamp (T23:59:59) and applies .gt()
+**** Less than operator ('<')
+***** TC-08: Expands date to start-of-day ISO timestamp (T00:00:00) and applies .lt()
+**** Equal operator ('=') or omitted date operator
+***** TC-09: Constructs full-day range filter using .gte(T00:00:00) and .lte(T23:59:59)
+
+** 5. Standard Comparison Operators
+*** Explicit Comparison Operators
+**** Greater than operator ('>')
+***** TC-10: Applies .gt() query filter
+**** Less than operator ('<')
+***** TC-11: Applies .lt() query filter
+**** Greater than or equal operator ('>=')
+***** TC-12: Applies .gte() query filter
+**** Less than or equal operator ('<=')
+***** TC-13: Applies .lte() query filter
+**** Equality operator ('=')
+***** TC-14: Applies .eq() query filter
+
+** 6. Input Guarding & Edge Cases
+*** Empty / Falsy Filter Values
+**** Missing field, undefined value, null value, or empty string ("")
+***** TC-15: Skips filter evaluation completely without modifying query
+*** Empty Filter Collection / Undefined
+**** Empty array ([]) or undefined filters parameter
+***** TC-16: Returns query unchanged
+*** Chaining Contract
+**** Result execution
+***** TC-17: Returns modified chainable query builder instance
+@endmindmap
