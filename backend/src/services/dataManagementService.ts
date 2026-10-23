@@ -8,13 +8,15 @@ import {LogLevels, logService} from "../utils/logger.js";
 import AIService from "./AIService.js";
 import {ApplicationError} from "../utils/applicationError.js";
 import submissionAnomalyService from "./submissionAnomalyService.js";
+import {applyFilters, type Filter} from "../utils/filter.js";
+import {applyPagination, type PaginatedData} from "../utils/pagination.js";
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
     logService("DataManagementService", method, level, message, data)
 };
 
 class DataManagementService {
-    async getAllData(page?: number, pageSize?: number, filters?: { field: string, operator: string, value: any }[]) {
+    async getAllData(page?: number, pageSize?: number, filters?: Filter[]) {
         log('getAllData', LogLevels.DEBUG, `Fetching approved data ${page ? '(Page: ' + page + ', Size: ' + pageSize + ')' : 'all'}`);
         
         let query = supabaseClient
@@ -23,43 +25,9 @@ class DataManagementService {
             .eq('status', 'Approved')
             .order('date', { ascending: false });
 
-        if (filters && filters.length > 0) {
-            filters.forEach(f => {
-                if (!f.field || !f.value) return;
-                
-                // Handle ID field separately for exact match (UUID compatibility)
-                if (f.field === 'id') {
-                    query = query.eq('id', f.value);
-                    return;
-                }
+        query = applyFilters(query, filters)
 
-                // Determine if it's a numeric field or text field to apply correct Supabase filter
-                const isComparable = !!f.operator;
-                
-                if (isComparable) {
-                    if (f.operator === '>') query = query.gt(f.field, f.value);
-                    else if (f.operator === '<') query = query.lt(f.field, f.value);
-                    else if (f.operator === '=') query = query.eq(f.field, f.value);
-                } else if (f.field === 'date') {
-                    if (f.operator === '>') query = query.gt('date', f.value);
-                    else if (f.operator === '<') query = query.lt('date', f.value);
-                    else if (f.operator === '=') query = query.eq('date', f.value);
-                } else if(f.value=="true" || f.value == "false"){
-                    const isTrue = f.value == "true";
-                    query = query.eq(f.field, isTrue);
-                }
-                else {
-                    // For other text fields, we use partial match (ilike)
-                    query = query.ilike(f.field, `%${f.value}%`);
-                }
-            });
-        }
-
-        if (page !== undefined && pageSize !== undefined) {
-            const from = (page - 1) * pageSize;
-            const to = from + pageSize - 1;
-            query = query.range(from, to);
-        }
+        query = applyPagination(query, page, pageSize);
 
         const { data, error, count } = await query;
         
@@ -68,7 +36,7 @@ class DataManagementService {
             throw error;
         }
         log('getAllData', LogLevels.DEBUG, 'Successfully fetched data', { count: data?.length, total: count });
-        return { data, total: count || 0 };
+        return {data, total: count || 0 } as PaginatedData<WasteSubmission>;
     }
 
     async addData(newData: WasteSubmission | WasteSubmission[] , performedBy: string = 'System') {
@@ -343,11 +311,6 @@ class DataManagementService {
         // TC-53: Handle empty array explicitly
         if (!ids || ids.length === 0) {
             log('deleteMultipleData', LogLevels.DEBUG, 'Empty ids array provided, skipping recovery insert');
-            await AuditService.logAction({
-                performed_by: performedBy,
-                action_type: 'DELETE',
-                record_id: []
-            });
             return true;
         }
 
