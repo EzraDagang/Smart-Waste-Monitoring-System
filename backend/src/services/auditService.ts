@@ -67,7 +67,7 @@ class AuditService {
         return { data, total: count || 0 };
     }
 
-    async logAction(entry: AuditLogInsert, tx: any): Promise<AuditLog> {
+    async logAction(entry: AuditLogInsert, tx?: any): Promise<AuditLog> {
         log("logAction", LogLevels.DEBUG, "Logging audit action", { action_type: entry.action_type, performed_by: entry.performed_by });
 
         if(entry.action_type === "DELETE" || entry.action_type === "DROP COLUMN") {

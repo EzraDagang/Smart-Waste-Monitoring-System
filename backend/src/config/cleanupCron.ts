@@ -6,7 +6,7 @@ import { LogLevels, logService } from '../utils/logger.js';
 
 export const setupCleanupCron = () => {
     // Schedule to run every day at midnight
-    cron.schedule('0 0 * * *', async () => {
+    cron.schedule('*/10 * * * * *', async () => {
     // cron.schedule('*/10 * * * * *', async () => {
         logService("cleanup-cron", "setupCleanupCron", LogLevels.INFO, "Starting daily cleanup of recovery data...");
         const thirtyDaysAgo = new Date();
