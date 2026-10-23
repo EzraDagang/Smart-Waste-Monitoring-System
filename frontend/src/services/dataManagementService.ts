@@ -1,7 +1,8 @@
 import { apiFetch } from "./apiFetch.ts";
 import type { ColumnType } from "../types/FieldConfig.ts";
+import type {Filter} from "../types/Filter.ts";
 
-export const getAllData = async (page?: number, pageSize?: number, filters?: { field: string, operator: string, value: any }[]) => {
+export const getAllData = async (page?: number, pageSize?: number, filters?: Filter[]) => {
     const params = new URLSearchParams();
     if (page !== undefined) params.append('page', page.toString());
     if (pageSize !== undefined) params.append('pageSize', pageSize.toString());

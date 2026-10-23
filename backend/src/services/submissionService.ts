@@ -1,10 +1,12 @@
 import { supabaseClient, db } from "../config/databaseConnection.js";
 import { sql } from "drizzle-orm";
-import type {WasteSubmission} from "../types/wasteSubmission.js";
+import type {SubmissionDisplayItem, WasteSubmission} from "../types/wasteSubmission.js";
 import AuditService from "./auditService.js";
 import AIService from "./AIService.js";
 import {LogLevels, logService} from "../utils/logger.js";
 import submissionAnomalyService from "./submissionAnomalyService.js";
+import {applyFilters, type Filter} from "../utils/filter.js";
+import {applyPagination, type PaginatedData} from "../utils/pagination.js";
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
     logService("SubmissionServices", method, level, message, data)
@@ -147,43 +149,80 @@ class SubmissionService {
         return data;
     }
 
-    async getAllSubmissions(submittedBy?: string) {
+    async getAllSubmissions(
+        page?: number,
+        pageSize?: number,
+        filters?: Filter[],
+        submittedBy?: string
+    ): Promise<PaginatedData<SubmissionDisplayItem>> {
         log('getAllSubmissions', LogLevels.DEBUG, `Fetching all submissions ${submittedBy ? 'for ' + submittedBy : ''}`);
+
+        // 1. Build Base Query
         let query = supabaseClient
             .from('waste_submissions')
-            .select('*')
+            .select('*', { count: 'exact' })
             .order('date', { ascending: false });
 
         if (submittedBy) {
             query = query.eq('submitted_by', submittedBy);
         }
 
-        const { data, error } = await query;
+        // 2. Apply Filters & Pagination
+        query = applyFilters(query, filters, {
+            exactFields: ['data_resource', 'status']
+        });
+
+        query = applyPagination(query, page, pageSize);
+
+        // 3. Execute Query
+        const { data, error, count } = await query;
+
         if (error) {
             log('getAllSubmissions', LogLevels.ERROR, 'Error fetching submissions', error);
             throw error;
         }
 
-        const grouped: any[] = [];
-        const seenBatches = new Set();
+        const records = (data as WasteSubmission[]) || [];
 
-        data.forEach(item => {
+        // 4. Pre-calculate batch counts O(N) to avoid nested filtering inside loop
+        const batchCounts = new Map<string, number>();
+        records.forEach(item => {
+            if (item.batch_id) {
+                batchCounts.set(item.batch_id, (batchCounts.get(item.batch_id) || 0) + 1);
+            }
+        });
+
+        // 5. Group and Deduplicate Batches
+        const grouped: SubmissionDisplayItem[] = [];
+        const seenBatches = new Set<string>();
+
+        records.forEach(item => {
             if (item.batch_id) {
                 if (!seenBatches.has(item.batch_id)) {
                     seenBatches.add(item.batch_id);
                     grouped.push({
                         ...item,
                         is_batch: true,
-                        record_count: data.filter(r => r.batch_id === item.batch_id).length
+                        record_count: batchCounts.get(item.batch_id) || 1
                     });
                 }
             } else {
-                grouped.push({ ...item, is_batch: false });
+                grouped.push({
+                    ...item,
+                    is_batch: false,
+                });
             }
         });
 
-        log('getAllSubmissions', LogLevels.DEBUG, 'Successfully fetched and grouped submissions', { count: grouped.length });
-        return grouped;
+        log('getAllSubmissions', LogLevels.DEBUG, 'Successfully fetched and grouped submissions', {
+            count: grouped.length,
+            total: count
+        });
+        const totalCount = grouped.length;
+        return {
+            data: grouped,
+            total: totalCount || 0
+        } as PaginatedData<SubmissionDisplayItem>;
     }
 
     async getPendingSubmissions() {

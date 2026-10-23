@@ -1,5 +1,6 @@
 import { apiFetch } from "./apiFetch.ts";
 import type { SubmissionAnomaly } from "../types/SubmissionAnomaly.ts";
+import type {Filter} from "../types/Filter.ts";
 
 export const updateSubmissionStatus = async (id: string, status: 'Approved' | 'Rejected', userEmail?: string) => {
     return apiFetch(`/submissions/${id}/status`, {
@@ -21,12 +22,20 @@ export const submitData = async (data: any, submittedBy?: string) => {
     });
 };
 
-export const getAllSubmissions = async (submittedBy?: string) => {
+export const getAllSubmissions = async (filters?: Filter[]) => {
     const params = new URLSearchParams();
-    if (submittedBy) params.append('submitted_by', submittedBy);
 
-    const query = params.toString() ? `?${params.toString()}` : '';
-    return apiFetch(`/submissions/${query}`);
+    if (filters && filters.length > 0) {
+        const validFilters = filters.filter(f => f.field && f.value !== undefined && f.value !== '');
+        if (validFilters.length > 0) {
+            params.append('filters', JSON.stringify(validFilters));
+        }
+    }
+
+    const queryString = params.toString();
+    const endpoint = queryString ? `/submissions?${queryString}` : '/submissions';
+
+    return apiFetch(endpoint);
 };
 
 export const fetchPendingSubmissions = async () => {

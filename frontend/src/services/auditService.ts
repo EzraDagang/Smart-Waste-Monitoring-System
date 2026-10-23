@@ -1,8 +1,9 @@
 import { apiFetch } from "./apiFetch.ts";
 import type { AuditLogApiResponse } from "../types/AuditLog.ts";
 import type { Pagination } from "../types/Pagination.ts";
+import type {Filter} from "../types/Filter.ts";
 
-export const getAuditLogs = async (page?: number, pageSize?: number, filters?: any) => {
+export const getAuditLogs = async (page?: number, pageSize?: number, filters?: Filter[]) => {
     const params = new URLSearchParams();
     if (page) params.append('page', page.toString());
     if (pageSize) params.append('pageSize', pageSize.toString());
