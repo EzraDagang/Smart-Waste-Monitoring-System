@@ -13,5 +13,3 @@ export const trainAnomalyDetectionModel = async (req: Request, res: Response, ne
         next(error);
     }
 };
-
-//Hyeee
