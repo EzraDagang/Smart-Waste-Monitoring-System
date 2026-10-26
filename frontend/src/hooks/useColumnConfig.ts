@@ -9,6 +9,9 @@ import { API_BASE_URL } from '../services/apiFetch.ts';
 const mapRow = (row: unknown): FieldConfig =>
     fieldConfigAPIListTODataList([row as FieldConfigAPIResponse])[0];
 
+const sorter = (data: FieldConfig[]): FieldConfig[] => {
+    return [...data].sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
+};
 export function useColumnConfig() {
     const cache = useRealtimeCache<FieldConfig[]>({
         queryKey: ['allConfigs'],
@@ -17,6 +20,7 @@ export function useColumnConfig() {
         eventName: 'column_config_updated',
         idField: 'id',
         mapRow,
+        sorter
     });
 
     // Encapsulate active filtering inside the hook with stable memory reference

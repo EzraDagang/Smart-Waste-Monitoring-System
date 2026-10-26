@@ -1,5 +1,5 @@
 // src/hooks/useRealtimeCache.ts
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 
 type EntityItem<T> = T extends (infer U)[] ? U : T;
@@ -17,6 +17,7 @@ interface RealtimeCacheConfig<T> {
     eventName?: string;
     idField?: keyof EntityItem<T>;
     mapRow?: (row: unknown) => EntityItem<T>;
+    sorter?: (data: T) => T;
 }
 
 // Global registry to persist connections and listeners across route changes
@@ -29,6 +30,7 @@ export function useRealtimeCache<T>({
                                         eventName = 'message',
                                         idField = 'id' as keyof EntityItem<T>,
                                         mapRow,
+                                        sorter,
                                     }: RealtimeCacheConfig<T>) {
     const queryClient = useQueryClient();
 
@@ -40,14 +42,14 @@ export function useRealtimeCache<T>({
 
     // 2. Fetcher + Indefinite Cache
     const query = useQuery<T>({
-        queryKey,
-        queryFn: fetcher,
-        staleTime: Infinity,
-        gcTime: 1000 * 60 * 60 * 24,
+            queryKey,
+            queryFn: fetcher,
+            staleTime: Infinity,
+            gcTime: 1000 * 60 * 60 * 24,
         refetchOnWindowFocus: false,
         refetchOnMount: false,
         refetchOnReconnect: false,
-    });
+});
 
     // 3. Persistent SSE Listener
     useEffect(() => {
@@ -67,7 +69,7 @@ export function useRealtimeCache<T>({
             const isSSEPayload = (p: unknown): p is SSEDatabasePayload =>
                 Boolean(p && typeof p === 'object' && 'eventType' in p && ('new' in p || 'old' in p));
 
-            // 2. Extracted array mutation reducer to isolate switch-case complexity
+            // Extracted array mutation reducer to isolate switch-case complexity
             const handleArrayChanges = <TItem extends Record<string, unknown>>(
                 items: TItem[],
                 eventType: string,
@@ -142,8 +144,14 @@ export function useRealtimeCache<T>({
         // Connection & listener remain active in background across all routes.
     }, [streamUrl, eventName, queryClient, JSON.stringify(queryKey), idField]);
 
+    // 4. Memoized Sorter output
+    const sortedData = useMemo(() => {
+        if (!query.data || !sorter) return query.data;
+        return sorter(query.data);
+    }, [query.data, sorter]);
+
     return {
-        data: query.data,
+        data: sortedData,
         isLoading: query.isLoading,
         isError: query.isError,
         error: query.error,
