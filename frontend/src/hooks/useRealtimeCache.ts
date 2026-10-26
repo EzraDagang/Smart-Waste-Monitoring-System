@@ -1,8 +1,7 @@
 // src/hooks/useRealtimeCache.ts
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 
-// Utility type to safely unwrap items if T is an array
 type EntityItem<T> = T extends (infer U)[] ? U : T;
 
 export interface SSEDatabasePayload<T = unknown> {
@@ -20,6 +19,9 @@ interface RealtimeCacheConfig<T> {
     mapRow?: (row: unknown) => EntityItem<T>;
 }
 
+// Global registry to persist connections and listeners across route changes
+const activeEventSources = new Map<string, EventSource>();
+
 export function useRealtimeCache<T>({
                                         queryKey,
                                         fetcher,
@@ -30,101 +32,115 @@ export function useRealtimeCache<T>({
                                     }: RealtimeCacheConfig<T>) {
     const queryClient = useQueryClient();
 
-    // 1. Single Fetch + Indefinite In-Memory Cache
+    // 1. Keep a fresh ref to mapRow so background updates use the latest parser
+    const mapRowRef = useRef(mapRow);
+    useEffect(() => {
+        mapRowRef.current = mapRow;
+    }, [mapRow]);
+
+    // 2. Fetcher + Indefinite Cache
     const query = useQuery<T>({
         queryKey,
         queryFn: fetcher,
-        staleTime: Infinity,          // Never auto-refetch on timer
-        gcTime: 1000 * 60 * 60 * 24,  // Retain in-memory cache for 24 hours
-        refetchOnWindowFocus: false,  // Don't refetch on tab switch
-        refetchOnMount: false,        // Reuse existing cache across route navigation
-        refetchOnReconnect: false,    // Don't refetch on network reconnect
+        staleTime: Infinity,
+        gcTime: 1000 * 60 * 60 * 24,
+        refetchOnWindowFocus: false,
+        refetchOnMount: false,
+        refetchOnReconnect: false,
     });
 
-    // 2. Generic SSE Listener with Safe Dynamic Array/Object Mutation
+    // 3. Persistent SSE Listener
     useEffect(() => {
         if (!streamUrl) return;
 
-        const eventSource = new EventSource(streamUrl);
-        const key = String(idField); // Convert key to string once for index access
+        const streamKey = `${streamUrl}::${eventName}`;
+        const key = String(idField);
 
-        const handleEvent = (event: MessageEvent) => {
-            try {
-                const payload = JSON.parse(event.data);
-                console.log(payload);
-                queryClient.setQueryData<T>(queryKey, (oldData) => {
-                    // Case A: Payload is a DB Delta Packet ({ eventType, new, old })
-                    if (
-                        payload &&
-                        typeof payload === 'object' &&
-                        'eventType' in payload &&
-                        ('new' in payload || 'old' in payload)
-                    ) {
-                        const { eventType, new: newRow, old: oldRow } = payload as SSEDatabasePayload;
+        // Check if connection ALREADY exists
+        let eventSource = activeEventSources.get(streamKey);
 
-                        // Apply mapRow converter if provided
-                        const mappedNew = newRow != null ? (mapRow ? mapRow(newRow) : newRow) : null;
-                        const mappedOld = oldRow != null ? (mapRow ? mapRow(oldRow) : oldRow) : null;
+        if (!eventSource) {
+            // ONLY create connection & attach handler ONCE globally
+            eventSource = new EventSource(streamUrl);
+            activeEventSources.set(streamKey, eventSource);
 
-                        // If the cache currently holds an array (Collection-level caching)
-                        if (Array.isArray(oldData)) {
-                            switch (eventType) {
-                                case 'INSERT': {
-                                    if (!mappedNew) return oldData;
-                                    const newRecord = mappedNew as Record<string, unknown>;
-                                    const exists = oldData.some(
-                                        (item) => (item as Record<string, unknown>)[key] === newRecord[key]
-                                    );
-                                    return (exists ? oldData : [...oldData, mappedNew]) as unknown as T;
-                                }
-                                case 'UPDATE': {
-                                    if (!mappedNew) return oldData;
-                                    const newRecord = mappedNew as Record<string, unknown>;
-                                    return oldData.map((item) =>
-                                        (item as Record<string, unknown>)[key] === newRecord[key] ? mappedNew : item
-                                    ) as unknown as T;
-                                }
-                                case 'DELETE': {
-                                    if (!mappedOld) return oldData;
-                                    const oldRecord = mappedOld as Record<string, unknown>;
-                                    return oldData.filter(
-                                        (item) => (item as Record<string, unknown>)[key] !== oldRecord[key]
-                                    ) as unknown as T;
-                                }
-                                default:
-                                    return oldData;
-                            }
+            const isSSEPayload = (p: unknown): p is SSEDatabasePayload =>
+                Boolean(p && typeof p === 'object' && 'eventType' in p && ('new' in p || 'old' in p));
+
+            // 2. Extracted array mutation reducer to isolate switch-case complexity
+            const handleArrayChanges = <TItem extends Record<string, unknown>>(
+                items: TItem[],
+                eventType: string,
+                key: string,
+                mappedNew: TItem | null,
+                mappedOld: TItem | null
+            ): TItem[] => {
+                if (eventType === 'INSERT' && mappedNew) {
+                    const exists = items.some((item) => item[key] === mappedNew[key]);
+                    return exists ? items : [...items, mappedNew];
+                }
+                if (eventType === 'UPDATE' && mappedNew) {
+                    return items.map((item) => (item[key] === mappedNew[key] ? mappedNew : item));
+                }
+                if (eventType === 'DELETE' && mappedOld) {
+                    return items.filter((item) => item[key] !== mappedOld[key]);
+                }
+                return items;
+            };
+
+            const handleEvent = (event: MessageEvent) => {
+                try {
+                    const payload = JSON.parse(event.data);
+                    console.log(`[SSE Received]:`, payload);
+
+                    queryClient.setQueryData<T>(queryKey, (oldData) => {
+                        if (!oldData) return oldData;
+
+                        if (!isSSEPayload(payload)) {
+                            return payload as T;
                         }
 
-                        // If the cache holds a single object row
+                        const { eventType, new: newRow, old: oldRow } = payload;
+                        const mapper = mapRowRef.current;
+
+                        const transformRow = (row: typeof newRow) => {
+                            if (row == null) return null;
+                            return mapper ? mapper(row) : row;
+                        };
+                        const mappedNew = transformRow(newRow) as Record<string, unknown> | null;
+                        const mappedOld = transformRow(oldRow) as Record<string, unknown> | null;
+
+                        if (Array.isArray(oldData)) {
+                            return handleArrayChanges(
+                                oldData as Record<string, unknown>[],
+                                eventType,
+                                key,
+                                mappedNew,
+                                mappedOld
+                            ) as unknown as T;
+                        }
+
                         return (mappedNew ?? oldData) as T;
-                    }
+                    });
+                } catch (err) {
+                    console.error(`[RealtimeCache] Failed to process SSE message:`, err);
+                }
+            };
 
-                    // Case B: Payload is the Direct/Whole Updated Object or Array
-                    return payload as T;
-                });
-            } catch (err) {
-                console.error(`[RealtimeCache] Failed to parse SSE event for ${JSON.stringify(queryKey)}:`, err);
+            if (eventName === 'message') {
+                eventSource.onmessage = handleEvent;
+            } else {
+                eventSource.addEventListener(eventName, handleEvent);
             }
-        };
 
-        if (eventName === 'message') {
-            eventSource.onmessage = handleEvent;
-        } else {
-            eventSource.addEventListener(eventName, handleEvent);
+            eventSource.onerror = (err) => {
+                console.error(`[RealtimeCache] SSE connection error on ${streamUrl}:`, err);
+            };
         }
 
-        eventSource.onerror = (err) => {
-            console.error(`[RealtimeCache] SSE connection error on ${streamUrl}:`, err);
-        };
-
-        return () => {
-            if (eventName !== 'message') {
-                eventSource.removeEventListener(eventName, handleEvent);
-            }
-            eventSource.close();
-        };
-    }, [streamUrl, eventName, queryClient, JSON.stringify(queryKey), idField, mapRow]);
+        // NO cleanup removing event listener here!
+        // Connection & listener remain active in background across all routes.
+    }, [streamUrl, eventName, queryClient, JSON.stringify(queryKey), idField]);
 
     return {
         data: query.data,
