@@ -1,7 +1,7 @@
 import {supabaseClient, db} from "../config/databaseConnection.js";
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { wasteColumns } from "../db/schema.js";
-import crypto from "crypto";
+import crypto from "node:crypto";
 import AuditService from "./auditService.js";
 import type {WasteSubmission} from "../types/wasteSubmission.js";
 import {LogLevels, logService} from "../utils/logger.js";
@@ -91,7 +91,7 @@ class DataManagementService {
         const analyzationResult = await AIService.analyzeData(insertedData);
         for (const d of insertedData) {
             const r = analyzationResult.find((a: any) => a.id === d.id);
-            if (r && r.is_anomaly) {
+            if (r?.is_anomaly) {
                 (d as any).is_anomaly = true;
                 (d as any).anomaly_reason = r.anomalies.map((a: any) => a.reason).join(', ');
                 log('addData', LogLevels.WARN, `Anomaly detected for record ${d.id}`, { anomalies: r.anomalies });
@@ -165,7 +165,10 @@ class DataManagementService {
             const updateKeys = Object.keys(updatePayload);
 
             const setClause = sql.join(
-                updateKeys.map(key => sql`${sql.raw(`"${key}"`)} = ${updatePayload[key]}`),
+                updateKeys.map(key => {
+                    const column = sql.raw(`"${key}"`);
+                    return sql`${column} = ${updatePayload[key]}`;
+                }),
                 sql`, `
             );
 
@@ -210,6 +213,20 @@ class DataManagementService {
 
         const colName = toSnakeCase(colLabel);
         const defaultValueFormatted = defaultVal?.trim() ? defaultVal : null; // Fixes $3
+
+        // Check (outside transaction) for an inactive column with the same label
+        const inactiveColumn = await db.select()
+            .from(wasteColumns)
+            .where(and(
+                eq(wasteColumns.label, colLabel),
+                eq(wasteColumns.isActive, false)
+            ))
+            .limit(1);
+
+        if (inactiveColumn.length > 0) {
+            throw new ApplicationError("VALIDATION_ERROR", "A column with the same name is recoverable", 400);
+        }
+
         // Transaction: RPC + audit log atomically
         await db.transaction(async (tx) => {
             // 1. Call RPC to add column
@@ -235,7 +252,7 @@ class DataManagementService {
 
     async dropAllowedColumn(colName: string, performedBy: string){
         // Transaction: update column + audit log atomically
-        const label = await db.transaction(async (tx) => {
+        await db.transaction(async (tx) => {
             // 1. Deactivate the column
             const result = await tx.update(wasteColumns)
                 .set({ isActive: false, deactivatedAt: new Date() })
@@ -252,8 +269,6 @@ class DataManagementService {
                 action_type: 'DROP COLUMN',
                 record_id: result[0]?.label ?? ''
             }, tx);
-
-            return result[0]?.label;
         });
 
         log("dropAllowedColumn", LogLevels.INFO, "Successfully dropped a column with name: " + colName);
@@ -409,33 +424,33 @@ class DataManagementService {
             // @ts-ignore
             if (summary[key]) {
                 // @ts-ignore
-                summary[key].foodWaste += (parseFloat(entry.food_waste_compost_open_air) || 0) +
-                                         (parseFloat(entry.food_waste_anaerobic_digestion) || 0);
+                summary[key].foodWaste += (Number.parseFloat(entry.food_waste_compost_open_air) || 0) +
+                                         (Number.parseFloat(entry.food_waste_anaerobic_digestion) || 0);
                 // @ts-ignore
-                summary[key].greenWaste += (parseFloat(entry.green_waste_compost_open_air) || 0) +
-                                          (parseFloat(entry.dry_waste_landscape) || 0);
+                summary[key].greenWaste += (Number.parseFloat(entry.green_waste_compost_open_air) || 0) +
+                                          (Number.parseFloat(entry.dry_waste_landscape) || 0);
                 // @ts-ignore
-                summary[key].textileWaste += parseFloat(entry.textile_waste_recycled_reused) || 0;
+                summary[key].textileWaste += Number.parseFloat(entry.textile_waste_recycled_reused) || 0;
                 // @ts-ignore
-                summary[key].recyclables += parseFloat(entry.waste_separated_collected) || 0;
+                summary[key].recyclables += Number.parseFloat(entry.waste_separated_collected) || 0;
                 
                 // New metrics
                 // @ts-ignore
-                summary[key].wetWaste += parseFloat(entry.wet_waste_mix) || 0;
+                summary[key].wetWaste += Number.parseFloat(entry.wet_waste_mix) || 0;
                 // @ts-ignore
-                summary[key].dryWaste += parseFloat(entry.dry_waste_landscape) || 0;
+                summary[key].dryWaste += Number.parseFloat(entry.dry_waste_landscape) || 0;
                 // @ts-ignore
-                summary[key].wasteComposted += parseFloat(entry.waste_composted) || 0;
+                summary[key].wasteComposted += Number.parseFloat(entry.waste_composted) || 0;
                 // @ts-ignore
-                summary[key].wasteToLandfill += parseFloat(entry.waste_to_landfill) || 0;
+                summary[key].wasteToLandfill += Number.parseFloat(entry.waste_to_landfill) || 0;
 
                 // Tab 2 Specific fields
                 // @ts-ignore
-                summary[key].greenWasteOpenAir += parseFloat(entry.green_waste_compost_open_air) || 0;
+                summary[key].greenWasteOpenAir += Number.parseFloat(entry.green_waste_compost_open_air) || 0;
                 // @ts-ignore
-                summary[key].foodWasteAnaerobic += parseFloat(entry.food_waste_anaerobic_digestion) || 0;
+                summary[key].foodWasteAnaerobic += Number.parseFloat(entry.food_waste_anaerobic_digestion) || 0;
                 // @ts-ignore
-                summary[key].foodWasteOpenAir += parseFloat(entry.food_waste_compost_open_air) || 0;
+                summary[key].foodWasteOpenAir += Number.parseFloat(entry.food_waste_compost_open_air) || 0;
             }
         });
 
