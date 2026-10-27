@@ -47,11 +47,12 @@ export class ApplicationError extends Error {
         }
 
         // 2. Early string / null checks
-        if (typeof error === 'string') {
-            return new ApplicationError("INTERNAL_ERROR", error, 400);
-        }
         if (!error) {
             return new ApplicationError("INTERNAL_ERROR", defaultMsg, 500);
+        }
+
+        if (typeof error === 'string') {
+            return new ApplicationError("INTERNAL_ERROR", error, 400);
         }
 
         // 3. Extract error code across Drizzle, node-postgres, postgres.js, and Supabase wrappers
