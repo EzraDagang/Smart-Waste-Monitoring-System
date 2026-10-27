@@ -53,7 +53,7 @@ export const logService = (script: string, method: string, level: LogLevels, mes
     if(!needToLog(level))
         return
     const coloredLevel = getColoredLevel(level);
-    console.log(`[${new Date().toISOString()}] [${script}.${method}] ${coloredLevel} - ${message} ${data ? '| Data: ' + JSON.stringify(data) : ''}`);
+    console.log(`[${new Date().toISOString()}] [${script}.${method}] ${coloredLevel} - ${message} ${data ? '| Data: ' + data : ''}`);
 }
 
 export const logController = (req: Request, res: Response, level: LogLevels, message: string, durationMs?: number, data?: any, baseUrl?: string, path?: string) => {
