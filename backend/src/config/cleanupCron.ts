@@ -36,7 +36,7 @@ const cleanupRecords = async (expiryDate: Date) =>{
         return rows;
     });
 
-    logService("cleanup-cron", "cleanupRecords", LogLevels.INFO, `Cleanup of recovery data complete. count: ${deletedRows.length}`, deletedRows.length > 0 ? deletedRows : undefined);
+    logService("cleanup-cron", "cleanupRecords", LogLevels.INFO, `Cleanup of recovery data complete. count: ${deletedRows.length}`, deletedRows.length > 0 ? JSON.stringify(deletedRows, null, 2) : undefined);
 }
 
 const cleanupColumn = async (expiryDate: Date) => {
@@ -48,7 +48,7 @@ const cleanupColumn = async (expiryDate: Date) => {
         .lt('deactivated_at', expiryDate.toISOString())
 
     if(deactivatedColumnQueryError) {
-        logService("cleanup-cron", "cleanupColumn", LogLevels.ERROR, "Fail to query delete columns", deactivatedColumnQueryError);
+        logService("cleanup-cron", "cleanupColumn", LogLevels.ERROR, "Fail to query delete columns", JSON.stringify(deactivatedColumnQueryError, null, 2));
         return;
     }
 
