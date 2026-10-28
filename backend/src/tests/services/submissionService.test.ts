@@ -380,27 +380,27 @@ describe('Desired behavior regressions', () => {
         expect(statement().text).toContain('"unsafe""name"');
     });
 
-    it.fails('TC-31: Reject a missing status target before the update transaction', async () => {
+    it('TC-31: Reject a missing status target before the update transaction', async () => {
         readQuery({ data: null });
         await expect(service.updateStatus(ID, 'Approved')).rejects.toThrow(/not found/i);
         expect(transaction).not.toHaveBeenCalled();
     });
 
-    it.fails('TC-32: Batch audit represents every modified record', async () => {
+    it('TC-32: Batch audit represents every modified record', async () => {
         readQuery({ data: { status: 'Pending', batch_id: 'batch-1' } });
         tx.execute.mockResolvedValueOnce([row, row2]);
         await service.updateStatus(ID, 'Approved');
         expect(audit).toHaveBeenCalledWith(expect.objectContaining({ record_id: [ID, ID2] }), tx);
     });
 
-    it.fails('TC-33: Grouped total and batch count remain accurate across page boundaries', async () => {
+    it('TC-33: Grouped total and batch count remain accurate across page boundaries', async () => {
         readQuery({ data: [{ ...row, batch_id: 'batch-1' }], count: 12 });
         expect(await service.getAllSubmissions(2, 1)).toEqual({
             data: [{ ...row, batch_id: 'batch-1', is_batch: true, record_count: 12 }], total: 12,
         });
     });
 
-    it.fails('TC-34: Treat null pending data without an error as empty results', async () => {
+    it('TC-34: Treat null pending data without an error as empty results', async () => {
         readQuery({ data: null });
         await expect(service.getPendingSubmissions()).resolves.toEqual([]);
     });

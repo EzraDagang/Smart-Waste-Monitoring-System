@@ -7,6 +7,7 @@ import {LogLevels, logService} from "../utils/logger.js";
 import submissionAnomalyService from "./submissionAnomalyService.js";
 import {applyFilters, type Filter} from "../utils/filter.js";
 import {applyPagination, type PaginatedData} from "../utils/pagination.js";
+import {ApplicationError} from "../utils/applicationError.js";
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
     logService("SubmissionServices", method, level, message, data)
@@ -16,6 +17,9 @@ class SubmissionService {
 
     async submitData(data: (Omit<WasteSubmission, 'id' | 'status' | 'reviewed_by'> & { date?: string }) | (Omit<WasteSubmission, 'id' | 'status' | 'reviewed_by'> & { date?: string })[], performedBy: string = 'System') {
         const dataArray = Array.isArray(data) ? data : [data];
+        if (dataArray.length === 0) {
+            throw new ApplicationError("VALIDATION_ERROR", 'Cannot submit an empty batch', 400);
+        }
 
         const processedData = dataArray.map((item) => ({
             ...item,
@@ -30,11 +34,13 @@ class SubmissionService {
         // Transaction: insert data + audit log atomically
         const insertedData = await db.transaction(async (tx) => {
             // 1. Insert into waste_submissions (raw SQL — supports dynamic columns)
-            const columns = Object.keys(processedData[0] as any);
-            const columnList = columns.map(c => `"${c}"`).join(', ');
+            const columns = [...new Set(processedData.flatMap(record => Object.keys(record)))];
+            const columnList = columns.map(c => `"${c.replace(/"/g, '""')}"`).join(', ');
 
             const valueRows = processedData.map((record) => {
-                const rowValues = columns.map(col => sql`${(record as any)[col]}`);
+                const rowValues = columns.map(col => Object.hasOwn(record, col)
+                    ? sql`${(record as Record<string, unknown>)[col]}`
+                    : sql`DEFAULT`);
                 return sql`(${sql.join(rowValues, sql`, `)})`;
             });
 

@@ -8,7 +8,7 @@
     "db:seed": "tsx db/seed/runSeeder.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "test": "vitest run"
+    "test": "vitest run src/tests"
   },
   "keywords": [],
   "author": "",
