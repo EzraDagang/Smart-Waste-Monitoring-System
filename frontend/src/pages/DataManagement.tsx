@@ -85,6 +85,7 @@ const DataManagement = () => {
                 throw new Error("Please fill the column name")
             }
             await addColumn(newColumnConfig.colLabel, newColumnConfig.colType, newColumnConfig.defaultValue);
+            await refreshAfterColumnChange();
             setIsAddColumnModalOpen(false);
             showToast(`Successfully added a new column: ${newColumnConfig.colLabel}`);
             setNewColumnConfig({colLabel: '', colType: "text", defaultValue: ""})
@@ -103,6 +104,7 @@ const DataManagement = () => {
             throw new Error("No column selected");
 
         await deleteColumn(selectedColumnToDelete);
+        await refreshAfterColumnChange(selectedColumnToDelete);
         setIsDeleteColumnModalOpen(false);
     };
 
@@ -116,8 +118,10 @@ const DataManagement = () => {
     // Prune filters that reference a column which no longer exists
     useEffect(() => {
         if (isLoading) return;
-        setFilters(prev => prev.filter(f => !f.field || fieldConfigs.some(c => c.key === f.field)));
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        setFilters(prev => {
+            const remaining = prev.filter(f => !f.field || fieldConfigs.some(c => c.key === f.field));
+            return remaining.length === prev.length ? prev : remaining;
+        });
     }, [fieldConfigs, isLoading]);
 
     useEffect(() => {
@@ -143,7 +147,17 @@ const DataManagement = () => {
             setTotalItems(result.total);
             setFilteredData(result.data);
         }
-    }, [currentPage, pageSize, filters, isLoading, fieldConfigs]);
+    }, [currentPage, pageSize, filters, isLoading]);
+
+    // A local schema mutation needs a table refresh even when filters stay unchanged.
+    // When a deleted column was filtered, changing filters triggers the existing fetch effect instead.
+    const refreshAfterColumnChange = async (removedColumnKey?: string) => {
+        if (removedColumnKey && filters.some(filter => filter.field === removedColumnKey)) {
+            setFilters(prev => prev.filter(filter => filter.field !== removedColumnKey));
+        } else {
+            await fetchData();
+        }
+    };
 
 
     useEffect(() => {
@@ -581,116 +595,7 @@ const DataManagement = () => {
         );
     };
 
-    // 1. Helper component for rendering the Operator select input
-    const FilterOperatorSelect = ({
-                                      filter,
-                                      index,
-                                      formattedFieldType,
-                                      updateFilter,
-                                      style
-                                  }: {
-        filter: any;
-        index: number;
-        formattedFieldType?: string;
-        updateFilter: (index: number, key: string, val: any) => void;
-        style: React.CSSProperties;
-    }) => {
-        return (
-            <select
-                value={filter.operator}
-                onChange={(e) => updateFilter(index, 'operator', e.target.value)}
-                style={style}
-            >
-                <option value="">Select Operation</option>
-                {formattedFieldType === 'date' ? (
-                    <>
-                        <option value=">">After</option>
-                        <option value="<">Before</option>
-                        <option value="=">On</option>
-                    </>
-                ) : (
-                    <>
-                        <option value=">">Greater Than</option>
-                        <option value="<">Smaller Than</option>
-                        <option value="=">Equal</option>
-                    </>
-                )}
-            </select>
-        );
-    };
-
-    // 2. Helper component for rendering the Value input based on field type/key
-    const FilterValueInput = ({
-                                  filter,
-                                  index,
-                                  fieldType,
-                                  formattedFieldType,
-                                  updateFilter,
-                                  mainCollectionAreaOptions,
-                                  mainDisposalAreaOptions,
-                                  style
-                              }: {
-        filter: any;
-        index: number;
-        fieldType?: string;
-        formattedFieldType?: string;
-        updateFilter: (index: number, key: string, val: any) => void;
-        mainCollectionAreaOptions: () => React.ReactNode;
-        mainDisposalAreaOptions: () => React.ReactNode;
-        style: React.CSSProperties;
-    }) => {
-        if (fieldType === 'boolean') {
-            return (
-                <select
-                    value={filter.value}
-                    onChange={(e) => updateFilter(index, 'value', e.target.value)}
-                    style={style}
-                >
-                    <option value="">Select Value</option>
-                    <option value="true">True</option>
-                    <option value="false">False</option>
-                </select>
-            );
-        }
-
-        if (filter.field === 'main_collection_area') {
-            return (
-                <select
-                    value={filter.value}
-                    onChange={(e) => updateFilter(index, 'value', e.target.value)}
-                    style={style}
-                >
-                    {mainCollectionAreaOptions()}
-                </select>
-            );
-        }
-
-        if (filter.field === 'main_disposal_method') {
-            return (
-                <select
-                    value={filter.value}
-                    onChange={(e) => updateFilter(index, 'value', e.target.value)}
-                    style={style}
-                >
-                    {mainDisposalAreaOptions()}
-                </select>
-            );
-        }
-
-        const inputType = formattedFieldType === 'date' ? 'date' : (formattedFieldType === 'number' ? 'number' : 'text');
-
-        return (
-            <input
-                type={inputType}
-                value={filter.value}
-                onChange={(e) => updateFilter(index, 'value', e.target.value)}
-                placeholder="Value"
-                style={style}
-            />
-        );
-    };
-
-    // 3. Main refactored map loop
+    // Shared style for filter controls
     const inputStyle: React.CSSProperties = {
         padding: '0.25rem 0.5rem',
         borderRadius: '0.5rem',
@@ -933,27 +838,53 @@ const DataManagement = () => {
 
                                 {/* Operator Select */}
                                 {filter.field && isNumericalOrDate && (
-                                    <FilterOperatorSelect
-                                        filter={filter}
-                                        index={index}
-                                        formattedFieldType={formattedFieldType}
-                                        updateFilter={updateFilter}
+                                    <select
+                                        value={filter.operator}
+                                        onChange={(e) => updateFilter(index, 'operator', e.target.value)}
                                         style={inputStyle}
-                                    />
+                                    >
+                                        <option value="">Select Operation</option>
+                                        {formattedFieldType === 'date' ? (
+                                            <>
+                                                <option value=">">After</option>
+                                                <option value="<">Before</option>
+                                                <option value="=">On</option>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <option value=">">Greater Than</option>
+                                                <option value="<">Smaller Than</option>
+                                                <option value="=">Equal</option>
+                                            </>
+                                        )}
+                                    </select>
                                 )}
 
                                 {/* Value Input */}
                                 {showValueInput && (
-                                    <FilterValueInput
-                                        filter={filter}
-                                        index={index}
-                                        fieldType={fieldType}
-                                        formattedFieldType={formattedFieldType}
-                                        updateFilter={updateFilter}
-                                        mainCollectionAreaOptions={mainCollectionAreaOptions}
-                                        mainDisposalAreaOptions={mainDisposalAreaOptions}
-                                        style={inputStyle}
-                                    />
+                                    fieldType === 'boolean' ? (
+                                        <select value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle}>
+                                            <option value="">Select Value</option>
+                                            <option value="true">True</option>
+                                            <option value="false">False</option>
+                                        </select>
+                                    ) : filter.field === 'main_collection_area' ? (
+                                        <select value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle}>
+                                            {mainCollectionAreaOptions()}
+                                        </select>
+                                    ) : filter.field === 'main_disposal_method' ? (
+                                        <select value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle}>
+                                            {mainDisposalAreaOptions()}
+                                        </select>
+                                    ) : (
+                                        <input
+                                            type={formattedFieldType === 'date' ? 'date' : formattedFieldType === 'number' ? 'number' : 'text'}
+                                            value={filter.value}
+                                            onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                            placeholder="Value"
+                                            style={inputStyle}
+                                        />
+                                    )
                                 )}
 
                                 {/* Remove Button */}
