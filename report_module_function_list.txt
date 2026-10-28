@@ -1,0 +1,501 @@
+REPORT MODULE - FUNCTION INVENTORY AND CALL FLOW
+================================================
+Status: DESIGN ONLY. No report module implementation has been added.
+Source of scope: instruction.txt (graph captions only; no photographs).
+All paths below are relative to the project root.
+
+HOW TO TRACK PROGRESS
+--------------------
+[ ] = planned; [~] = in progress; [x] = implemented and verified.
+EXISTING = function already exists; integration may still be needed.
+NEW = proposed function/file, not an existing codebase capability.
+Each numbered entry is a tracking item. Function names are proposed contracts,
+not a requirement to create a separate abstraction for every small operation.
+Library internals, anonymous callbacks and generated accessors are not listed.
+This is the complete proposed application function inventory for the baseline
+defined below; optional extensions are identified separately.
+
+BASELINE DESIGN ASSUMPTIONS
+---------------------------
+1. Staff means admin and super_admin, matching existing isStaff middleware.
+2. Private Supabase Storage holds immutable uploaded template versions.
+   Uploading a revision creates a new template ID; existing versions are retained.
+3. Reports are generated synchronously and downloaded immediately as DOCX.
+   Store generation metadata, not generated report files, in the baseline.
+4. A template catalogue lists approved scalar fields, repeating table fields,
+   graph IDs and caption placeholders. No expressions, scripts or SQL in templates.
+5. Staff enter plain-text captions for system-generated graphs only.
+   Graph appearance initially comes from system chart presets; placement and
+   caption text formatting come from the Word template.
+6. Approved records only; one validated reporting year initially.
+7. Layout preservation means retaining document formatting and structure while
+   allowing content to reflow. Arbitrary fixed pagination is not guaranteed.
+8. Pin a released docx version supporting TableRowsPatch (introduced in 9.9.0).
+9. No photographs, photo captions, PDF/XLSX export, Word preview, formula editor,
+   template deletion, report history UI or background job queue in the baseline.
+10. Template logos remain allowed; excluding photograph uploads does not mean
+    removing existing template images or branding.
+
+A. FRONTEND PAGE AND USER ACTIONS (NEW)
+---------------------------------------
+Location for A01-A09: frontend/src/pages/Reports.tsx
+
+[ ] A01 Reports(): render template selector, year filter, graph caption inputs,
+    upload controls, validation feedback, generation state and download action.
+    Calls useReports(); renders ReportTemplateUpload and GraphCaptionEditor.
+[ ] A02 handleTemplateFileChange(file): keep selected DOCX; clear old errors.
+    Calls validateTemplateFileClientSide().
+[ ] A03 handleUploadTemplate(): submit selected file/name; show validation errors.
+    Calls useReports.uploadTemplate(); refreshes template list on success.
+[ ] A04 handleTemplateChange(templateId): select immutable version and load its
+    supported graph/caption fields; discard incompatible caption input.
+    Calls useReports.loadTemplate().
+[ ] A05 handleYearChange(year): update reporting-year input.
+[ ] A06 handleCaptionChange(graphId, text): update captions keyed by graph ID.
+[ ] A07 handleGenerateReport(): validate UI inputs, prevent duplicate submission,
+    request generation, save returned DOCX and show success/error feedback.
+    Calls useReports.generateReport() -> saveReportDownload().
+[ ] A08 validateReportForm(values): require template/year; enforce caption limits
+    and supported graph IDs. Backend must repeat validation independently.
+[ ] A09 validateTemplateFileClientSide(file): early extension/size checks only.
+    This is usability validation, not the security boundary.
+
+Location: frontend/src/components/reports/ReportTemplateUpload.tsx
+[ ] A10 ReportTemplateUpload(props): render file/name input and upload feedback;
+    invoke parent callbacks. No independent network calls.
+
+Location: frontend/src/components/reports/GraphCaptionEditor.tsx
+[ ] A11 GraphCaptionEditor(props): render one caption input per graph supported
+    by the selected template, with length guidance and parent change callback.
+
+Location for A12-A15: frontend/src/hooks/useReports.ts
+[ ] A12 useReports(): own template queries/mutations and loading/error states.
+    Calls listReportTemplates() initially; exposes actions below.
+[ ] A13 loadTemplate(id): invoke getReportTemplate(id); set selected metadata.
+[ ] A14 uploadTemplate(file, name): invoke uploadReportTemplate(); invalidate
+    template list after successful upload.
+[ ] A15 generateReport(input): invoke generateReportDocument(); manage pending
+    state and return download payload. Does not calculate reporting metrics.
+
+B. FRONTEND HTTP AND DOWNLOAD FUNCTIONS (NEW)
+--------------------------------------------
+Location for B01-B04: frontend/src/services/reportService.ts
+[ ] B01 listReportTemplates(): GET /reports/templates -> metadata array.
+[ ] B02 getReportTemplate(id): GET /reports/templates/:templateId -> metadata,
+    placeholder manifest and supported graphs/captions (not public storage URL).
+[ ] B03 uploadReportTemplate(file, name): multipart POST /reports/templates.
+    Uses apiFetchMultipart(); browser sets multipart Content-Type boundary.
+[ ] B04 generateReportDocument(input): JSON POST /reports/generate -> DOCX blob
+    plus server-provided filename. Uses apiFetchBlob().
+
+Location: frontend/src/services/apiFetch.ts (MODIFY EXISTING FILE)
+[ ] B05 apiFetchMultipart(endpoint, formData): attach session bearer token;
+    do not set JSON Content-Type; parse JSON success and existing error format.
+[ ] B06 apiFetchBlob(endpoint, options): attach session token, send JSON input,
+    parse error responses before reading Blob; return Blob and filename from
+    Content-Disposition. Existing apiFetch() remains the JSON helper.
+    Reuse existing handleResponseError() for B05 and B06.
+
+Location: frontend/src/utils/reportDownload.ts
+[ ] B07 saveReportDownload(blob, filename): sanitize suggested filename and
+    trigger download using existing file-saver dependency.
+
+C. BACKEND ROUTES, AUTHORIZATION AND CONTROLLERS
+-----------------------------------------------
+Location: backend/src/routes/reportRouter.ts (NEW)
+[ ] C01 reportRouter: Express router registration (not a standalone function).
+    GET  /templates             -> isStaff -> listTemplates controller
+    GET  /templates/:templateId -> isStaff -> getTemplate controller
+    POST /templates             -> isStaff -> reportUpload middleware
+                                -> uploadTemplate controller
+    POST /generate              -> isStaff -> reportGenerationGuard
+                                -> generateReport controller
+    Apply reportRequestGuard before upload/generation bodies are processed;
+    release reservations when responses finish/close or parsing fails.
+
+Location for C02-C05: backend/src/controllers/reportController.ts (NEW)
+[ ] C02 listTemplates(req,res,next): call templateService.listTemplates(); JSON.
+[ ] C03 getTemplate(req,res,next): validate ID; call templateService.getTemplate().
+[ ] C04 uploadTemplate(req,res,next): obtain authenticated actor and uploaded
+    bytes; validate display name; call templateService.uploadTemplate(); 201 JSON.
+[ ] C05 generateReport(req,res,next): validate request; obtain actor; call
+    reportService.generateReport(); send DOCX MIME type, safe Content-Disposition
+    attachment filename and Cache-Control: no-store. Forward errors to next().
+
+Location: backend/src/middleware/reportUpload.ts (NEW)
+[ ] C06 reportUpload(req,res,next): bounded multipart parser accepting exactly
+    one template file and approved fields; reject excess files/fields and map
+    parser errors to ApplicationError. Use memory only within strict limits,
+    or guaranteed cleanup if temporary disk storage is selected.
+
+Location: backend/src/middleware/reportRequestGuard.ts (NEW)
+[ ] C07 reportRequestGuard(req,res,next): bound per-user upload/generation request
+    rate, request body size and concurrent uploads before buffering file bodies.
+    Return clear 413/429 errors and release counters on every exit path.
+
+Location: backend/src/middleware/reportGenerationGuard.ts (NEW)
+[ ] C08 reportGenerationGuard(req,res,next): reserve bounded generation capacity;
+    reject overload and release reservation on completion/disconnect/failure.
+    Multi-instance deployment needs shared coordination rather than only memory.
+
+EXISTING FUNCTIONS TO REUSE
+[ ] C09 isStaff(req,res,next), backend/src/middleware/authMiddleware.ts:
+    authenticate token, allow admin/super_admin and populate req.user.
+[ ] C10 errorHandler(...), backend/src/middleware/errorHandler.ts:
+    return consistent safe errors; verify upload/timeout errors are mapped.
+[ ] C11 requestLogger(...), backend/src/middleware/requestLogger.ts:
+    retain request logging; avoid logging template bytes or private captions.
+
+D. TEMPLATE SERVICE, STORAGE AND METADATA (NEW)
+-----------------------------------------------
+Location for D01-D04: backend/src/services/reportTemplateService.ts
+[ ] D01 listTemplates(actor): repository.listTemplates(); return staff-visible
+    metadata only, excluding internal storage credentials/paths.
+[ ] D02 getTemplate(id,actor): validateReportTemplateId(); repository.getTemplate();
+    authorizeTemplateAccess(); return usable template metadata/manifest.
+[ ] D03 uploadTemplate(file,name,actor): validateTemplateArchive() ->
+    inspectTemplatePlaceholders() -> validateTemplateManifest() -> hashTemplate()
+    -> storage.uploadTemplate() -> repository.insertTemplate(). If metadata insert
+    fails, remove uploaded object; record cleanup failure for later retry.
+[ ] D04 loadTemplateForGeneration(id,actor): getTemplate() ->
+    storage.downloadTemplate() -> verify stored hash, limits and contract version;
+    return immutable bytes and manifest. Reject incompatible/corrupt versions.
+
+Location: backend/src/services/reportAccessService.ts
+[ ] D05 authorizeTemplateAccess(actor,template): enforce shared-staff access
+    initially; central place for later organization/owner restrictions.
+    Storage must never rely on a user-supplied object path.
+
+Location for D06-D08: backend/src/services/reportStorageService.ts
+[ ] D06 uploadTemplate(id,buffer): write immutable object in private bucket under
+    server-generated key; return storage key; never overwrite another version.
+[ ] D07 downloadTemplate(storageKey): retrieve private bytes; enforce size bound.
+[ ] D08 removeTemplateObject(storageKey): compensation for failed metadata write;
+    not a public template-delete feature.
+
+Location for D09-D11: backend/src/repositories/reportTemplateRepository.ts
+[ ] D09 listTemplates(): query report_templates metadata in deterministic order.
+[ ] D10 getTemplate(id): fetch one active/usable metadata row or throw 404.
+[ ] D11 insertTemplate(metadata): persist ID, name, object key, hash, creator,
+    created time, manifest, contract version and pinned generator compatibility.
+
+Location: backend/src/utils/reportTemplateHash.ts
+[ ] D12 hashTemplate(buffer): SHA-256 integrity hash; compare again on generation.
+
+E. REQUEST, ZIP/OOXML AND PLACEHOLDER VALIDATION (NEW)
+----------------------------------------------------
+Location for E01-E03: backend/src/validators/reportRequestValidator.ts
+[ ] E01 validateReportTemplateId(value): accept valid application UUID only.
+[ ] E02 validateTemplateUploadMetadata(input): bounded plain-text display name;
+    reject unexpected multipart fields. Do not use display name as object key.
+[ ] E03 validateGenerateReportRequest(body): strict object schema; validate UUID,
+    year range, captions map, plain-text lengths and unknown fields. Return typed
+    input; never accept scripts, SQL, arbitrary formulas or remote image URLs.
+
+Location for E04-E07: backend/src/validators/reportTemplateValidator.ts
+[ ] E04 validateTemplateArchive(buffer): validate ZIP signature and DOCX content
+    types; call readBoundedArchive(), validateOoxmlPackage() and
+    rejectUnsafeTemplateContent(). Return inspected package.
+[ ] E05 readBoundedArchive(buffer): cap compressed/expanded bytes, per-entry size,
+    entry count and compression ratio during decompression; reject encryption,
+    duplicate/unsafe paths and malformed archives. Do not extract to arbitrary paths.
+[ ] E06 validateOoxmlPackage(package): require valid content-types/relationships
+    and Word main part; safe XML parser with DTD/external entity resolution disabled;
+    cap XML depth/text sizes and validate referenced internal parts.
+[ ] E07 rejectUnsafeTemplateContent(package): reject macro-enabled content,
+    VBA, ActiveX, embedded OLE/packages, external relationships and unsupported
+    field instructions/altChunk content. Do not fetch anything referenced by files.
+    Document intentional restrictions such as externally linked template logos.
+
+Location for E08-E11: backend/src/validators/reportPlaceholderValidator.ts
+[ ] E08 inspectTemplatePlaceholders(package): read supported document/header/footer
+    parts and table cells; concatenate logical text across Word runs, identify
+    tokens and record locations/row groups. Detect malformed or unsupported tokens.
+    Initial graph placeholder support is inline text tokens, not image alt text.
+[ ] E09 validateTemplateManifest(manifest,catalogue): reject unknown names,
+    unsupported locations and invalid repetition groups; require the minimum
+    report fields. Check graphs and caption slots pair according to contract.
+    Verify prototype rows have compatible columns/merges and no unsafe clone IDs.
+[ ] E10 validateCaptionsForTemplate(captions,manifest): reject graph IDs absent
+    from the selected template; apply documented blank/required caption policy.
+[ ] E11 validateGeneratedPlaceholders(buffer): scan output for unresolved known
+    template tokens and malformed leftover tokens; fail instead of downloading
+    an incomplete document. Inserted plain text containing delimiter syntax must
+    be rejected or handled under a documented escaping rule.
+
+F. DATA RETRIEVAL AND CALCULATIONS (NEW)
+---------------------------------------
+Location for F01-F02: backend/src/services/reportDataService.ts
+[ ] F01 fetchApprovedReportRecords(filters,context): select allowlisted required
+    fields; Approved status; [year-01-01, next-year-01-01) date bounds; stable order;
+    page through all results up to explicit report limits. Check errors, resource
+    limits and cancellation each page. Never silently truncate Supabase results.
+    Define consistent-read strategy if concurrent edits must not affect paging.
+[ ] F02 buildReportDataset(filters,context): fetchApprovedReportRecords() ->
+    normalizeReportRecords() -> aggregateMonthlyMetrics() ->
+    calculateReportTotals() -> buildReportTableRows(); return one canonical dataset
+    used by scalar fields, tables and every graph.
+
+Location for F03-F07: backend/src/utils/reportCalculations.ts
+[ ] F03 normalizeReportRecords(records): validate numeric values/date formats;
+    distinguish missing values from actual zero; apply agreed invalid-data policy.
+[ ] F04 aggregateMonthlyMetrics(records): initialize all 12 months and aggregate
+    approved metric definitions; avoid local-time month shifts for date-only data.
+[ ] F05 calculateReportTotals(monthlyData,records): calculate agreed totals,
+    counts and percentages without double-counting overlapping categories;
+    explicitly handle zero denominators and rounding policy.
+[ ] F06 buildReportTableRows(dataset): deterministic row ordering and display
+    fields for each supported repeating table; implement explicit no-data policy.
+[ ] F07 formatReportValue(value,fieldSpec): units, decimals, locale, percentages
+    and date display. Keep calculations at full precision until presentation.
+
+G. SYSTEM GRAPH GENERATION AND CAPTIONS (NEW)
+--------------------------------------------
+Location for G01-G04: backend/src/services/reportChartService.ts
+[ ] G01 renderReportCharts(dataset,manifest,context): render only supported graph
+    IDs present in the template; enforce graph count/pixel/time limits; return PNGs.
+[ ] G02 buildChartConfiguration(graphId,dataset): allowlisted chart presets only;
+    deterministic labels, series, units, colours and no-data rendering.
+[ ] G03 renderChartPng(configuration,context): server-side chart/canvas rendering;
+    fixed dimensions/fonts; bounded PNG buffer; destroy chart/canvas resources in
+    finally. No remote rendering service or browser-submitted chart data.
+[ ] G04 getGraphImageDimensions(graphId,templateSlot): preserve aspect ratio and
+    fit declared slot width/height; reject unsupported oversized placement.
+
+Location: backend/src/services/reportCaptionService.ts
+[ ] G05 buildGraphCaptions(captions,manifest): map validated plain-text captions
+    to corresponding graph caption fields; stable graph order; blank policy.
+    Initial captions are editable text, without automatic Word SEQ numbering.
+
+H. WORD PATCHING AND REPORT ORCHESTRATION (NEW)
+-----------------------------------------------
+Location for H01-H05: backend/src/services/reportDocumentService.ts
+[ ] H01 buildScalarPatches(dataset,filters): map allowed scalar fields to
+    paragraph TextRun patches; call formatReportValue(); no evaluated expressions.
+[ ] H02 buildTableRowPatches(dataset,manifest): construct TableRowsPatch values
+    with PatchType.TABLE_ROWS; per-field text patches fill Word prototype rows.
+    Do not rebuild staff-designed tables with new Table objects.
+[ ] H03 buildGraphPatches(charts,captions,manifest): image patches using ImageRun
+    at dedicated inline graph tokens; separate TextRun patches for caption tokens.
+    Retain caption paragraph formatting using original styles.
+[ ] H04 patchReportTemplate(template,dataset,charts,captions,filters,manifest):
+    buildScalarPatches() + buildTableRowPatches() + buildGraphPatches() ->
+    docx.patchDocument({ keepOriginalStyles: true, outputType: 'nodebuffer', ... }).
+    No full-document reconstruction, HTML conversion or execution of template code.
+[ ] H05 validateGeneratedDocument(buffer): check bounded valid OOXML output,
+    required media relationships and validateGeneratedPlaceholders(); reject bad
+    output before responding. Visual fidelity is verified with real Word fixtures.
+
+Location: backend/src/services/reportService.ts
+[ ] H06 generateReport(input,actor): central orchestration entry point.
+    Begin generation record; execute bounded worker job; record success/failure;
+    return DOCX buffer and safe filename. Always release resources.
+
+Location: backend/src/services/reportExecutionService.ts
+[ ] H07 runReportGenerationJob(input,actor): start isolated worker with explicit
+    memory/resource limits, deadline and maximum output size. Terminate on timeout
+    or cancellation; translate errors safely. A Promise.race alone does not stop
+    CPU-heavy ZIP parsing, chart rendering or document patching.
+
+Location: backend/src/workers/reportGenerationWorker.ts
+[ ] H08 executeReportGeneration(input,actor,context): loadTemplateForGeneration()
+    -> validateCaptionsForTemplate() -> buildReportDataset() -> renderReportCharts()
+    -> buildGraphCaptions() -> patchReportTemplate() -> validateGeneratedDocument()
+    -> buildReportFilename(); return bounded output and generation metadata.
+    Add worker message handler to call this entry point and serialize safe errors.
+
+Location: backend/src/utils/reportFilename.ts
+[ ] H09 buildReportFilename(templateName,year): safe bounded attachment filename
+    ending in .docx; remove path separators, control characters and header injection.
+
+I. GENERATION METADATA AND FAILURE TRACKING (NEW)
+------------------------------------------------
+Location for I01-I03: backend/src/repositories/reportGenerationRepository.ts
+[ ] I01 startGeneration(actor,input): create report_generations row with request
+    ID, actor, template ID, filters and status=running. Do not log full file bytes.
+[ ] I02 completeGeneration(id,metadata): status=succeeded; record template hash,
+    contract/generator versions, record count, data retrieval time and output size.
+    Success means file generated, not proof the user saved it locally.
+[ ] I03 failGeneration(id,safeError): status=failed with safe error code and timing;
+    keep internal stack details in server logs only.
+
+Location: backend/src/services/reportMaintenanceService.ts
+[ ] I04 reconcileReportArtifacts(): identify stale running records after crashes
+    and orphan template objects after failed uploads; mark interrupted records and
+    retry orphan removal after a grace period. Do not delete valid templates.
+    Trigger through existing setupCleanupCron() with independent error handling.
+
+J. EXISTING INTEGRATION FUNCTIONS AND NON-FUNCTION WORK
+-------------------------------------------------------
+[ ] J01 backend/src/server.ts: mount reportRouter before errorHandler; configure
+    route-specific JSON limits and generation guard. No new bootstrap function needed.
+[ ] J02 frontend/src/routes/AppRoutes.tsx: add /reports protected route and title
+    mapping in existing getTitle(); render Reports.
+[ ] J03 frontend/src/components/AppSidebar.tsx: add Reports navItems entry in Sidebar().
+[ ] J04 frontend/src/context/AuthContext.tsx: update existing fetchPermissions()
+    fallback lists to include Reports for permitted staff roles.
+[ ] J05 Persist Reports in role_permissions remote configuration using existing
+    config mechanism. UI permission is additional to backend isStaff enforcement.
+[ ] J06 backend/src/config/cleanupCron.ts: call reconcileReportArtifacts() from
+    setupCleanupCron(); isolate report failures from existing recovery cleanup.
+[ ] J07 backend/src/config/supabase.ts: reuse supabaseAdmin on server only.
+    Private bucket policies and backend checks must prevent unauthorized reads.
+[ ] J08 backend/src/services/dataManagementService.ts: existing getSummaryByYear()
+    and getAllData() are reference points, not direct report dependencies as-is.
+    Review definitions; their unpaged paths must not truncate reports. Extract shared
+    calculations later only when dashboard/report agreement is explicitly verified.
+[ ] J09 backend/src/utils/logger.ts: reuse logService(); redact credentials,
+    file buffers and sensitive caption content.
+[ ] J10 Existing AuditService.logAction() is NOT called for generation initially:
+    action types currently cover data mutations and restore logic. Use dedicated
+    report_generations metadata; extending general audit types/UI is separate work.
+
+NEW TYPES, CONFIGURATION AND DATABASE ASSETS (NO RUNTIME FUNCTIONS)
+-------------------------------------------------------------------
+[ ] backend/src/types/report.ts: ReportFilters, ReportGenerateInput, actor context,
+    TemplateManifest, TemplateMetadata, ReportDataset, ChartAsset, execution context,
+    GenerationMetadata and output types. Mirror public DTOs in frontend/src/types/report.ts.
+[ ] backend/src/config/reportConfig.ts: all size/rate/row/chart/deadline limits,
+    bucket name, supported contract version and generator version.
+[ ] backend/src/config/reportPlaceholderCatalog.ts: field IDs/types, metric
+    definitions, table groups, graph presets, caption keys, locations and requirements.
+[ ] backend/db/migrations/<timestamp>_report_module.sql (proposed new migration
+    directory; confirm deployment convention): report_templates and report_generations
+    tables, indexes, constraints and access policies; private bucket setup/policies.
+    No custom SQL function is required for the baseline paginated data retrieval.
+[ ] backend/package.json and lockfile: pin docx; add free/open-source multipart,
+    bounded ZIP/XML validation, chart and canvas dependencies after license/platform
+    checks. Verify actual Node version and worker support in deployment.
+[ ] docs/report-template-guide.txt: exact placeholder catalogue, authoring examples,
+    supported placements, graph dimensions, caption behaviour and restrictions.
+[ ] diagrams/activity_diagrams/report_generation_activity.puml and
+    diagrams/sequence_diagrams/report_generation_sequence.puml: update existing
+    PDF/XLSX and layout-JSON design to private DOCX templates and DOCX download.
+
+K. END-TO-END FUNCTION CALL FLOWS
+--------------------------------
+FLOW 1 - OPEN REPORTS / SELECT TEMPLATE
+AppRoutes -> ProtectedRoute(requiredPermission='Reports') -> Reports()
+  -> useReports() -> listReportTemplates() -> existing apiFetch()
+  -> GET /api/reports/templates -> isStaff -> controller.listTemplates()
+  -> templateService.listTemplates() -> repository.listTemplates() -> Supabase DB
+  -> metadata JSON -> selector
+handleTemplateChange(id) -> loadTemplate(id) -> getReportTemplate(id)
+  -> GET /api/reports/templates/:id -> isStaff -> controller.getTemplate()
+  -> validateReportTemplateId() -> templateService.getTemplate()
+  -> repository.getTemplate() -> authorizeTemplateAccess()
+  -> manifest JSON -> GraphCaptionEditor()
+
+FLOW 2 - UPLOAD A TEMPLATE VERSION
+handleTemplateFileChange() -> validateTemplateFileClientSide()
+handleUploadTemplate() -> useReports.uploadTemplate() -> uploadReportTemplate()
+  -> apiFetchMultipart() -> POST /api/reports/templates
+  -> isStaff -> reportRequestGuard -> reportUpload
+  -> controller.uploadTemplate() -> validateTemplateUploadMetadata()
+  -> templateService.uploadTemplate()
+     -> validateTemplateArchive()
+        -> readBoundedArchive() -> validateOoxmlPackage()
+        -> rejectUnsafeTemplateContent()
+     -> inspectTemplatePlaceholders() -> validateTemplateManifest()
+     -> hashTemplate() -> storage.uploadTemplate() -> repository.insertTemplate()
+     -> on metadata failure: storage.removeTemplateObject()
+  -> 201 metadata -> invalidate list query -> show available template version
+  -> response finish/close -> release upload/request reservation
+
+FLOW 3 - GENERATE AND DOWNLOAD
+handleYearChange() / handleCaptionChange() -> update form state
+handleGenerateReport() -> validateReportForm() -> useReports.generateReport()
+  -> generateReportDocument() -> apiFetchBlob()
+  -> POST /api/reports/generate { templateId, year, captions }
+  -> isStaff -> reportRequestGuard -> reportGenerationGuard
+  -> controller.generateReport() -> validateGenerateReportRequest()
+  -> reportService.generateReport()
+     -> startGeneration()
+     -> runReportGenerationJob() -> worker.executeReportGeneration()
+        -> loadTemplateForGeneration()
+           -> getTemplate() -> repository.getTemplate()
+           -> authorizeTemplateAccess() -> storage.downloadTemplate()
+           -> hashTemplate() and compatibility verification
+        -> validateCaptionsForTemplate()
+        -> buildReportDataset()
+           -> fetchApprovedReportRecords() -> paginated Supabase queries
+           -> normalizeReportRecords() -> aggregateMonthlyMetrics()
+           -> calculateReportTotals() -> buildReportTableRows()
+        -> renderReportCharts()
+           -> buildChartConfiguration() -> renderChartPng()
+        -> buildGraphCaptions()
+        -> patchReportTemplate()
+           -> buildScalarPatches() -> formatReportValue()
+           -> buildTableRowPatches() -> formatReportValue()
+           -> buildGraphPatches() -> getGraphImageDimensions()
+           -> docx.patchDocument() with TableRowsPatch/TextRun/ImageRun
+        -> validateGeneratedDocument() -> validateGeneratedPlaceholders()
+        -> buildReportFilename() -> return worker result
+     -> completeGeneration()
+  -> DOCX response -> Blob -> saveReportDownload() -> editable Word file
+  -> release generation/request reservations on finish/close
+
+FLOW 4 - FAILURE / TIMEOUT / DISCONNECT
+Validation error -> ApplicationError -> existing errorHandler -> safe response
+  -> frontend existing handleResponseError() -> page feedback
+Worker failure/timeout -> terminate worker -> failGeneration() -> errorHandler
+  -> release reservations; no partial DOCX download
+Client disconnect -> abort context -> terminate active worker -> failGeneration()
+  -> release reservations; avoid attempting a second response
+Process crash -> scheduled reconcileReportArtifacts() marks stale records later
+Upload object written but metadata insert fails -> removeTemplateObject()
+  -> log cleanup failure -> reconcileReportArtifacts() retries orphan cleanup
+
+L. VERIFICATION WORK ITEMS
+---------------------------
+Tests below are planned verification cases, not additional production API functions.
+[ ] backend/src/tests/reportCalculations.test.ts: approved-only/year boundaries,
+    all 12 months, null/invalid values, no double-counting, zero denominators,
+    precision and results exceeding one Supabase response page.
+[ ] backend/src/tests/reportTemplateValidation.test.ts: malformed/unknown/split-run
+    tokens, unsupported locations, invalid row groups, ZIP bombs/unsafe paths,
+    external relationships, macros, XML entity/depth attacks and resource limits.
+[ ] backend/src/tests/reportGeneration.test.ts: real DOCX fixtures with zero/one/
+    many rows, repeated tokens, graph/caption placement, missing captions, no data,
+    preserved headers/logos/styles/margins and valid resulting relationships.
+[ ] backend/src/tests/reportAccess.test.ts: unauthenticated/nonstaff access,
+    unauthorized template IDs, malicious request fields and private storage access.
+[ ] backend/src/tests/reportExecution.test.ts: timeout kills worker, concurrent
+    request limits, disconnect cleanup, upload compensation and failure records.
+[ ] Manual Word acceptance: open/save/reopen representative staff templates;
+    verify table widths/borders/colours, typography, sections, graph sizing and
+    editable captions; review multi-page flow and long caption behaviour.
+[ ] Browser acceptance: upload, select template/year, enter graph captions,
+    download Word document and display actionable validation errors.
+[ ] Existing checks: backend npm run build; frontend npm run build and npm run lint.
+    Add a test runner/script when implementing these tests; none is currently
+    declared in backend/package.json.
+
+M. IMPLEMENTATION ORDER AND DECISIONS TO CLOSE
+---------------------------------------------
+Phase 1: prove H01-H05/G02-G04 with representative Word fixtures; settle supported
+         template placements, row structures and exact pinned docx version.
+Phase 2: implement schema/config, C/D/E and template upload/list/select UI;
+         enforce file/access/resource protections from the first usable endpoint.
+Phase 3: implement F, remaining G/H/I, captions and generation/download UI.
+Phase 4: integrate permissions/maintenance, run L verification and update guides.
+
+Confirm before implementation:
+[ ] Exact scalar fields, metrics, table groups, chart presets and graph dimensions.
+[ ] Correct waste totals/units, overlapping categories, rounding and invalid data.
+[ ] Whether every graph needs a caption; blank captions default to empty text.
+[ ] Whether graph captions need automatic numbering (excluded from baseline).
+[ ] Actual upload/expanded ZIP/row/chart/concurrency limits and generation deadline.
+[ ] Approved staff roles and whether templates are shared across all staff.
+[ ] Storage retention and report metadata privacy policy, including caption storage.
+[ ] Whether strict database snapshot reproducibility is required; timestamp/hash
+    metadata alone does not recreate records later edited or deleted.
+[ ] Whether deployment supports the chosen canvas dependency and worker execution.
+
+OPTIONAL FUTURE FUNCTIONS - NOT REQUIRED FOR CURRENT BASELINE
+-------------------------------------------------------------
+If later requested, add a separate inventory for template retirement/deletion,
+retained report storage/history/download authorization, signed download links,
+background job enqueue/status/cancel, additional filters, automatic caption
+numbering and SQL aggregation/snapshot functions. They are not implemented or
+implicitly included by this document. Photographs and PDF remain out of scope.

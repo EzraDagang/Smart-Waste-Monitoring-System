@@ -1,0 +1,33 @@
+I am planning a report generation module for my Smart Waste Monitoring System.
+
+I want to use the free docx library to generate editable Word reports with these requirements:
+
+Staff can upload a .docx template that they create and edit normally in Microsoft Word.
+
+Templates contain documented placeholders indicating where the system should insert content.
+
+The system should not change any headings, fonts, colours, margins, logos, section placement, and table formatting in the uploaded docx.
+
+Users can select reporting filters, such as reporting year.
+
+The backend retrieves the relevant records from Supabase, calculates summaries, and automatically inserts the results into the template.
+
+Dynamic tables support a variable number of rows while preserving the borders, column widths, colours, and formatting staff designed in Word. Verify whether the relevant released version supports this through TableRowsPatch.
+
+The system automatically generates graphs from reporting data and inserts them as images.
+
+Staff can provide captions for system-generated graphs only, with documented placeholders indicating where those captions should be inserted in the report.
+
+Photograph uploads and their respective captions are outside the current scope.
+
+The completed report is downloadable as an editable .docx file for further review in Word.
+
+All required functionality, including image insertion, must use free/open-source dependencies.
+
+Templates must not execute arbitrary user-supplied code. Include appropriate file validation, size limits, placeholder validation, and access controls.
+
+PDF export is outside the initial scope.
+
+Changing the template’s formatting or moving an existing placeholder should not require backend changes. Adding a new calculated field may require backend development.
+
+Please summarize your understanding, assess feasibility, identify relevant integration points in the codebase, and propose a manageable phased implementation plan. Clearly identify any limitations or unresolved decisions.
