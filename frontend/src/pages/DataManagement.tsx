@@ -25,6 +25,8 @@ const saveJSON = (key: string, value: unknown) => {
 const FILTERS_STORAGE_KEY = 'dm.filters';
 
 const DataManagement = () => {
+    //TODO make sure to turn this back up to 3 before prod
+    const WARNING_COUNTDOWN = 0
 
     const { showToast, showModal } = useNotification();
     const [activeTab, setActiveTab] = useState<'data' | 'config'>('data');
@@ -38,11 +40,11 @@ const DataManagement = () => {
     const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [modalConfig, setModalConfig] = useState<{ isOpen: boolean, action: 'edit' | 'delete' | 'deleteMultiple' | 'deleteColumn', data?: any, message: string } | null>(null);
-    const [countdown, setCountdown] = useState(3);
+    const [countdown, setCountdown] = useState(WARNING_COUNTDOWN);
     const [isInsertModalOpen, setIsInsertModalOpen] = useState(false);
     const [newRowData, setNewRowData] = useState<any>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const { data: fieldConfigs = [], isLoading } = useColumnConfig();
+    const { data: fieldConfigs = [], isLoading, refetchColumnConfig } = useColumnConfig();
     const [isAddColumnModalOpen, setIsAddColumnModalOpen] = useState(false);
     const [isDeleteColumnModalOpen, setIsDeleteColumnModalOpen] = useState(false);
     const [newColumnConfig, setNewColumnConfig] = useState({colLabel: '', colType: 'text' as ColumnType , defaultValue: ""});
@@ -85,6 +87,7 @@ const DataManagement = () => {
                 throw new Error("Please fill the column name")
             }
             await addColumn(newColumnConfig.colLabel, newColumnConfig.colType, newColumnConfig.defaultValue);
+            await refetchColumnConfig();
             await refreshAfterColumnChange();
             setIsAddColumnModalOpen(false);
             showToast(`Successfully added a new column: ${newColumnConfig.colLabel}`);
@@ -104,6 +107,7 @@ const DataManagement = () => {
             throw new Error("No column selected");
 
         await deleteColumn(selectedColumnToDelete);
+        await refetchColumnConfig()
         await refreshAfterColumnChange(selectedColumnToDelete);
         setIsDeleteColumnModalOpen(false);
     };
@@ -118,10 +122,13 @@ const DataManagement = () => {
     // Prune filters that reference a column which no longer exists
     useEffect(() => {
         if (isLoading) return;
-        setFilters(prev => {
-            const remaining = prev.filter(f => !f.field || fieldConfigs.some(c => c.key === f.field));
-            return remaining.length === prev.length ? prev : remaining;
-        });
+        const doSetFilters = () => {
+            setFilters(prev => {
+                const remaining = prev.filter(f => !f.field || fieldConfigs.some(c => c.key === f.field));
+                return remaining.length === prev.length ? prev : remaining;
+            });
+        }
+        doSetFilters()
     }, [fieldConfigs, isLoading]);
 
     useEffect(() => {
@@ -227,7 +234,7 @@ const DataManagement = () => {
             }
             showToast(`${modalConfig.action.charAt(0).toUpperCase() + modalConfig.action.slice(1)} completed successfully`);
             setModalConfig(null);
-            setCountdown(3);
+            setCountdown(WARNING_COUNTDOWN);
         } catch (error) {
             console.error("Error confirming action:", error);
             showModal({
@@ -240,7 +247,7 @@ const DataManagement = () => {
         }
     };
 
-    const handleCancel = () => { if (!isSubmitting) { setModalConfig(null); setCountdown(3); } };
+    const handleCancel = () => { if (!isSubmitting) { setModalConfig(null); setCountdown(WARNING_COUNTDOWN); } };
     const handleDelete = (id: string) => setModalConfig({ isOpen: true, action: 'delete', data: { id }, message: `Are you sure you want to delete record ${id}?` });
     const handleDeleteSelected = () => setModalConfig({ isOpen: true, action: 'deleteMultiple', data: { ids: selectedIds }, message: `Are you sure you want to delete ${selectedIds.length} records?` });
     const handleDeleteColumn = async() => {

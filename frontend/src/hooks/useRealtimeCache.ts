@@ -1,6 +1,6 @@
-// src/hooks/useRealtimeCache.ts
-import { useEffect, useMemo, useRef } from 'react';
-import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
+// A shared, non-reactive cache fed by the initial fetch and subsequent SSE events.
+import {useCallback, useEffect, useState} from 'react';
+import type { QueryKey } from '@tanstack/react-query';
 
 type EntityItem<T> = T extends (infer U)[] ? U : T;
 
@@ -20,140 +20,135 @@ interface RealtimeCacheConfig<T> {
     sorter?: (data: T) => T;
 }
 
-// Global registry to persist connections and listeners across route changes
-const activeEventSources = new Map<string, EventSource>();
+interface CacheEntry<T> {
+    data?: T;
+    pending?: Promise<T>;
+    source?: EventSource;
+    version: number;
+}
 
-export function useRealtimeCache<T>({
-                                        queryKey,
-                                        fetcher,
-                                        streamUrl,
-                                        eventName = 'message',
-                                        idField = 'id' as keyof EntityItem<T>,
-                                        mapRow,
-                                        sorter,
-                                    }: RealtimeCacheConfig<T>) {
-    const queryClient = useQueryClient();
+const entries = new Map<string, CacheEntry<unknown>>();
 
-    // 1. Keep a fresh ref to mapRow so background updates use the latest parser
-    const mapRowRef = useRef(mapRow);
-    useEffect(() => {
-        mapRowRef.current = mapRow;
-    }, [mapRow]);
+function applyEvent<T>(data: T, payload: SSEDatabasePayload, config: RealtimeCacheConfig<T>): T {
+    const mappedNew = payload.new == null ? null : config.mapRow ? config.mapRow(payload.new) : payload.new;
+    const mappedOld = payload.old == null ? null : config.mapRow ? config.mapRow(payload.old) : payload.old;
+    const idField = String(config.idField ?? 'id');
 
-    // 2. Fetcher + Indefinite Cache
-    const query = useQuery<T>({
-            queryKey,
-            queryFn: fetcher,
-            staleTime: Infinity,
-            gcTime: 1000 * 60 * 60 * 24,
-        refetchOnWindowFocus: false,
-        refetchOnMount: false,
-        refetchOnReconnect: false,
-});
-
-    // 3. Persistent SSE Listener
-    useEffect(() => {
-        if (!streamUrl) return;
-
-        const streamKey = `${streamUrl}::${eventName}`;
-        const key = String(idField);
-
-        // Check if connection ALREADY exists
-        let eventSource = activeEventSources.get(streamKey);
-
-        if (!eventSource) {
-            // ONLY create connection & attach handler ONCE globally
-            eventSource = new EventSource(streamUrl);
-            activeEventSources.set(streamKey, eventSource);
-
-            const isSSEPayload = (p: unknown): p is SSEDatabasePayload =>
-                Boolean(p && typeof p === 'object' && 'eventType' in p && ('new' in p || 'old' in p));
-
-            // Extracted array mutation reducer to isolate switch-case complexity
-            const handleArrayChanges = <TItem extends Record<string, unknown>>(
-                items: TItem[],
-                eventType: string,
-                key: string,
-                mappedNew: TItem | null,
-                mappedOld: TItem | null
-            ): TItem[] => {
-                if (eventType === 'INSERT' && mappedNew) {
-                    const exists = items.some((item) => item[key] === mappedNew[key]);
-                    return exists ? items : [...items, mappedNew];
-                }
-                if (eventType === 'UPDATE' && mappedNew) {
-                    return items.map((item) => (item[key] === mappedNew[key] ? mappedNew : item));
-                }
-                if (eventType === 'DELETE' && mappedOld) {
-                    return items.filter((item) => item[key] !== mappedOld[key]);
-                }
-                return items;
-            };
-
-            const handleEvent = (event: MessageEvent) => {
-                try {
-                    const payload = JSON.parse(event.data);
-                    console.log(`[SSE Received]:`, payload);
-
-                    queryClient.setQueryData<T>(queryKey, (oldData) => {
-                        if (!oldData) return oldData;
-
-                        if (!isSSEPayload(payload)) {
-                            return payload as T;
-                        }
-
-                        const { eventType, new: newRow, old: oldRow } = payload;
-                        const mapper = mapRowRef.current;
-
-                        const transformRow = (row: typeof newRow) => {
-                            if (row == null) return null;
-                            return mapper ? mapper(row) : row;
-                        };
-                        const mappedNew = transformRow(newRow) as Record<string, unknown> | null;
-                        const mappedOld = transformRow(oldRow) as Record<string, unknown> | null;
-
-                        if (Array.isArray(oldData)) {
-                            return handleArrayChanges(
-                                oldData as Record<string, unknown>[],
-                                eventType,
-                                key,
-                                mappedNew,
-                                mappedOld
-                            ) as unknown as T;
-                        }
-
-                        return (mappedNew ?? oldData) as T;
-                    });
-                } catch (err) {
-                    console.error(`[RealtimeCache] Failed to process SSE message:`, err);
-                }
-            };
-
-            if (eventName === 'message') {
-                eventSource.onmessage = handleEvent;
-            } else {
-                eventSource.addEventListener(eventName, handleEvent);
-            }
-
-            eventSource.onerror = (err) => {
-                console.error(`[RealtimeCache] SSE connection error on ${streamUrl}:`, err);
-            };
+    if (Array.isArray(data)) {
+        const items = data as Record<string, unknown>[];
+        const next = mappedNew as Record<string, unknown> | null;
+        const old = mappedOld as Record<string, unknown> | null;
+        if (payload.eventType === 'INSERT' && next) {
+            return (items.some(item => item[idField] === next[idField]) ? items : [...items, next]) as T;
         }
+        if (payload.eventType === 'UPDATE' && next) {
+            return items.map(item => item[idField] === next[idField] ? next : item) as T;
+        }
+        if (payload.eventType === 'DELETE' && old) {
+            return items.filter(item => item[idField] !== old[idField]) as T;
+        }
+        return data;
+    }
 
-        // NO cleanup removing event listener here!
-        // Connection & listener remain active in background across all routes.
-    }, [streamUrl, eventName, queryClient, JSON.stringify(queryKey), idField]);
+    return (mappedNew ?? data) as T;
+}
 
-    // 4. Memoized Sorter output
-    const sortedData = useMemo(() => {
-        if (!query.data || !sorter) return query.data;
-        return sorter(query.data);
-    }, [query.data, sorter]);
+function connect<T>(entry: CacheEntry<T>, config: RealtimeCacheConfig<T>) {
+    if (!config.streamUrl || entry.source) return;
+
+    const source = new EventSource(config.streamUrl);
+    entry.source = source;
+    const onEvent = (event: MessageEvent) => {
+        try {
+            const payload: unknown = JSON.parse(event.data);
+            if (entry.data === undefined) return;
+            entry.version++;
+            if (payload && typeof payload === 'object' && 'eventType' in payload && ('new' in payload || 'old' in payload)) {
+                entry.data = applyEvent(entry.data, payload as SSEDatabasePayload, config);
+            } else {
+                entry.data = payload as T;
+            }
+            // Intentionally do not notify mounted pages. They read a snapshot on entry.
+        } catch (error) {
+            console.error('[RealtimeCache] Failed to process SSE message:', error);
+        }
+    };
+
+    if (config.eventName && config.eventName !== 'message') {
+        source.addEventListener(config.eventName, onEvent);
+    } else {
+        source.onmessage = onEvent;
+    }
+    source.onerror = error => console.error(`[RealtimeCache] SSE connection error on ${config.streamUrl}:`, error);
+}
+
+export function useRealtimeCache<T>(config: RealtimeCacheConfig<T>) {
+    const cacheKey = JSON.stringify(config.queryKey);
+    let entry = entries.get(cacheKey) as CacheEntry<T> | undefined;
+    if (!entry) {
+        entry = { version: 0 };
+        entries.set(cacheKey, entry as CacheEntry<unknown>);
+    }
+    const cache = entry;
+
+    const [snapshot, setSnapshot] = useState<{ data?: T; isLoading: boolean; error: Error | null }>(() => ({
+        data: cache.data === undefined ? undefined : config.sorter ? config.sorter(cache.data) : cache.data,
+        isLoading: cache.data === undefined,
+        error: null,
+    }));
+
+    useEffect(() => {
+        let mounted = true;
+        if (cache.data !== undefined) {
+            setSnapshot({ data: config.sorter ? config.sorter(cache.data) : cache.data, isLoading: false, error: null });
+            connect(cache, config);
+        } else {
+            const pending = cache.pending ?? (cache.pending = config.fetcher().then(data => {
+                if (cache.data === undefined) cache.data = data;
+                connect(cache, config);
+                return cache.data;
+            }).finally(() => { cache.pending = undefined; }));
+
+            pending.then(data => {
+                if (!mounted) return;
+                setSnapshot({ data: config.sorter ? config.sorter(data) : data, isLoading: false, error: null });
+            }).catch(error => {
+                if (mounted) setSnapshot({ isLoading: false, error: error instanceof Error ? error : new Error(String(error)) });
+            });
+        }
+        return () => { mounted = false; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [cacheKey]);
+
+    // 2. Refresh from network (reads latest cache data or forces fetcher call)
+    const refetch = useCallback(async () => {
+        setSnapshot(prev => ({ ...prev, isLoading: true }));
+        try {
+            const freshData = await config.fetcher();
+            const processed = config.sorter ? config.sorter(freshData) : freshData;
+
+            cache.data = processed;
+            setSnapshot({ data: processed, isLoading: false, error: null });
+        } catch (err) {
+            const error = err instanceof Error ? err : new Error(String(err));
+            setSnapshot(prev => ({ ...prev, isLoading: false, error }));
+        }
+    }, [cache, config]);
+
+    // 3. Pull latest changes accumulated in background SSE map without calling API
+    const syncWithCache = useCallback(() => {
+        if (cache.data !== undefined) {
+            const processed = config.sorter ? config.sorter(cache.data) : cache.data;
+            setSnapshot({ data: processed, isLoading: false, error: null });
+        }
+    }, [cache, config]);
 
     return {
-        data: sortedData,
-        isLoading: query.isLoading,
-        isError: query.isError,
-        error: query.error,
+        data: snapshot.data,
+        isLoading: snapshot.isLoading,
+        isError: snapshot.error !== null,
+        error: snapshot.error,
+        refetch,       // Call to re-run fetcher() API call
+        syncWithCache, // Call to pull accumulated background SSE patches into view
     };
 }

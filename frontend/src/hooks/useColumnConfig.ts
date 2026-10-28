@@ -31,7 +31,9 @@ export function useColumnConfig() {
     );
 
     return {
-        ...cache,
+        isLoading: cache.isLoading,
         data: activeConfigs,
+        syncColumnConfig: cache.syncWithCache,
+        refetchColumnConfig: cache.refetch
     };
 }
