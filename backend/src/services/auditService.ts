@@ -3,7 +3,6 @@ import { sql, eq, inArray } from "drizzle-orm";
 import { auditLogs, wasteColumns, wasteSubmissionsRecovery } from "../db/schema.js";
 import { LogLevels, logService } from "../utils/logger.js";
 import type { AuditLog, AuditLogInsert, AuditLogListResponse } from "../types/auditLog.js";
-import {validate} from 'uuid';
 import {applyFilters, type Filter} from "../utils/filter.js";
 import {applyPagination, type PaginatedData} from "../utils/pagination.js";
 
@@ -62,7 +61,6 @@ class AuditService {
         }
 
         const insertData = { ...entry };
-        if (validate(insertData.id)) delete insertData.id;
 
         // Use Drizzle transaction if tx is provided, otherwise use supabaseClient
         if (tx) {
