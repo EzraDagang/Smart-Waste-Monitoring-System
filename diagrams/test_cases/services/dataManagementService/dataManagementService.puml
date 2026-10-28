@@ -1,116 +1,150 @@
-@startuml DataManagementService Test Cases
+@startuml DataManagementServiceTestCases
 
-title DataManagementService - Test Cases
+title DataManagementService - Service Contracts and Transaction Boundaries
 
 skinparam backgroundColor #FEFEFE
 skinparam handwritten false
-
 actor "Test Suite" as Test
 
+' Helper-only TC-03 through TC-10 and TC-63 through TC-65 are retired here.
+' Detailed filtering/pagination behavior is covered by utility test diagrams.
+' Existing IDs are retained; new service and regression cases start at TC-72.
+
 rectangle "DataManagementService" {
-
-  ' ===== getAllData =====
   package "getAllData(page?, pageSize?, filters?)" as GetAll {
-    usecase "TC-01: Fetch all approved data (no filters, no pagination)" as TC01
-    usecase "TC-02: Fetch with pagination (page=1, pageSize=10)" as TC02
-    usecase "TC-03: Filter by ID field (exact UUID match)" as TC03
-    usecase "TC-04: Filter with '>' operator on numeric field" as TC04
-    usecase "TC-05: Filter with '<' operator on numeric field" as TC05
-    usecase "TC-06: Filter with '=' operator on numeric field" as TC06
-    usecase "TC-07: Filter by date with operator" as TC07
-    usecase "TC-08: Filter by boolean value (true/false)" as TC08
-    usecase "TC-09: Filter by text field (ilike partial match)" as TC09
-    usecase "TC-10: Skip filter with missing field or value" as TC10
-    usecase "TC-11: Multiple filters combined" as TC11
-    usecase "TC-12: Supabase returns error -> throw" as TC12
-    usecase "TC-13: Empty result set returned" as TC13
-    usecase "TC-63: Invalid operator silently ignored" as TC63
-    usecase "TC-64: Actual boolean value filter" as TC64
-    usecase "TC-65: Negative pagination values" as TC65
+    ' Supabase read query
+    usecase "TC-01: Fetch approved records ordered by date with exact total" as TC01
+    usecase "TC-12: Returned Supabase error or rejected query propagates" as TC12
+    usecase "TC-13: Empty results and absent count return total zero" as TC13
+    ' Shared helper delegation
+    usecase "TC-02: Pass optional page and pageSize to applyPagination" as TC02
+    usecase "TC-11: Pass filters to applyFilters, then paginate its returned builder" as TC11
   }
 
-  ' ===== addData =====
   package "addData(newData, performedBy?)" as AddData {
-    usecase "TC-14: Add single submission (object)" as TC14
-    usecase "TC-15: Add multiple submissions (array)" as TC15
-    usecase "TC-16: Default performedBy = 'System'" as TC16
-    usecase "TC-17: Default status = 'Approved'" as TC17
-    usecase "TC-18: Insert error -> ApplicationError thrown" as TC18
-    usecase "TC-19: Audit log with INSERT action" as TC19
-    usecase "TC-20: AI detects anomaly -> insert anomaly records" as TC20
-    usecase "TC-21: AI returns no anomalies" as TC21
-    usecase "TC-66: Custom performedBy value used" as TC66
-    usecase "TC-67: Mixed anomaly results in batch" as TC67
+    ' Input processing
+    usecase "TC-14: Insert a single submission using Drizzle" as TC14
+    usecase "TC-15: Insert multiple submissions using Drizzle" as TC15
+    usecase "TC-16: Default performedBy and submitted_by to System" as TC16
+    usecase "TC-17: Default missing status to Approved and preserve explicit status" as TC17
+    usecase "TC-66: Custom actor overrides submitted_by without mutating input" as TC66
+    usecase "TC-72: Bind record values as SQL parameters" as TC72
+    ' Atomic insertion and audit
+    usecase "TC-18: Insert query rejection propagates before audit and AI" as TC18
+    usecase "TC-19: INSERT audit receives inserted IDs and the same transaction" as TC19
+    usecase "TC-73: Empty insert result throws INSERT_FAILED before audit and AI" as TC73
+    usecase "TC-74: Audit failure rejects transaction callback and prevents AI" as TC74
+    usecase "TC-75: Transaction completion failure prevents AI" as TC75
+    ' Post-transaction analysis
+    usecase "TC-20: Persist each detected anomaly and attach reasons to returned record" as TC20
+    usecase "TC-21: Clean or unmatched analysis results create no anomalies" as TC21
+    usecase "TC-67: Match mixed batch analysis by submission ID" as TC67
+    usecase "TC-76: AI failure propagates after transaction completion" as TC76
+    usecase "TC-77: Later anomaly insert failure stops remaining inserts after commit" as TC77
   }
 
-  ' ===== updateData =====
   package "updateData(id, updatedData, performedBy?)" as UpdateData {
-    usecase "TC-22: Update single field successfully" as TC22
-    usecase "TC-23: Audit log only includes changed fields" as TC23
-    usecase "TC-24: Fetch old data for comparison" as TC24
-    usecase "TC-25: Look up column label from waste_columns" as TC25
-    usecase "TC-26: No changes -> update skipped entirely, action log bypassed" as TC26
-    usecase "TC-27: updated_at excluded from audit comparison" as TC27
-    usecase "TC-28: Supabase update returns error -> throw" as TC28
-    usecase "TC-29: Column label lookup fails -> throw" as TC29
-    usecase "TC-68: Multi-field update with partial label lookup" as TC68
+    ' Drizzle reads outside transaction
+    usecase "TC-24: Fetch current record before comparison" as TC24
+    usecase "TC-78: Missing record throws NOT_FOUND before mutation" as TC78
+    usecase "TC-28: Current-record fetch failure propagates" as TC28
+    usecase "TC-25: Resolve changed column labels with raw-name fallback" as TC25
+    usecase "TC-29: Column-label lookup failure propagates before transaction" as TC29
+    ' Change detection and audit payload
+    usecase "TC-26: Unchanged input skips update, label lookup and audit" as TC26
+    usecase "TC-27: Ignore id, created_at and updated_at input fields" as TC27
+    usecase "TC-23: Audit includes only changed fields" as TC23
+    usecase "TC-68: Multiple changed fields use partial label lookup" as TC68
+    ' Atomic update and audit
+    usecase "TC-22: Return updated record with generated updated_at" as TC22
+    usecase "TC-79: Update query rejection propagates without audit" as TC79
+    usecase "TC-80: Empty update result throws UPDATE_FAILED" as TC80
+    usecase "TC-81: UPDATE audit uses same transaction and defaults actor to System" as TC81
+    usecase "TC-82: Audit failure rejects transaction callback" as TC82
   }
 
-  ' ===== addColumn =====
   package "addColumn(colLabel, colType, defaultVal, performedBy)" as AddColumn {
-    usecase "TC-30: camelCase label -> snake_case conversion" as TC30
-    usecase "TC-31: Spaces/special chars cleaned" as TC31
-    usecase "TC-32: RPC call with correct parameters" as TC32
-    usecase "TC-33: Audit log with ADD COLUMN action" as TC33
-    usecase "TC-34: Duplicate + inactive column -> ApplicationError ('Column with the same name is recoverable')" as TC34
-    usecase "TC-35: Duplicate + active column -> throw original error" as TC35
-    usecase "TC-36: Non-23505 error -> throw as-is" as TC36
+    ' Name and default processing
+    usecase "TC-30: Convert camelCase label to snake_case" as TC30
+    usecase "TC-31: Normalize spaces, separators and special characters" as TC31
+    usecase "TC-83: Blank default becomes null; nonblank default is preserved" as TC83
+    ' Drizzle inactive-column check before transaction
+    usecase "TC-34: Recoverable inactive column throws VALIDATION_ERROR before RPC" as TC34
+    usecase "TC-84: Inactive-column lookup failure prevents transaction" as TC84
+    ' Atomic database function and audit
+    usecase "TC-32: Execute add_waste_data_column with bound arguments through tx" as TC32
+    usecase "TC-33: ADD COLUMN audit uses supplied actor, label and same transaction" as TC33
+    usecase "TC-35: Duplicate-column database rejection propagates unchanged" as TC35
+    usecase "TC-36: Other database function rejection propagates unchanged" as TC36
+    usecase "TC-85: Audit failure rejects transaction callback" as TC85
   }
 
-  ' ===== dropAllowedColumn =====
   package "dropAllowedColumn(colName, performedBy)" as DropColumn {
-    usecase "TC-37: Successfully deactivate column" as TC37
-    usecase "TC-38: Sets is_active=false and deactivated_at" as TC38
-    usecase "TC-39: Audit log with DROP COLUMN action" as TC39
-    usecase "TC-40: Supabase returns error -> throw" as TC40
-    usecase "TC-69: Column not found -> throws error" as TC69
+    ' Atomic Drizzle deactivation and audit
+    usecase "TC-37: Deactivate matching waste_columns record" as TC37
+    usecase "TC-38: Set isActive false and deactivatedAt timestamp" as TC38
+    usecase "TC-39: DROP COLUMN audit uses returned label and same transaction" as TC39
+    usecase "TC-40: Drizzle update rejection propagates without audit" as TC40
+    usecase "TC-69: No returned column throws NOT_FOUND" as TC69
+    usecase "TC-86: Audit failure rejects transaction callback" as TC86
   }
 
-  ' ===== deleteData =====
   package "deleteData(id, performedBy?)" as DeleteData {
-    usecase "TC-41: Delete existing item successfully" as TC41
-    usecase "TC-42: Item stored in recovery table with delete_log_id matching audit log id" as TC42
-    usecase "TC-43: Action log recorded with DELETE action (fires last)" as TC43
-    usecase "TC-44: Item not found -> throw Error" as TC44
-    usecase "TC-45: Recovery table insert fails -> throw" as TC45
-    usecase "TC-46: Delete from main table fails -> throw" as TC46
+    ' Drizzle DELETE RETURNING inside transaction
+    usecase "TC-44: No deleted row throws NOT_FOUND before recovery" as TC44
+    usecase "TC-87: Initial DELETE RETURNING rejection prevents recovery and audit" as TC87
+    ' Atomic deletion, audit and recovery
+    usecase "TC-41: Delete RETURNING record, create audit, then recover; return true" as TC41
+    usecase "TC-42: Copy all deleted fields using the returned audit ID as delete_log_id" as TC42
+    usecase "TC-43: Audit receives no caller ID; recovery uses returned ID and same transaction" as TC43
+    usecase "TC-45: Recovery rejection aborts transaction containing delete and audit" as TC45
+    usecase "TC-46: Main delete rejection prevents audit" as TC46
+    usecase "TC-88: Audit failure prevents recovery and rejects transaction callback" as TC88
+    usecase "TC-89: Omitted actor defaults to System" as TC89
   }
 
-  ' ===== deleteMultipleData =====
   package "deleteMultipleData(ids, performedBy?)" as DeleteMultiple {
-    usecase "TC-47: Delete multiple items successfully" as TC47
-    usecase "TC-48: All items stored in recovery table with delete_log_id matching audit log id" as TC48
-    usecase "TC-49: Action log recorded with DELETE action (fires last)" as TC49
-    usecase "TC-53: Empty ids array -> skip recovery, action log fires, returns true" as TC53
-    usecase "TC-50: Fetch error -> throw" as TC50
-    usecase "TC-51: Recovery table insert fails -> throw" as TC51
-    usecase "TC-52: Delete fails -> throw" as TC52
-    usecase "TC-70: Partial deletion with non-existent IDs" as TC70
+    ' Input and Drizzle DELETE RETURNING inside transaction
+    usecase "TC-53: Empty IDs return true without fetch, transaction or audit" as TC53
+    usecase "TC-50: Initial batch DELETE RETURNING rejection prevents recovery and audit" as TC50
+    usecase "TC-90: No deleted rows throws NOT_FOUND before recovery" as TC90
+    usecase "TC-70: Partial matches recover and audit only returned deleted IDs" as TC70
+    usecase "TC-91: Duplicate requested IDs produce one recovery row and audited ID" as TC91
+    ' Atomic batch deletion, audit and recovery
+    usecase "TC-47: Delete batch RETURNING records, create audit, then recover; return true" as TC47
+    usecase "TC-48: Every recovery row references the same returned audit ID" as TC48
+    usecase "TC-49: Batch audit receives deleted IDs and same transaction without a caller ID" as TC49
+    usecase "TC-51: Recovery rejection aborts transaction containing batch delete and audit" as TC51
+    usecase "TC-52: Batch delete rejection prevents audit" as TC52
+    usecase "TC-92: Later recovery rejection aborts transaction containing delete and audit" as TC92
+    usecase "TC-93: Audit failure prevents recovery and rejects transaction callback" as TC93
+    usecase "TC-94: Omitted actor defaults to System" as TC94
   }
 
-  ' ===== getSummaryByYear =====
   package "getSummaryByYear(year)" as SummaryByYear {
-    usecase "TC-57: Aggregate data for a full year" as TC57
-    usecase "TC-58: Returns all 12 months initialized" as TC58
-    usecase "TC-59: Correctly sums all metrics per month" as TC59
-    usecase "TC-60: Handles null/NaN numeric fields" as TC60
-    usecase "TC-61: Months with no data remain zeroed" as TC61
-    usecase "TC-62: Supabase returns error -> throw" as TC62
-    usecase "TC-71: Empty year -> all months zeroed" as TC71
+    ' Supabase yearly read and aggregation
+    usecase "TC-57: Fetch approved records inside requested year" as TC57
+    usecase "TC-58: Initialize twelve months in calendar order" as TC58
+    usecase "TC-59: Sum every supported metric into its month" as TC59
+    usecase "TC-60: Parse numeric strings; null, missing and NaN metrics contribute zero" as TC60
+    usecase "TC-61: Months without records retain zero metrics" as TC61
+    usecase "TC-62: Returned Supabase error or rejected query propagates" as TC62
+    usecase "TC-71: Empty year returns all twelve zeroed months" as TC71
+    usecase "TC-95: Skip invalid dates and aggregate January and December boundaries" as TC95
   }
+
+  package "Regressions for reported defects" as KnownDefects {
+    ' Input and SQL safety regressions
+    usecase "TC-96: Empty insertion produces intentional validation before transaction" as TC96
+    usecase "TC-97: Later batch fields are preserved or explicitly rejected" as TC97
+    usecase "TC-98: Dynamic SQL identifiers escape embedded double quotes" as TC98
+    usecase "TC-99: Change detection does not suppress numeric-to-boolean changes" as TC99
+    ' Deletion integrity regressions
+    usecase "TC-100: Concurrent or repeated deletion returns NOT_FOUND without duplicate recovery" as TC100
+  }
+
 }
 
-' Test actor connects to all use cases
 Test --> GetAll
 Test --> AddData
 Test --> UpdateData
@@ -119,5 +153,30 @@ Test --> DropColumn
 Test --> DeleteData
 Test --> DeleteMultiple
 Test --> SummaryByYear
+Test --> KnownDefects
 
+note right of GetAll
+  Reads still use Supabase.
+  Service tests check helper delegation and composition.
+  Utility diagrams own filter and pagination branches.
+end note
+
+note right of AddData
+  Submission insert and audit share one Drizzle transaction.
+  AI analysis and anomaly inserts run after completion.
+  Their failure cannot undo committed submissions.
+end note
+
+note right of KnownDefects
+  TC-96 through TC-100 assert desired safe behavior.
+  Use ordinary tests so unresolved defects remain visible.
+  AuditService.logAction is tested separately in auditService.test.ts.
+end note
+
+legend bottom
+  Unit tests verify transaction identity, operation order and error propagation.
+  They do not prove PostgreSQL rollback or isolation.
+  Review stale update pre-transaction reads, column-check races, compiled label lookup SQL,
+  and duplicate retry risk after post-commit analysis failures separately.
+endlegend
 @enduml

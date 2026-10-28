@@ -9,7 +9,7 @@ interface SSEClient {
 
 export class SSEService {
     private static instance: SSEService;
-    private clients: Map<string, SSEClient> = new Map();
+    private readonly clients: Map<string, SSEClient> = new Map();
 
     private constructor() {
         // Send a keep-alive ping every 30s to prevent proxies/Cloudflare from killing idle connections
@@ -39,7 +39,7 @@ export class SSEService {
             res.setHeader('Connection', 'keep-alive');
             res.flushHeaders();
 
-            const clientId = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+            const clientId = crypto.randomUUID();
             this.clients.set(clientId, { id: clientId, topic, res });
 
             // Initial handshake
@@ -115,7 +115,7 @@ export class SSEService {
             }
         });
 
-        logService("SSEService", "sendHeartbeat", LogLevels.DEBUG, "Sending heartbeat to SSE clients", { clientCount });
+        logService("SSEService", "sendHeartbeat", LogLevels.DEBUG, "Sending heartbeat to SSE clients", clientCount );
     }
 }
 

@@ -1,1162 +1,807 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import crypto from 'crypto';
-import dataManagementService from '../../services/dataManagementService.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PgDialect } from 'drizzle-orm/pg-core';
+import type { SQL } from 'drizzle-orm';
+import service from '../../services/dataManagementService.js';
 import AuditService from '../../services/auditService.js';
 import AIService from '../../services/AIService.js';
-import submissionAnomalyService from '../../services/submissionAnomalyService.js';
+import anomalyService from '../../services/submissionAnomalyService.js';
+import { db, supabaseClient } from '../../config/databaseConnection.js';
+import { wasteColumns } from '../../db/schema.js';
+import { ApplicationError } from '../../utils/applicationError.js';
+import * as filtering from '../../utils/filter.js';
+import * as pagination from '../../utils/pagination.js';
+import type { WasteSubmission } from '../../types/wasteSubmission.js';
 
-// Mock dependencies to isolate the unit under test
-vi.mock('../../config/supabase.js', () => ({
-    supabaseAdmin: {
-        from: vi.fn(),
-        rpc: vi.fn(),
-    },
+// Reads still use Supabase. Mutations must use the callback's Drizzle transaction.
+vi.mock('../../config/databaseConnection.js', () => ({
+    supabaseClient: { from: vi.fn() },
+    db: { execute: vi.fn(), transaction: vi.fn(), select: vi.fn() },
 }));
-
-vi.mock('../../services/auditService.js', () => ({
-    default: {
-        logAction: vi.fn().mockResolvedValue({ id: 'audit-uuid-1', action_type: 'DELETE' }),
-    },
-}));
-
-vi.mock('../../services/AIService.js', () => ({
-    default: {
-        analyzeData: vi.fn().mockResolvedValue([]),
-    },
-}));    
-
-vi.mock('../../services/submissionAnomalyService.js', () => ({
-    default: {
-        insert: vi.fn().mockResolvedValue({}),
-    },
-}));
-
+vi.mock('../../services/auditService.js', () => ({ default: { logAction: vi.fn() } }));
+vi.mock('../../services/AIService.js', () => ({ default: { analyzeData: vi.fn() } }));
+vi.mock('../../services/submissionAnomalyService.js', () => ({ default: { insert: vi.fn() } }));
 vi.mock('../../utils/logger.js', () => ({
     logService: vi.fn(),
-    LogLevels: {
-        INFO: 'INFO',
-        WARN: 'WARN',
-        ERROR: 'ERROR',
-        DEBUG: 'DEBUG',
-    },
+    LogLevels: { DEBUG: 'DEBUG', INFO: 'INFO', WARN: 'WARN', ERROR: 'ERROR' },
 }));
 
-// Mock crypto.randomUUID
-vi.mock('crypto', () => ({
-    default: {
-        randomUUID: vi.fn().mockReturnValue('fixed-delete-log-uuid'),
-    },
-}));
-
-import { supabaseClient } from '../../config/databaseConnection.js';
-import type {WasteSubmission} from "../../types/wasteSubmission.js";
-
-// Test Data Fixtures
-const mockWasteSubmission = {
-    id: 'waste-uuid-1',
-    status: 'Approved',
-    date: '2025-01-15',
-    food_waste_compost_open_air: '10',
-    food_waste_anaerobic_digestion: '5',
-    green_waste_compost_open_air: '8',
-    dry_waste_landscape: '3',
-    textile_waste_recycled_reused: '2',
-    waste_separated_collected: '15',
-    wet_waste_mix: '7',
-    waste_composted: '12',
-    waste_to_landfill: '4',
-    green_waste_open_air: '8',
-    food_waste_anaerobic: '5',
-    food_waste_open_air: '10',
+const ID = '11111111-1111-4111-8111-111111111111';
+const ID2 = '22222222-2222-4222-8222-222222222222';
+const DELETE_ID = '33333333-3333-4333-8333-333333333333';
+const ACTOR = 'admin@example.com';
+const NOW = new Date('2026-10-27T04:00:00.000Z');
+const row: WasteSubmission = {
+    id: ID, date: '2025-01-15', updated_at: NOW,
+    wet_waste_mix: 7, dry_waste_landscape: 3,
+    food_waste_compost_open_air: 10, food_waste_anaerobic_digestion: 5,
+    green_waste_compost_open_air: 8, textile_waste_recycled_reused: 2,
+    waste_separated_collected: 15, used_cooking_oil: 0,
+    aerobic_composting: 0, anaerobic_composting: 0,
+    waste_composted: 12, waste_to_landfill: 4,
+    main_disposal_method: 'Landfill', main_collection_area: 'Campus',
+    data_resource: 'Manual Entry', status: 'Approved', reviewed_by: null, submitted_by: ACTOR,
 };
+const otherRow = { ...row, id: ID2 };
+const failure = new Error('database unavailable');
+const dbMock = vi.mocked(db);
+const audit = vi.mocked(AuditService.logAction);
+const ai = vi.mocked(AIService.analyzeData);
+const anomalyInsert = vi.mocked(anomalyService.insert);
+const dialect = new PgDialect();
 
-const mockColumnLabel = {
-    column_name: 'food_waste',
-    label: 'Food Waste',
-};
+// This harness verifies orchestration and rejection, not actual PostgreSQL rollback.
+const tx = { execute: vi.fn(), update: vi.fn() };
+const updateChain = { set: vi.fn(), where: vi.fn(), returning: vi.fn() };
+const selectChain = { from: vi.fn(), where: vi.fn(), limit: vi.fn() };
+let events: string[];
 
-const supabaseAdminMock = vi.mocked(supabaseClient);
+type ReadResult = { data: unknown; error?: unknown; count?: number | null };
+function readQuery(result: ReadResult, rejection?: Error) {
+    const chain = {
+        select: vi.fn(), eq: vi.fn(), order: vi.fn(), range: vi.fn(),
+        gt: vi.fn(), lt: vi.fn(), gte: vi.fn(), lte: vi.fn(), ilike: vi.fn(),
+        // Error envelopes resolve; transport failures reject. Both paths matter.
+        then(resolve: (value: ReadResult) => unknown, reject: (reason: Error) => unknown) {
+            return (rejection ? Promise.reject(rejection) : Promise.resolve(result)).then(resolve, reject);
+        },
+    };
+    for (const method of ['select', 'eq', 'order', 'range', 'gt', 'lt', 'gte', 'lte', 'ilike'] as const) {
+        chain[method].mockReturnValue(chain);
+    }
+    vi.mocked(supabaseClient.from).mockReturnValue(chain as never);
+    return chain;
+}
 
-import { createChainableMock, resetAllMocks } from './helpers/supabaseMock.js';
+function compile(statement: SQL) {
+    const result = dialect.sqlToQuery(statement);
+    return { text: result.sql.replace(/\s+/g, ' ').trim(), params: result.params };
+}
+function mutation(index = 0) {
+    return compile(tx.execute.mock.calls[index]![0] as SQL);
+}
+function rootQuery(index = 0) {
+    return compile(dbMock.execute.mock.calls[index]![0] as SQL);
+}
+function prepareUpdate(labels: unknown[] = [{ column_name: 'wet_waste_mix', label: 'Wet Waste' }]) {
+    dbMock.execute.mockResolvedValueOnce([row] as never).mockResolvedValueOnce(labels as never);
+    tx.execute.mockImplementation(async () => {
+        events.push('mutation');
+        return [{ ...row, wet_waste_mix: 20, updated_at: NOW.toISOString() }];
+    });
+}
+function prepareDelete(batch: boolean) {
+    tx.execute.mockImplementationOnce(async () => {
+        events.push('mutation');
+        return batch ? [row, otherRow] : [row];
+    });
+}
+function expectAudit(action: string, actor = 'System') {
+    expect(audit).toHaveBeenCalledTimes(1);
+    expect(audit).toHaveBeenCalledWith(
+        expect.objectContaining({ action_type: action, performed_by: actor }), tx,
+    );
+    expect(dbMock.transaction).toHaveBeenCalledTimes(1);
+}
+function expectNoTransaction() {
+    expect(dbMock.transaction).not.toHaveBeenCalled();
+    expect(tx.execute).not.toHaveBeenCalled();
+    expect(audit).not.toHaveBeenCalled();
+}
+
+beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    events = [];
+    dbMock.transaction.mockImplementation(async callback => {
+        events.push('begin');
+        try {
+            const result = await callback(tx as never);
+            events.push('transaction resolved');
+            return result;
+        } catch (error) {
+            events.push('transaction rejected');
+            throw error;
+        }
+    });
+    tx.execute.mockImplementation(async () => {
+        events.push('mutation');
+        return [structuredClone(row)];
+    });
+    tx.update.mockReturnValue(updateChain);
+    updateChain.set.mockReturnValue(updateChain);
+    updateChain.where.mockReturnValue(updateChain);
+    updateChain.returning.mockImplementation(async () => {
+        events.push('mutation');
+        return [{ label: 'Wet Waste' }];
+    });
+    dbMock.select.mockReturnValue(selectChain as never);
+    selectChain.from.mockReturnValue(selectChain);
+    selectChain.where.mockReturnValue(selectChain);
+    selectChain.limit.mockResolvedValue([]);
+    audit.mockImplementation(async () => {
+        events.push('audit');
+        return { id: DELETE_ID } as never;
+    });
+    ai.mockImplementation(async () => { events.push('AI'); return []; });
+    anomalyInsert.mockResolvedValue({} as never);
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+});
 
 describe('DataManagementService', () => {
-    beforeEach(() => {
-        resetAllMocks();
-        vi.mocked(crypto.randomUUID).mockReturnValue('fixed-delete-log-uuid');
-        vi.mocked(AIService.analyzeData).mockResolvedValue([]);
-        vi.mocked(AuditService.logAction).mockResolvedValue({ id: 'audit-uuid-1', action_type: 'DELETE' } as any);
-        vi.mocked(submissionAnomalyService.insert).mockResolvedValue({} as any);
-    });
-
-    // ============================================================
-    // getAllData (TC-01 to TC-13, TC-63 to TC-65)
-    // ============================================================
     describe('getAllData', () => {
-        const createGetAllDataMock = (data: any[] = [], error: any = null, count: number = 0) => {
-            const terminalValue = { data, error, count };
-            return createChainableMock(terminalValue);
-        };
-
-        describe('Pagination Logic', () => {
-            it('TC-01: Full approved dataset returned (no pagination)', async () => {
-                const mockData = [mockWasteSubmission, { ...mockWasteSubmission, id: 'waste-uuid-2' }];
-                const mockQuery = createGetAllDataMock(mockData, null, 2);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                const result = await dataManagementService.getAllData();
-
-                expect(result).toEqual({ data: mockData, total: 2 });
-                expect(supabaseAdminMock.from).toHaveBeenCalledWith('waste_submissions');
-                expect(mockQuery.eq).toHaveBeenCalledWith('status', 'Approved');
-            });
-
-            it('TC-02: Paginated subset returned (page=1, pageSize=10)', async () => {
-                const mockData = [mockWasteSubmission];
-                const mockQuery = createGetAllDataMock(mockData, null, 1);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                const result = await dataManagementService.getAllData(1, 10);
-
-                expect(result).toEqual({ data: mockData, total: 1 });
-                expect(mockQuery.range).toHaveBeenCalledWith(0, 9);
-            });
-
-            it('TC-65: Negative pagination values handled', async () => {
-                const mockQuery = createGetAllDataMock([], null, 0);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                await dataManagementService.getAllData(-1, -10);
-
-                expect(mockQuery.range).toHaveBeenCalledWith(20, 9);
-            });
+        it('TC-01: Fetches approved records ordered by date with exact total', async () => {
+            const q = readQuery({ data: [row], count: 42 });
+            expect(await service.getAllData()).toEqual({ data: [row], total: 42 });
+            expect(supabaseClient.from).toHaveBeenCalledWith('waste_submissions');
+            expect(q.select).toHaveBeenCalledWith('*', { count: 'exact' });
+            expect(q.eq).toHaveBeenCalledWith('status', 'Approved');
+            expect(q.order).toHaveBeenCalledWith('date', { ascending: false });
+            expect(q.range).not.toHaveBeenCalled();
+            expectNoTransaction();
         });
 
-        describe('Filter Evaluation', () => {
-            it('TC-03: Filtered by ID field (exact UUID match)', async () => {
-                const mockData = [mockWasteSubmission];
-                const mockQuery = createGetAllDataMock(mockData, null, 1);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
+        // Detailed ranges/operators are tested in the utility suites, not duplicated here.
+        it.each([[undefined, undefined], [2, 5], [2, undefined]] as const)(
+            'TC-02: Delegates optional pagination arguments (%s, %s)', async (page, size) => {
+                const q = readQuery({ data: [] });
+                const spy = vi.spyOn(pagination, 'applyPagination');
+                await service.getAllData(page, size);
+                expect(spy).toHaveBeenCalledExactlyOnceWith(q, page, size);
+            },
+        );
 
-                const filters = [{ field: 'id', operator: '=', value: 'waste-uuid-1' }];
-                await dataManagementService.getAllData(undefined, undefined, filters);
-
-                expect(mockQuery.eq).toHaveBeenCalledWith('id', 'waste-uuid-1');
-            });
-
-            it('TC-04: Filtered by > operator', async () => {
-                const mockData = [mockWasteSubmission];
-                const mockQuery = createGetAllDataMock(mockData, null, 1);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                const filters = [{ field: 'food_waste_compost_open_air', operator: '>', value: '5' }];
-                await dataManagementService.getAllData(undefined, undefined, filters);
-
-                expect(mockQuery.gt).toHaveBeenCalledWith('food_waste_compost_open_air', '5');
-            });
-
-            it('TC-05: Filtered by < operator', async () => {
-                const mockData = [mockWasteSubmission];
-                const mockQuery = createGetAllDataMock(mockData, null, 1);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                const filters = [{ field: 'food_waste_compost_open_air', operator: '<', value: '100' }];
-                await dataManagementService.getAllData(undefined, undefined, filters);
-
-                expect(mockQuery.lt).toHaveBeenCalledWith('food_waste_compost_open_air', '100');
-            });
-
-            it('TC-06: Filtered by = operator', async () => {
-                const mockData = [mockWasteSubmission];
-                const mockQuery = createGetAllDataMock(mockData, null, 1);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                const filters = [{ field: 'food_waste_compost_open_air', operator: '=', value: '10' }];
-                await dataManagementService.getAllData(undefined, undefined, filters);
-
-                expect(mockQuery.eq).toHaveBeenCalledWith('food_waste_compost_open_air', '10');
-            });
-
-            it('TC-07: Filtered by date condition', async () => {
-                const mockData = [mockWasteSubmission];
-                const mockQuery = createGetAllDataMock(mockData, null, 1);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                const filters = [{ field: 'date', operator: '>', value: '2025-01-01' }];
-                await dataManagementService.getAllData(undefined, undefined, filters);
-
-                expect(mockQuery.gt).toHaveBeenCalledWith('date', '2025-01-01');
-            });
-
-            it('TC-08: Filtered by boolean match (string true/false)', async () => {
-                const mockData = [mockWasteSubmission];
-                const mockQuery = createGetAllDataMock(mockData, null, 1);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                // Without operator: boolean conversion happens
-                const filters = [{ field: 'is_verified', operator: '', value: 'true' }];
-                await dataManagementService.getAllData(undefined, undefined, filters);
-
-                const eqCalls = mockQuery.eq.mock.calls;
-                const booleanCall = eqCalls.find((call: any[]) => call[0] === 'is_verified');
-                expect(booleanCall).toBeDefined();
-                expect(booleanCall[1]).toBe(true);
-            });
-
-            it('TC-09: Filtered via ilike partial match', async () => {
-                const mockData = [mockWasteSubmission];
-                const mockQuery = createGetAllDataMock(mockData, null, 1);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                const filters = [{ field: 'location', operator: '', value: 'Campus' }];
-                await dataManagementService.getAllData(undefined, undefined, filters);
-
-                expect(mockQuery.ilike).toHaveBeenCalledWith('location', '%Campus%');
-            });
-
-            it('TC-10: Filter skipped gracefully (missing field or value)', async () => {
-                const mockData = [mockWasteSubmission];
-                const mockQuery = createGetAllDataMock(mockData, null, 1);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                const filters = [
-                    { field: '', operator: '=', value: 'test' },
-                    { field: 'location', operator: '=', value: '' },
-                ];
-                await dataManagementService.getAllData(undefined, undefined, filters);
-
-                const eqCalls = mockQuery.eq.mock.calls;
-                const filterEqCalls = eqCalls.filter((call: any[]) => call[0] !== 'status');
-                expect(filterEqCalls).toHaveLength(0);
-            });
-
-            it('TC-11: Multi-filter query evaluated', async () => {
-                const mockData = [mockWasteSubmission];
-                const mockQuery = createGetAllDataMock(mockData, null, 1);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                const filters = [
-                    { field: 'food_waste_compost_open_air', operator: '>', value: '5' },
-                    { field: 'location', operator: '', value: 'Campus' },
-                ];
-                await dataManagementService.getAllData(undefined, undefined, filters);
-
-                expect(mockQuery.gt).toHaveBeenCalledWith('food_waste_compost_open_air', '5');
-                expect(mockQuery.ilike).toHaveBeenCalledWith('location', '%Campus%');
-            });
+        it('TC-11: Filters before pagination and consumes both returned query builders', async () => {
+            const base = readQuery({ data: [] });
+            const filtered = readQuery({ data: [] });
+            const paginated = readQuery({ data: [row], count: 10 });
+            vi.mocked(supabaseClient.from).mockReturnValue(base as never);
+            const filterSpy = vi.spyOn(filtering, 'applyFilters').mockReturnValue(filtered);
+            const pageSpy = vi.spyOn(pagination, 'applyPagination').mockReturnValue(paginated);
+            const filters = [{ field: 'id', value: ID }];
+            expect(await service.getAllData(2, 5, filters)).toEqual({ data: [row], total: 10 });
+            expect(filterSpy).toHaveBeenCalledExactlyOnceWith(base, filters);
+            expect(pageSpy).toHaveBeenCalledExactlyOnceWith(filtered, 2, 5);
+            expect(filterSpy.mock.invocationCallOrder[0]).toBeLessThan(pageSpy.mock.invocationCallOrder[0]!);
         });
 
-        describe('Query Result Set', () => {
-            it('TC-13: Empty array returned when no records match', async () => {
-                const mockQuery = createGetAllDataMock([], null, 0);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                const result = await dataManagementService.getAllData();
-
-                expect(result).toEqual({ data: [], total: 0 });
-            });
+        it('TC-11: Delegates omitted filters to the shared helper', async () => {
+            const q = readQuery({ data: [] });
+            const spy = vi.spyOn(filtering, 'applyFilters');
+            await service.getAllData();
+            expect(spy).toHaveBeenCalledExactlyOnceWith(q, undefined);
         });
 
-        describe('Error Handling', () => {
-            it('TC-12: Database exception thrown on query failure', async () => {
-                const mockError = { code: 'PGRST100', message: 'Connection failed' };
-                const mockQuery = createGetAllDataMock([], mockError, 0);
-                mockQuery.then = (resolve: any, reject: any) => reject(mockError);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                await expect(dataManagementService.getAllData()).rejects.toEqual(mockError);
-            });
+        it.each([0, null, undefined])('TC-13: Empty results with count %s return total zero', async count => {
+            readQuery({ data: [], ...(count === undefined ? {} : { count }) });
+            expect(await service.getAllData()).toEqual({ data: [], total: 0 });
         });
 
-        describe('Edge Case Filter Handling', () => {
-            it('TC-63: Filter with invalid operator is silently ignored', async () => {
-                const mockData = [mockWasteSubmission];
-                const mockQuery = createGetAllDataMock(mockData, null, 1);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                const filters = [{ field: 'food_waste', operator: '!=', value: '10' }];
-                const result = await dataManagementService.getAllData(undefined, undefined, filters);
-
-                // Invalid operator: no gt/lt/eq/ilike called — filter is skipped entirely
-                expect(mockQuery.gt).not.toHaveBeenCalled();
-                expect(mockQuery.lt).not.toHaveBeenCalled();
-                expect(mockQuery.ilike).not.toHaveBeenCalled();
-                // Only the base eq for status should be present
-                const eqCalls = mockQuery.eq.mock.calls;
-                const filterEqCalls = eqCalls.filter((call: any[]) => call[0] !== 'status');
-                expect(filterEqCalls).toHaveLength(0);
-            });
-
-            it('TC-64: Filter with actual boolean value (true/false) without operator', async () => {
-                const mockData = [mockWasteSubmission];
-                const mockQuery = createGetAllDataMock(mockData, null, 1);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                // Actual boolean true (not string) without operator
-                // Code uses strict-ish check: f.value == "true" → true == "true" → false (boolean vs string)
-                // So it falls through to ilike
-                const filters = [{ field: 'is_verified', operator: '', value: true }];
-                await dataManagementService.getAllData(undefined, undefined, filters);
-
-                expect(mockQuery.ilike).toHaveBeenCalledWith('is_verified', '%true%');
-            });
+        it.each(['envelope', 'rejection'])('TC-12: Propagates Supabase %s errors', async mode => {
+            readQuery({ data: null, error: mode === 'envelope' ? failure : null },
+                mode === 'rejection' ? failure : undefined);
+            await expect(service.getAllData()).rejects.toBe(failure);
         });
     });
 
-    // ============================================================
-    // addData (TC-14 to TC-21, TC-66, TC-67)
-    // ============================================================
     describe('addData', () => {
-        const createAddDataMock = (data: any[] = [], error: any = null) => {
-            const terminalValue = { data, error };
-            const selectMock = vi.fn().mockReturnValue({ then: (resolve: any) => resolve(terminalValue) });
-            const insertMock = vi.fn().mockReturnValue({ select: selectMock });
-            return { insert: insertMock, select: selectMock };
-        };
+        it.each([false, true])('TC-14/15/19: Inserts and audits using one transaction (batch=%s)', async batch => {
+            const records = batch ? [row, otherRow] : [row];
+            tx.execute.mockImplementation(async () => { events.push('mutation'); return records; });
+            expect(await service.addData(batch ? records : row, ACTOR)).toEqual(records);
+            const sql = mutation();
+            expect(sql.text).toMatch(/^INSERT INTO waste_submissions .* VALUES .* RETURNING \*$/);
+            expect(sql.params).toEqual(records.flatMap(record => Object.values(record)));
+            expect(audit).toHaveBeenCalledWith({
+                action_type: 'INSERT', performed_by: ACTOR, record_id: records.map(record => record.id),
+            }, tx);
+            expectAudit('INSERT', ACTOR);
+            expect(dbMock.execute).not.toHaveBeenCalled();
+            expect(ai).toHaveBeenCalledExactlyOnceWith(records);
+            expect(events).toEqual(['begin', 'mutation', 'audit', 'transaction resolved', 'AI']);
+        });
 
-        describe('Input Data Format', () => {
-            it('TC-14: Single object inserted successfully', async () => {
-                const mockData = [{ ...mockWasteSubmission }];
-                const mockQuery = createAddDataMock(mockData, null);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
+        it('TC-16/17: Defaults actor and missing status without mutating input', async () => {
+            const { status: _status, ...input } = row;
+            const original = structuredClone(input);
+            await service.addData(input as WasteSubmission);
+            const columns = [...Object.keys(input), 'status'];
+            expect(mutation().params[columns.indexOf('status')]).toBe('Approved');
+            expect(mutation().params[columns.indexOf('submitted_by')]).toBe('System');
+            expect(input).toEqual(original);
+            expectAudit('INSERT');
+        });
 
-                const result = await dataManagementService.addData(mockWasteSubmission);
+        it('TC-17/66: Preserves explicit status and overrides submitted_by with the actor', async () => {
+            const input = { ...row, status: 'Pending' as const, submitted_by: 'untrusted' };
+            const original = structuredClone(input);
+            await service.addData(input, ACTOR);
+            expect(mutation().params[Object.keys(input).indexOf('submitted_by')]).toBe(ACTOR);
+            expect(mutation().params[Object.keys(input).indexOf('status')]).toBe('Pending');
+            expect(input).toEqual(original);
+            expectAudit('INSERT', ACTOR);
+        });
 
-                expect(result).toEqual(mockData);
-                expect(AuditService.logAction).toHaveBeenCalledWith(
-                    expect.objectContaining({ action_type: 'INSERT' })
-                );
+        it('TC-72: Binds SQL-like values as parameters', async () => {
+            const value = "Campus'); DELETE FROM waste_submissions; --";
+            await service.addData({ ...row, main_collection_area: value });
+            expect(mutation().text).not.toContain(value);
+            expect(mutation().params).toContain(value);
+        });
+
+        it.each([[], null])('TC-73: Missing inserted rows (%s) throw INSERT_FAILED before audit/AI', async result => {
+            tx.execute.mockResolvedValue(result);
+            await expect(service.addData(row)).rejects.toMatchObject({ errorType: 'INSERT_FAILED', statusCode: 500 });
+            expect(audit).not.toHaveBeenCalled();
+            expect(ai).not.toHaveBeenCalled();
+            expect(events.at(-1)).toBe('transaction rejected');
+        });
+
+        it('TC-18: Propagates insert failure before audit or AI', async () => {
+            tx.execute.mockRejectedValue(failure);
+            await expect(service.addData(row)).rejects.toBe(failure);
+            expect(audit).not.toHaveBeenCalled();
+            expect(ai).not.toHaveBeenCalled();
+            expect(events.at(-1)).toBe('transaction rejected');
+        });
+
+        it('TC-74: Audit failure rejects transaction callback and prevents AI', async () => {
+            audit.mockRejectedValue(failure);
+            await expect(service.addData(row)).rejects.toBe(failure);
+            expect(audit).toHaveBeenCalledWith(expect.any(Object), tx);
+            expect(events.at(-1)).toBe('transaction rejected');
+            expect(ai).not.toHaveBeenCalled();
+        });
+
+        it('TC-75: Transaction completion failure prevents AI after successful callback', async () => {
+            dbMock.transaction.mockImplementation(async callback => {
+                await callback(tx as never);
+                throw failure;
             });
+            await expect(service.addData(row)).rejects.toBe(failure);
+            expect(audit).toHaveBeenCalled();
+            expect(ai).not.toHaveBeenCalled();
+        });
 
-            it('TC-15: Batch array inserted successfully', async () => {
-                const mockData = [mockWasteSubmission, { ...mockWasteSubmission, id: 'waste-uuid-2' }];
-                const mockQuery = createAddDataMock(mockData, null);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                const result = await dataManagementService.addData(mockData);
-
-                expect(result).toEqual(mockData);
-                expect(mockQuery.insert).toHaveBeenCalledWith(
-                    expect.arrayContaining([
-                        expect.objectContaining({ submitted_by: 'System', status: 'Approved' })
-                    ])
-                );
+        it('TC-20/67: Matches mixed batch results by ID and persists every anomaly reason', async () => {
+            const records = [structuredClone(row), structuredClone(otherRow)];
+            tx.execute.mockResolvedValue(records);
+            ai.mockResolvedValue([
+                { id: 'unmatched', is_anomaly: true, anomalies: [{ column: 'x', reason: 'ignore' }] },
+                { id: ID2, is_anomaly: false, anomalies: [] },
+                { id: ID, is_anomaly: true, anomalies: [
+                    { column: 'wet_waste_mix', reason: 'High wet waste' },
+                    { column: 'dry_waste_landscape', reason: 'High dry waste' },
+                ] },
+            ] as never);
+            anomalyInsert.mockImplementation(async () => {
+                expect(events.at(-1)).toBe('transaction resolved');
+                return {} as never;
             });
-        });
-
-        describe('Default Value Handling', () => {
-            it('TC-16: Defaults performedBy to System when omitted', async () => {
-                const mockData = [{ ...mockWasteSubmission, submitted_by: 'System', status: 'Approved' }];
-                const mockQuery = createAddDataMock(mockData, null);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                await dataManagementService.addData(mockWasteSubmission);
-
-                expect(mockQuery.insert).toHaveBeenCalledWith(
-                    expect.arrayContaining([
-                        expect.objectContaining({ submitted_by: 'System' })
-                    ])
-                );
-            });
-
-            it('TC-17: Defaults status to Approved when omitted', async () => {
-                const mockData = [{ ...mockWasteSubmission, status: 'Approved', submitted_by: 'System' }];
-                const mockQuery = createAddDataMock(mockData, null);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                await dataManagementService.addData(mockWasteSubmission);
-
-                expect(mockQuery.insert).toHaveBeenCalledWith(
-                    expect.arrayContaining([
-                        expect.objectContaining({ status: 'Approved' })
-                    ])
-                );
-            });
-        });
-
-        describe('Audit Logging', () => {
-            it('TC-19: Audit log recorded with INSERT action', async () => {
-                const mockData = [{ ...mockWasteSubmission }];
-                const mockQuery = createAddDataMock(mockData, null);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                await dataManagementService.addData(mockWasteSubmission);
-
-                expect(AuditService.logAction).toHaveBeenCalledWith(
-                    expect.objectContaining({
-                        action_type: 'INSERT',
-                        record_id: ['waste-uuid-1']
-                    })
-                );
-            });
-        });
-
-        describe('AI Anomaly Detection', () => {
-            it('TC-20: Anomaly records inserted when AI detects anomaly', async () => {
-                const mockData = [{ ...mockWasteSubmission, id: 'waste-uuid-1' }];
-                const mockQuery = createAddDataMock(mockData, null);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                vi.mocked(AIService.analyzeData).mockResolvedValue([
-                    { id: 'waste-uuid-1', is_anomaly: true, anomalies: [{ column: 'food_waste', reason: 'Unusual value' }] }
-                ] as any);
-
-                await dataManagementService.addData(mockWasteSubmission);
-
-                expect(submissionAnomalyService.insert).toHaveBeenCalledWith(
-                    expect.objectContaining({
-                        submission_id: 'waste-uuid-1',
-                        column_name: 'food_waste',
-                        status: 'ACTIVE',
-                        reason: 'Unusual value'
-                    })
-                );
-            });
-
-            it('TC-21: Process completes cleanly when no anomalies detected', async () => {
-                const mockData = [{ ...mockWasteSubmission }];
-                const mockQuery = createAddDataMock(mockData, null);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                vi.mocked(AIService.analyzeData).mockResolvedValue([
-                    { id: 'waste-uuid-1', is_anomaly: false, anomalies: [] }
-                ] as any);
-
-                const result = await dataManagementService.addData(mockWasteSubmission);
-
-                expect(result).toEqual(mockData);
-                expect(submissionAnomalyService.insert).not.toHaveBeenCalled();
-            });
-        });
-
-        describe('Insert Errors', () => {
-            it('TC-18: Throws ApplicationError on insert failure', async () => {
-                const mockError = { code: '23505', message: 'Duplicate key violation' };
-                const mockQuery = createAddDataMock([], mockError);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                await expect(dataManagementService.addData(mockWasteSubmission)).rejects.toThrow();
-            });
-        });
-
-        describe('Additional Coverage', () => {
-            it('TC-66: Custom performedBy value used correctly', async () => {
-                const mockData = [{ ...mockWasteSubmission, submitted_by: 'user@example.com' }];
-                const mockQuery = createAddDataMock(mockData, null);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                await dataManagementService.addData(mockWasteSubmission, 'user@example.com');
-
-                expect(mockQuery.insert).toHaveBeenCalledWith(
-                    expect.arrayContaining([
-                        expect.objectContaining({ submitted_by: 'user@example.com' })
-                    ])
-                );
-                expect(AuditService.logAction).toHaveBeenCalledWith(
-                    expect.objectContaining({ performed_by: 'user@example.com' })
-                );
-            });
-
-            it('TC-67: Batch with mixed anomaly results (some anomalous, some clean)', async () => {
-                const mockData = [
-                    { ...mockWasteSubmission, id: 'waste-uuid-1' },
-                    { ...mockWasteSubmission, id: 'waste-uuid-2' },
-                ];
-                const mockQuery = createAddDataMock(mockData, null);
-                supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-                vi.mocked(AIService.analyzeData).mockResolvedValue([
-                    { id: 'waste-uuid-1', is_anomaly: true, anomalies: [{ column: 'food_waste', reason: 'Unusual' }] },
-                    { id: 'waste-uuid-2', is_anomaly: false, anomalies: [] },
-                ] as any);
-
-                const result = await dataManagementService.addData(mockData);
-
-                expect(result).toEqual(mockData);
-                expect(submissionAnomalyService.insert).toHaveBeenCalledTimes(1);
-                expect(submissionAnomalyService.insert).toHaveBeenCalledWith(
-                    expect.objectContaining({ submission_id: 'waste-uuid-1' })
-                );
-            });
-        });
-    });
-
-    // ============================================================
-    // updateData (TC-22 to TC-29, TC-68)
-    // ============================================================
-    describe('updateData', () => {
-        const mockOldData = { ...mockWasteSubmission, food_waste: '10', green_waste: '8' };
-        const mockUpdatedData = [{ ...mockWasteSubmission, food_waste: '20' }];
-
-        const setupUpdateMocks = (overrides: { fetchError?: any; updateError?: any; lookupError?: any } = {}) => {
-            const fetchTerminal = {
-                data: overrides.fetchError ? null : mockOldData,
-                error: overrides.fetchError || null,
-            };
-            const fetchQuery = createChainableMock(fetchTerminal);
-
-            const updateTerminal = {
-                data: overrides.updateError ? null : mockUpdatedData,
-                error: overrides.updateError || null,
-            };
-            const updateQuery = createChainableMock(updateTerminal);
-
-            const lookupTerminal = {
-                data: overrides.lookupError ? null : mockColumnLabel,
-                error: overrides.lookupError || null,
-            };
-            const lookupQuery = createChainableMock(lookupTerminal);
-
-            return { fetchQuery, updateQuery, lookupQuery };
-        };
-
-        it('TC-24: Old record fetched for comparison', async () => {
-            const { fetchQuery } = setupUpdateMocks();
-            supabaseAdminMock.from.mockReturnValue(fetchQuery as any);
-
-            await dataManagementService.updateData('waste-uuid-1', { food_waste: '20' });
-
-            expect(fetchQuery.single).toHaveBeenCalled();
-        });
-
-        it('TC-22: Single field updated successfully', async () => {
-            const { fetchQuery, updateQuery, lookupQuery } = setupUpdateMocks();
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(updateQuery as any)
-                .mockReturnValueOnce(lookupQuery as any);
-
-            const result = await dataManagementService.updateData('waste-uuid-1', { food_waste: '20' });
-
-            expect(updateQuery.update).toHaveBeenCalledWith(expect.objectContaining({ food_waste: '20' }));
-            expect(result).toEqual(mockUpdatedData[0]);
-        });
-
-        it('TC-23: Audit log records changed fields only', async () => {
-            const { fetchQuery, updateQuery, lookupQuery } = setupUpdateMocks();
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(updateQuery as any)
-                .mockReturnValueOnce(lookupQuery as any);
-
-            await dataManagementService.updateData('waste-uuid-1', { food_waste: '20', green_waste: '8' });
-
-            expect(AuditService.logAction).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    action_type: 'UPDATE',
-                    record_id: 'waste-uuid-1',
-                    old_data: expect.objectContaining({ 'Food Waste': '10' }),
-                    new_data: expect.objectContaining({ 'Food Waste': '20' }),
-                })
-            );
-            const auditCall = vi.mocked(AuditService.logAction).mock.calls[0][0];
-            expect(auditCall.old_data).not.toHaveProperty('Green Waste');
-        });
-
-        it('TC-25: Column label retrieved successfully', async () => {
-            const { fetchQuery, updateQuery, lookupQuery } = setupUpdateMocks();
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(updateQuery as any)
-                .mockReturnValueOnce(lookupQuery as any);
-
-            await dataManagementService.updateData('waste-uuid-1', { food_waste: '20' });
-
-            expect(lookupQuery.eq).toHaveBeenCalledWith('column_name', 'food_waste');
-        });
-
-        it('TC-26: Update skipped entirely when no changes & audit log bypassed', async () => {
-            const { fetchQuery, updateQuery } = setupUpdateMocks();
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(updateQuery as any);
-
-            await dataManagementService.updateData('waste-uuid-1', { food_waste: '10' });
-
-            expect(updateQuery.update).not.toHaveBeenCalled();
-            expect(AuditService.logAction).not.toHaveBeenCalled();
-        });
-
-        it('TC-27: updated_at excluded from audit comparison', async () => {
-            const { fetchQuery, updateQuery, lookupQuery } = setupUpdateMocks();
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(updateQuery as any)
-                .mockReturnValueOnce(lookupQuery as any);
-
-            await dataManagementService.updateData('waste-uuid-1', { food_waste: '20' });
-
-            const auditCall = vi.mocked(AuditService.logAction).mock.calls[0][0];
-            expect(auditCall.old_data).not.toHaveProperty('updated_at');
-            expect(auditCall.new_data).not.toHaveProperty('updated_at');
-        });
-
-        it('TC-28: Throws update error when old record fetch fails', async () => {
-            const { fetchQuery } = setupUpdateMocks({ fetchError: { code: 'PGRST116', message: 'Not found' } });
-            supabaseAdminMock.from.mockReturnValue(fetchQuery as any);
-
-            await expect(
-                dataManagementService.updateData('non-existent-id', { food_waste: '20' })
-            ).rejects.toEqual(expect.objectContaining({ code: 'PGRST116' }));
-        });
-
-        it('TC-29: Throws lookup error when waste_columns lookup fails', async () => {
-            const { fetchQuery, updateQuery, lookupQuery } = setupUpdateMocks({
-                lookupError: { code: 'PGRST116', message: 'Column not found' }
-            });
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(updateQuery as any)
-                .mockReturnValueOnce(lookupQuery as any);
-
-            await expect(
-                dataManagementService.updateData('waste-uuid-1', { food_waste: '20' })
-            ).rejects.toEqual(expect.objectContaining({ code: 'PGRST116' }));
-        });
-
-        it('TC-68: Multi-field update with partial label lookup', async () => {
-            const multiFieldData = { food_waste: '20', green_waste: '15' };
-            const { fetchQuery, updateQuery } = setupUpdateMocks();
-
-            // Two different lookup responses for two different columns
-            const foodWasteLookup = createChainableMock({ data: { label: 'Food Waste' }, error: null });
-            const greenWasteLookup = createChainableMock({ data: { label: 'Green Waste' }, error: null });
-
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(updateQuery as any)
-                .mockReturnValueOnce(foodWasteLookup as any)
-                .mockReturnValueOnce(greenWasteLookup as any);
-
-            await dataManagementService.updateData('waste-uuid-1', multiFieldData);
-
-            expect(AuditService.logAction).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    action_type: 'UPDATE',
-                    old_data: expect.objectContaining({
-                        'Food Waste': '10',
-                        'Green Waste': '8',
-                    }),
-                })
-            );
-        });
-    });
-
-    // ============================================================
-    // addColumn (TC-30 to TC-36)
-    // ============================================================
-    describe('addColumn', () => {
-        describe('Name Normalization', () => {
-            it('TC-30: camelCase label converted to snake_case', async () => {
-                supabaseAdminMock.rpc.mockResolvedValue({ data: null, error: null } as any);
-
-                await dataManagementService.addColumn('camelCase', 'text', '', 'user-uuid');
-
-                expect(supabaseAdminMock.rpc).toHaveBeenCalledWith(
-                    'add_waste_data_column',
-                    expect.objectContaining({ col_name: 'camel_case' })
-                );
-            });
-
-            it('TC-31: Spaces and special chars cleaned', async () => {
-                supabaseAdminMock.rpc.mockResolvedValue({ data: null, error: null } as any);
-
-                await dataManagementService.addColumn('Dry-Waste Landscape!', 'numeric', '0', 'user-uuid');
-
-                expect(supabaseAdminMock.rpc).toHaveBeenCalledWith(
-                    'add_waste_data_column',
-                    expect.objectContaining({ col_name: 'dry_waste_landscape' })
-                );
-            });
-        });
-
-        describe('RPC Success', () => {
-            it('TC-32: RPC parameters passed correctly', async () => {
-                supabaseAdminMock.rpc.mockResolvedValue({ data: null, error: null } as any);
-
-                await dataManagementService.addColumn('Food Waste', 'numeric', '0', 'user-uuid');
-
-                expect(supabaseAdminMock.rpc).toHaveBeenCalledWith('add_waste_data_column', {
-                    col_name: 'food_waste',
-                    col_type: 'numeric',
-                    default_val: '0',
-                    col_label: 'Food Waste',
-                });
-            });
-
-            it('TC-33: Audit log recorded with ADD COLUMN action', async () => {
-                supabaseAdminMock.rpc.mockResolvedValue({ data: null, error: null } as any);
-
-                await dataManagementService.addColumn('Food Waste', 'numeric', '0', 'user-uuid');
-
-                expect(AuditService.logAction).toHaveBeenCalledWith(
-                    expect.objectContaining({
-                        action_type: 'ADD COLUMN',
-                        new_data: expect.objectContaining({ column_name: 'food_waste', column_type: 'numeric' }),
-                    })
-                );
-            });
-        });
-
-        describe('RPC Failure', () => {
-            it('TC-34: Duplicate + inactive column throws ApplicationError', async () => {
-                const duplicateError = { code: '23505', message: 'duplicate key value' };
-                supabaseAdminMock.rpc.mockResolvedValue({ data: null, error: duplicateError } as any);
-
-                const lookupQuery = createChainableMock({ data: { is_active: false }, error: null });
-                supabaseAdminMock.from.mockReturnValue(lookupQuery as any);
-
-                await expect(
-                    dataManagementService.addColumn('food_waste', 'numeric', '0', 'user-uuid')
-                ).rejects.toThrow('Column with the same name is recoverable');
-            });
-
-            it('TC-35: Duplicate + active column re-throws original Postgres error', async () => {
-                const duplicateError = { code: '23505', message: 'duplicate key value' };
-                supabaseAdminMock.rpc.mockResolvedValue({ data: null, error: duplicateError } as any);
-
-                const lookupQuery = createChainableMock({ data: { is_active: true }, error: null });
-                supabaseAdminMock.from.mockReturnValue(lookupQuery as any);
-
-                await expect(
-                    dataManagementService.addColumn('food_waste', 'numeric', '0', 'user-uuid')
-                ).rejects.toThrow('duplicate key value');
-            });
-
-            it('TC-36: Non-23505 error thrown as-is', async () => {
-                const otherError = { code: 'PGRST200', message: 'RPC function not found' };
-                supabaseAdminMock.rpc.mockResolvedValue({ data: null, error: otherError } as any);
-
-                await expect(
-                    dataManagementService.addColumn('New Column', 'text', '', 'user-uuid')
-                ).rejects.toEqual(otherError);
-            });
-        });
-    });
-
-    // ============================================================
-    // dropAllowedColumn (TC-37 to TC-40, TC-69)
-    // ============================================================
-    describe('dropAllowedColumn', () => {
-        const setupDropMock = (overrides: { error?: any; label?: string } = {}) => {
-            const terminal = {
-                data: overrides.error ? null : { label: overrides.label || 'Food Waste' },
-                error: overrides.error || null,
-            };
-            return createChainableMock(terminal);
-        };
-
-        it('TC-37: Column deactivated successfully', async () => {
-            const mockQuery = setupDropMock({ label: 'Food Waste' });
-            supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-            await dataManagementService.dropAllowedColumn('food_waste', 'user-uuid');
-
-            expect(mockQuery.update).toHaveBeenCalledWith(
-                expect.objectContaining({ is_active: false, deactivated_at: expect.any(Date) })
-            );
-        });
-
-        it('TC-38: Sets is_active=false and populates deactivated_at', async () => {
-            const mockQuery = setupDropMock({ label: 'Food Waste' });
-            supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-            await dataManagementService.dropAllowedColumn('food_waste', 'user-uuid');
-
-            const updateArg = vi.mocked(mockQuery.update).mock.calls[0][0];
-            expect(updateArg.is_active).toBe(false);
-            expect(updateArg.deactivated_at).toBeInstanceOf(Date);
-        });
-
-        it('TC-39: Audit log recorded with DROP COLUMN action', async () => {
-            const mockQuery = setupDropMock({ label: 'Food Waste' });
-            supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-            await dataManagementService.dropAllowedColumn('food_waste', 'user-uuid');
-
-            expect(AuditService.logAction).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    action_type: 'DROP COLUMN',
-                    record_id: 'Food Waste',
-                })
-            );
-        });
-
-        it('TC-40: Throws database exception on Supabase failure', async () => {
-            const mockError = { code: 'PGRST100', message: 'Update failed' };
-            const mockQuery = setupDropMock({ error: mockError });
-            supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-            await expect(
-                dataManagementService.dropAllowedColumn('food_waste', 'user-uuid')
-            ).rejects.toEqual(mockError);
-        });
-
-        it('TC-69: Throws appropriate error when column not found', async () => {
-            const notFoundError = { code: 'PGRST116', message: 'No rows found' };
-            const mockQuery = setupDropMock({ error: notFoundError });
-            supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-            await expect(
-                dataManagementService.dropAllowedColumn('non_existent_column', 'user-uuid')
-            ).rejects.toEqual(notFoundError);
-        });
-    });
-
-    // ============================================================
-    // deleteData (TC-41 to TC-46)
-    // ============================================================
-    describe('deleteData', () => {
-        const setupDeleteDataMocks = (overrides: {
-            fetchError?: any;
-            itemToDelete?: any;
-            recoveryError?: any;
-            deleteError?: any;
-        } = {}) => {
-            const item = overrides.itemToDelete !== undefined ? overrides.itemToDelete : mockWasteSubmission;
-            const fetchTerminal = { data: item, error: overrides.fetchError || null };
-            const fetchQuery = createChainableMock(fetchTerminal);
-
-            const recoveryQuery = createChainableMock({ data: null, error: overrides.recoveryError || null });
-
-            const deleteTerminal = { data: null, error: overrides.deleteError || null };
-            const deleteQuery = createChainableMock(deleteTerminal);
-
-            return { fetchQuery, recoveryQuery, deleteQuery };
-        };
-
-        it('TC-41: Deleted successfully', async () => {
-            const { fetchQuery, recoveryQuery, deleteQuery } = setupDeleteDataMocks();
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(recoveryQuery as any)
-                .mockReturnValueOnce(deleteQuery as any);
-
-            const result = await dataManagementService.deleteData('waste-uuid-1');
-
-            expect(result).toBe(true);
-        });
-
-        it('TC-42: Item stored in recovery table with delete_log_id matching audit log id', async () => {
-            const { fetchQuery, recoveryQuery, deleteQuery } = setupDeleteDataMocks();
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(recoveryQuery as any)
-                .mockReturnValueOnce(deleteQuery as any);
-
-            await dataManagementService.deleteData('waste-uuid-1');
-
-            const insertArg = vi.mocked(recoveryQuery.insert).mock.calls[0][0];
-            expect(insertArg[0].delete_log_id).toBe('fixed-delete-log-uuid');
-
-            const auditCall = vi.mocked(AuditService.logAction).mock.calls[0][0];
-            expect(auditCall.id).toBe('fixed-delete-log-uuid');
-        });
-
-        it('TC-43: Action log recorded with DELETE action (fires last)', async () => {
-            const { fetchQuery, recoveryQuery, deleteQuery } = setupDeleteDataMocks();
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(recoveryQuery as any)
-                .mockReturnValueOnce(deleteQuery as any);
-
-            await dataManagementService.deleteData('waste-uuid-1');
-
-            expect(AuditService.logAction).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    id: 'fixed-delete-log-uuid',
-                    action_type: 'DELETE',
-                    record_id: 'waste-uuid-1',
-                })
-            );
-        });
-
-        it('TC-44: Throws "Item not found" when record does not exist', async () => {
-            const { fetchQuery, recoveryQuery, deleteQuery } = setupDeleteDataMocks({ itemToDelete: null });
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(recoveryQuery as any)
-                .mockReturnValueOnce(deleteQuery as any);
-
-            await expect(dataManagementService.deleteData('non-existent-id')).rejects.toThrow('Item not found');
-        });
-
-        it('TC-45: Throws recovery insert error', async () => {
-            const recoveryError = { code: '23503', message: 'Foreign key violation' };
-            const { fetchQuery, recoveryQuery, deleteQuery } = setupDeleteDataMocks({ recoveryError });
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(recoveryQuery as any)
-                .mockReturnValueOnce(deleteQuery as any);
-
-            await expect(dataManagementService.deleteData('waste-uuid-1')).rejects.toEqual(recoveryError);
-            // Main delete should NOT have been called
-            expect(deleteQuery.delete).not.toHaveBeenCalled();
-        });
-
-        it('TC-46: Throws deletion error when main table delete fails', async () => {
-            const deleteError = { code: 'PGRST100', message: 'Delete failed' };
-            const { fetchQuery, recoveryQuery, deleteQuery } = setupDeleteDataMocks({ deleteError });
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(recoveryQuery as any)
-                .mockReturnValueOnce(deleteQuery as any);
-
-            await expect(dataManagementService.deleteData('waste-uuid-1')).rejects.toEqual(deleteError);
-        });
-    });
-
-    // ============================================================
-    // deleteMultipleData (TC-47 to TC-53, TC-70)
-    // ============================================================
-    describe('deleteMultipleData', () => {
-        const setupDeleteMultipleMocks = (overrides: {
-            fetchError?: any;
-            itemsToDelete?: any[];
-            recoveryError?: any;
-            deleteError?: any;
-        } = {}) => {
-            const items = overrides.itemsToDelete || [mockWasteSubmission, { ...mockWasteSubmission, id: 'waste-uuid-2' }];
-            const fetchTerminal = {
-                data: overrides.fetchError ? null : items,
-                error: overrides.fetchError || null,
-            };
-            const fetchQuery = createChainableMock(fetchTerminal);
-
-            const recoveryQuery = createChainableMock({ data: null, error: overrides.recoveryError || null });
-
-            const deleteTerminal = { data: null, error: overrides.deleteError || null };
-            const deleteQuery = createChainableMock(deleteTerminal);
-
-            return { fetchQuery, recoveryQuery, deleteQuery };
-        };
-
-        it('TC-47: Batch deleted successfully', async () => {
-            const { fetchQuery, recoveryQuery, deleteQuery } = setupDeleteMultipleMocks();
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(recoveryQuery as any)
-                .mockReturnValueOnce(deleteQuery as any);
-
-            const result = await dataManagementService.deleteMultipleData(['waste-uuid-1', 'waste-uuid-2']);
-
-            expect(result).toBe(true);
-        });
-
-        it('TC-48: All items stored in recovery table with delete_log_id matching audit log id', async () => {
-            const { fetchQuery, recoveryQuery, deleteQuery } = setupDeleteMultipleMocks();
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(recoveryQuery as any)
-                .mockReturnValueOnce(deleteQuery as any);
-
-            await dataManagementService.deleteMultipleData(['waste-uuid-1', 'waste-uuid-2']);
-
-            const insertArg = vi.mocked(recoveryQuery.insert).mock.calls[0][0];
-            expect(insertArg).toHaveLength(2);
-            expect(insertArg[0].delete_log_id).toBe('fixed-delete-log-uuid');
-            expect(insertArg[1].delete_log_id).toBe('fixed-delete-log-uuid');
-
-            const auditCall = vi.mocked(AuditService.logAction).mock.calls[0][0];
-            expect(auditCall.id).toBe('fixed-delete-log-uuid');
-        });
-
-        it('TC-49: Action log recorded with DELETE action (fires last)', async () => {
-            const { fetchQuery, recoveryQuery, deleteQuery } = setupDeleteMultipleMocks();
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(recoveryQuery as any)
-                .mockReturnValueOnce(deleteQuery as any);
-
-            await dataManagementService.deleteMultipleData(['waste-uuid-1', 'waste-uuid-2']);
-
-            expect(AuditService.logAction).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    id: 'fixed-delete-log-uuid',
-                    action_type: 'DELETE',
-                    record_id: ['waste-uuid-1', 'waste-uuid-2'],
-                })
-            );
-        });
-
-        it('TC-50: Throws fetch error', async () => {
-            const fetchError = { code: 'PGRST100', message: 'Fetch failed' };
-            const { fetchQuery } = setupDeleteMultipleMocks({ fetchError });
-            supabaseAdminMock.from.mockReturnValue(fetchQuery as any);
-
-            await expect(
-                dataManagementService.deleteMultipleData(['waste-uuid-1'])
-            ).rejects.toEqual(fetchError);
-        });
-
-        it('TC-51: Throws batch recovery error', async () => {
-            const recoveryError = { code: '23503', message: 'FK violation' };
-            const { fetchQuery, recoveryQuery, deleteQuery } = setupDeleteMultipleMocks({ recoveryError });
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(recoveryQuery as any)
-                .mockReturnValueOnce(deleteQuery as any);
-
-            await expect(
-                dataManagementService.deleteMultipleData(['waste-uuid-1', 'waste-uuid-2'])
-            ).rejects.toEqual(recoveryError);
-        });
-
-        it('TC-52: Throws batch delete error', async () => {
-            const deleteError = { code: 'PGRST100', message: 'Delete failed' };
-            const { fetchQuery, recoveryQuery, deleteQuery } = setupDeleteMultipleMocks({ deleteError });
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(recoveryQuery as any)
-                .mockReturnValueOnce(deleteQuery as any);
-
-            await expect(
-                dataManagementService.deleteMultipleData(['waste-uuid-1', 'waste-uuid-2'])
-            ).rejects.toEqual(deleteError);
-        });
-
-        it('TC-53: Empty ids array skips recovery, action log fires, returns true', async () => {
-            const result = await dataManagementService.deleteMultipleData([]);
-
-            expect(result).toBe(true);
-            expect(supabaseAdminMock.from).not.toHaveBeenCalled();
-            expect(AuditService.logAction).toHaveBeenCalledWith(
-                expect.objectContaining({ action_type: 'DELETE', record_id: [] })
-            );
-        });
-
-        it('TC-70: Partial deletion with non-existent IDs', async () => {
-            const existingItems = [mockWasteSubmission];
-            const { fetchQuery, recoveryQuery, deleteQuery } = setupDeleteMultipleMocks({
-                itemsToDelete: existingItems,
-            });
-            supabaseAdminMock.from
-                .mockReturnValueOnce(fetchQuery as any)
-                .mockReturnValueOnce(recoveryQuery as any)
-                .mockReturnValueOnce(deleteQuery as any);
-
-            const result = await dataManagementService.deleteMultipleData([
-                'waste-uuid-1',
-                'non-existent-id',
+            const result = await service.addData([row, otherRow]);
+            expect(result[0]).toMatchObject({ is_anomaly: true, anomaly_reason: 'High wet waste, High dry waste' });
+            expect(result[1]).not.toHaveProperty('is_anomaly');
+            expect(anomalyInsert.mock.calls.map(call => call[0])).toEqual([
+                { submission_id: ID, column_name: 'wet_waste_mix', status: 'ACTIVE', reason: 'High wet waste' },
+                { submission_id: ID, column_name: 'dry_waste_landscape', status: 'ACTIVE', reason: 'High dry waste' },
             ]);
+        });
 
-            expect(result).toBe(true);
-            const insertArg = vi.mocked(recoveryQuery.insert).mock.calls[0][0];
-            expect(insertArg).toHaveLength(1);
+        it.each(['empty', 'clean', 'unmatched'])('TC-21: %s results create no anomalies', async mode => {
+            ai.mockResolvedValue(mode === 'empty' ? [] : [{
+                id: mode === 'unmatched' ? ID2 : ID,
+                is_anomaly: mode === 'unmatched', anomalies: [{ column: 'x', reason: 'ignore' }],
+            }] as never);
+            await service.addData(row);
+            expect(anomalyInsert).not.toHaveBeenCalled();
+        });
+
+        it('TC-76: AI failure propagates after transaction completion', async () => {
+            ai.mockImplementation(async () => {
+                expect(events.at(-1)).toBe('transaction resolved');
+                throw failure;
+            });
+            await expect(service.addData(row)).rejects.toBe(failure);
+            expectAudit('INSERT');
+            expect(anomalyInsert).not.toHaveBeenCalled();
+        });
+
+        it('TC-77: Later anomaly failure stops remaining post-commit inserts', async () => {
+            ai.mockResolvedValue([{ id: ID, is_anomaly: true, anomalies: [
+                { column: 'a', reason: 'first' }, { column: 'b', reason: 'second' }, { column: 'c', reason: 'third' },
+            ] }] as never);
+            anomalyInsert.mockResolvedValueOnce({} as never).mockRejectedValueOnce(failure);
+            await expect(service.addData(row)).rejects.toBe(failure);
+            expect(anomalyInsert).toHaveBeenCalledTimes(2);
+            expect(events).toContain('transaction resolved');
         });
     });
 
-    // ============================================================
-    // getSummaryByYear (TC-57 to TC-62, TC-71) - Snapshot Testing
-    // ============================================================
+    describe('updateData', () => {
+        it('TC-22/23/24/25/68: Updates changed fields and audits labels with raw-name fallback', async () => {
+            prepareUpdate();
+            const result = await service.updateData(ID, {
+                wet_waste_mix: 20, dry_waste_landscape: 4, status: 'Approved', updated_at: NOW,
+            }, ACTOR);
+            expect(rootQuery().text).toBe('SELECT * FROM waste_submissions WHERE id = $1 LIMIT 1');
+            expect(rootQuery().params).toEqual([ID]);
+            expect(rootQuery(1).text).toContain('FROM waste_columns WHERE column_name IN ($1, $2)');
+            expect(rootQuery(1).params).toEqual(['wet_waste_mix', 'dry_waste_landscape']);
+            expect(mutation().text).toContain('UPDATE waste_submissions SET "updated_at" = $1');
+            expect(mutation().params).toEqual([NOW.toISOString(), 20, 4, ID]);
+            expect(result).toMatchObject({ id: ID, wet_waste_mix: 20, updated_at: NOW.toISOString() });
+            expect(audit).toHaveBeenCalledWith({
+                performed_by: ACTOR, action_type: 'UPDATE', record_id: ID,
+                old_data: { 'Wet Waste': 7, dry_waste_landscape: 3 },
+                new_data: { 'Wet Waste': 20, dry_waste_landscape: 4 },
+            }, tx);
+            expect(events).toEqual(['begin', 'mutation', 'audit', 'transaction resolved']);
+            expectAudit('UPDATE', ACTOR);
+        });
+
+        it.each([{}, { wet_waste_mix: 7 }, { id: ID2, created_at: 'changed', updated_at: NOW }])(
+            'TC-26/27: Skips unchanged or protected-only payload %j', async payload => {
+                dbMock.execute.mockResolvedValueOnce([row] as never);
+                expect(await service.updateData(ID, payload)).toBe(row);
+                expect(dbMock.execute).toHaveBeenCalledTimes(1);
+                expectNoTransaction();
+            },
+        );
+
+        it('TC-78: Missing record throws NOT_FOUND before label lookup/transaction', async () => {
+            dbMock.execute.mockResolvedValueOnce([] as never);
+            await expect(service.updateData(ID, { wet_waste_mix: 20 })).rejects.toMatchObject({
+                errorType: 'NOT_FOUND', statusCode: 404,
+            });
+            expect(dbMock.execute).toHaveBeenCalledTimes(1);
+            expectNoTransaction();
+        });
+
+        it.each([[28, 0], [29, 1]])('TC-%s: Read failure at query %s prevents transaction', async (_id, stage) => {
+            if (stage) dbMock.execute.mockResolvedValueOnce([row] as never);
+            dbMock.execute.mockRejectedValueOnce(failure);
+            await expect(service.updateData(ID, { wet_waste_mix: 20 })).rejects.toBe(failure);
+            expectNoTransaction();
+        });
+
+        it('TC-25/81: Missing labels use raw names and omitted actor defaults to System', async () => {
+            prepareUpdate([]);
+            await service.updateData(ID, { wet_waste_mix: 20 });
+            expect(audit).toHaveBeenCalledWith(expect.objectContaining({
+                old_data: { wet_waste_mix: 7 }, new_data: { wet_waste_mix: 20 },
+            }), tx);
+            expectAudit('UPDATE');
+        });
+
+        it('TC-80: Empty update result throws UPDATE_FAILED without audit', async () => {
+            prepareUpdate();
+            tx.execute.mockResolvedValue([]);
+            await expect(service.updateData(ID, { wet_waste_mix: 20 })).rejects.toMatchObject({
+                errorType: 'UPDATE_FAILED', statusCode: 500,
+            });
+            expect(audit).not.toHaveBeenCalled();
+            expect(events.at(-1)).toBe('transaction rejected');
+        });
+
+        it.each([[79, 'update'], [82, 'audit']])('TC-%s: Propagates %s failure through transaction', async (_id, stage) => {
+            prepareUpdate();
+            (stage === 'update' ? tx.execute : audit).mockRejectedValue(failure);
+            await expect(service.updateData(ID, { wet_waste_mix: 20 })).rejects.toBe(failure);
+            expect(events.at(-1)).toBe('transaction rejected');
+            if (stage === 'update') expect(audit).not.toHaveBeenCalled();
+            else expect(audit).toHaveBeenCalledWith(expect.any(Object), tx);
+        });
+    });
+
+    describe('addColumn', () => {
+        it.each([
+            ['TC-30', 'foodWaste', 'food_waste', '0', '0'],
+            ['TC-31', '  Food-Waste @ Total!  ', 'food_waste__total', ' ', null],
+            ['TC-83', 'Custom Metric', 'custom_metric', ' 5 ', ' 5 '],
+            ['TC-83 empty', 'Empty Default', 'empty_default', '', null],
+        ])('%s/32/33: Normalizes name/default and runs function plus audit in one tx',
+            async (_case, label, name, value, expectedDefault) => {
+                await service.addColumn(label, 'numeric', value!, ACTOR);
+                expect(selectChain.from).toHaveBeenCalledWith(wasteColumns);
+                expect(selectChain.limit).toHaveBeenCalledWith(1);
+                const condition = compile(selectChain.where.mock.calls[0]![0] as SQL);
+                expect(condition.params).toEqual([label, false]);
+                expect(mutation().text).toContain('SELECT add_waste_data_column(');
+                expect(mutation().params).toEqual([name, 'numeric', expectedDefault, label]);
+                expectAudit('ADD COLUMN', ACTOR);
+                expect(audit).toHaveBeenCalledWith(expect.objectContaining({ record_id: label }), tx);
+                expect(events).toEqual(['begin', 'mutation', 'audit', 'transaction resolved']);
+                expect(dbMock.execute).not.toHaveBeenCalled();
+            },
+        );
+
+        it('TC-34: Inactive column precheck rejects recoverable column before transaction', async () => {
+            selectChain.limit.mockResolvedValue([{ label: 'Food Waste', isActive: false }]);
+            await expect(service.addColumn('Food Waste', 'numeric', '', ACTOR)).rejects.toMatchObject({
+                errorType: 'VALIDATION_ERROR', statusCode: 400, message: 'A column with the same name is recoverable',
+            });
+            expectNoTransaction();
+        });
+
+        it('TC-84: Inactive-column lookup failure prevents mutation', async () => {
+            selectChain.limit.mockRejectedValue(failure);
+            await expect(service.addColumn('Food Waste', 'numeric', '', ACTOR)).rejects.toBe(failure);
+            expectNoTransaction();
+        });
+
+        it.each([['TC-35', '23505'], ['TC-36', 'XX000']])('%s: Propagates database function error %s', async (_case, code) => {
+            const error = Object.assign(new Error('RPC failed'), { code });
+            tx.execute.mockRejectedValue(error);
+            await expect(service.addColumn('Food Waste', 'numeric', '', ACTOR)).rejects.toBe(error);
+            expect(audit).not.toHaveBeenCalled();
+            expect(events.at(-1)).toBe('transaction rejected');
+        });
+
+        it('TC-85: Audit failure rejects transaction callback', async () => {
+            audit.mockRejectedValue(failure);
+            await expect(service.addColumn('Food Waste', 'numeric', '', ACTOR)).rejects.toBe(failure);
+            expect(audit).toHaveBeenCalledWith(expect.any(Object), tx);
+            expect(events.at(-1)).toBe('transaction rejected');
+        });
+    });
+
+    describe('dropAllowedColumn', () => {
+        it('TC-37/38/39: Deactivates column and audits returned label using one tx', async () => {
+            await service.dropAllowedColumn('wet_waste_mix', ACTOR);
+            expect(tx.update).toHaveBeenCalledWith(wasteColumns);
+            expect(updateChain.set).toHaveBeenCalledWith({ isActive: false, deactivatedAt: NOW });
+            expect(compile(updateChain.where.mock.calls[0]![0] as SQL).params).toEqual(['wet_waste_mix']);
+            expect(updateChain.returning).toHaveBeenCalledWith({ label: wasteColumns.label });
+            expectAudit('DROP COLUMN', ACTOR);
+            expect(audit).toHaveBeenCalledWith(expect.objectContaining({ record_id: 'Wet Waste' }), tx);
+            expect(events).toEqual(['begin', 'mutation', 'audit', 'transaction resolved']);
+            expect(dbMock.execute).not.toHaveBeenCalled();
+        });
+
+        it('TC-69: Missing column throws NOT_FOUND without audit', async () => {
+            updateChain.returning.mockResolvedValue([]);
+            await expect(service.dropAllowedColumn('missing', ACTOR)).rejects.toMatchObject({
+                errorType: 'NOT_FOUND', statusCode: 404,
+            });
+            expect(audit).not.toHaveBeenCalled();
+        });
+
+        it.each([['TC-40', 'update'], ['TC-86', 'audit']])('%s: Propagates %s failure through transaction', async (_case, stage) => {
+            (stage === 'update' ? updateChain.returning : audit).mockRejectedValue(failure);
+            await expect(service.dropAllowedColumn('wet_waste_mix', ACTOR)).rejects.toBe(failure);
+            expect(events.at(-1)).toBe('transaction rejected');
+            if (stage === 'update') expect(audit).not.toHaveBeenCalled();
+            else expect(audit).toHaveBeenCalledWith(expect.any(Object), tx);
+        });
+    });
+
+    describe.each([false, true])('deletion (batch=%s)', batch => {
+        const cases = batch
+            ? { success: 'TC-47/48/49', actor: 'TC-94', missing: 'TC-90',
+                recovery: 'TC-51', delete: 'TC-50/52', audit: 'TC-93' }
+            : { success: 'TC-41/42/43', actor: 'TC-89', missing: 'TC-44',
+                recovery: 'TC-45', delete: 'TC-46/87', audit: 'TC-88' };
+        const remove = (actor?: string) => batch
+            ? service.deleteMultipleData([ID, ID2], actor)
+            : service.deleteData(ID, actor);
+        const records = batch ? [row, otherRow] : [row];
+
+        it(cases.success + ': Deletes, creates audit, then recovers using the returned audit ID', async () => {
+            prepareDelete(batch);
+            expect(await remove(ACTOR)).toBe(true);
+            expect(mutation().text).toMatch(/^DELETE FROM waste_submissions WHERE id.* RETURNING \*$/);
+            expect(mutation().params).toEqual(batch ? [ID, ID2] : [ID]);
+            records.forEach((record, index) => {
+                expect(mutation(index + 1).text).toMatch(/^INSERT INTO waste_submissions_recovery .*delete_log_id.* VALUES/);
+                expect(mutation(index + 1).params).toEqual([...Object.values(record), DELETE_ID]);
+            });
+            expectAudit('DELETE', ACTOR);
+            expect(audit).toHaveBeenCalledWith({
+                performed_by: ACTOR, action_type: 'DELETE', record_id: batch ? [ID, ID2] : ID,
+            }, tx);
+            expect(events).toEqual([
+                'begin', 'mutation', 'audit', ...Array(records.length).fill('mutation'), 'transaction resolved',
+            ]);
+            expect(dbMock.execute).not.toHaveBeenCalled();
+        });
+
+        it(cases.actor + ': Defaults actor to System', async () => {
+            prepareDelete(batch);
+            await remove();
+            expectAudit('DELETE');
+        });
+
+        it(cases.missing + ': No deleted rows throws NOT_FOUND without audit or recovery', async () => {
+            tx.execute.mockResolvedValueOnce([]);
+            await expect(remove()).rejects.toMatchObject({ errorType: 'NOT_FOUND', statusCode: 404 });
+            expect(tx.execute).toHaveBeenCalledTimes(1);
+            expect(dbMock.execute).not.toHaveBeenCalled();
+            expect(audit).not.toHaveBeenCalled();
+            expect(events.at(-1)).toBe('transaction rejected');
+        });
+
+        for (const stage of ['delete', 'audit', 'recovery'] as const) {
+            it(cases[stage] + ': Stops on ' + stage + ' failure and rejects the transaction', async () => {
+                prepareDelete(batch);
+                if (stage === 'delete') tx.execute.mockReset().mockRejectedValueOnce(failure);
+                if (stage === 'audit') audit.mockRejectedValue(failure);
+                if (stage === 'recovery') tx.execute.mockRejectedValueOnce(failure);
+                await expect(remove()).rejects.toBe(failure);
+                expect(dbMock.execute).not.toHaveBeenCalled();
+                expect(events.at(-1)).toBe('transaction rejected');
+                expect(tx.execute).toHaveBeenCalledTimes(stage === 'recovery' ? 2 : 1);
+                if (stage === 'delete') expect(audit).not.toHaveBeenCalled();
+                else expect(audit).toHaveBeenCalledWith(expect.any(Object), tx);
+            });
+        }
+
+        it('Recovery uses the deleted version and the ID returned by logAction', async () => {
+            const deleted = { ...row, wet_waste_mix: 99, batch_id: 'latest' };
+            const generatedId = '44444444-4444-4444-8444-444444444444';
+            tx.execute.mockResolvedValueOnce([deleted]);
+            audit.mockResolvedValueOnce({ id: generatedId } as never);
+            await remove();
+            expect(mutation(1).params).toEqual([...Object.values(deleted), generatedId]);
+            expect(audit.mock.calls[0]![0]).not.toHaveProperty('id');
+            expect(dbMock.execute).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('deleteMultipleData', () => {
+        it('TC-53: Empty IDs skip database work and auditing', async () => {
+            expect(await service.deleteMultipleData([])).toBe(true);
+            expect(dbMock.execute).not.toHaveBeenCalled();
+            expectNoTransaction();
+        });
+
+        it('TC-70: Partial matches audit and recover only the returned deleted IDs', async () => {
+            tx.execute.mockResolvedValueOnce([row]);
+            await service.deleteMultipleData([ID, ID2]);
+            expect(tx.execute).toHaveBeenCalledTimes(2);
+            expect(mutation().params).toEqual([ID, ID2]);
+            expect(mutation(1).params).toEqual([...Object.values(row), DELETE_ID]);
+            expect(audit).toHaveBeenCalledWith(expect.objectContaining({ record_id: [ID] }), tx);
+            expect(dbMock.execute).not.toHaveBeenCalled();
+        });
+
+        it('TC-91: Duplicate requested IDs produce one audited ID and recovery row', async () => {
+            tx.execute.mockResolvedValueOnce([row]);
+            await service.deleteMultipleData([ID, ID]);
+            expect(tx.execute).toHaveBeenCalledTimes(2);
+            expect(mutation().params).toEqual([ID, ID]);
+            expect(audit).toHaveBeenCalledWith(expect.objectContaining({ record_id: [ID] }), tx);
+        });
+
+        it('TC-92: Later recovery failure rejects the transaction containing delete and audit', async () => {
+            tx.execute.mockResolvedValueOnce([row, otherRow])
+                .mockResolvedValueOnce([]).mockRejectedValueOnce(failure);
+            await expect(service.deleteMultipleData([ID, ID2])).rejects.toBe(failure);
+            expect(tx.execute).toHaveBeenCalledTimes(3);
+            expect(mutation().text).toContain('DELETE FROM waste_submissions');
+            expect(mutation(2).text).toContain('INSERT INTO waste_submissions_recovery');
+            expectAudit('DELETE');
+            expect(events.at(-1)).toBe('transaction rejected');
+        });
+    });
+
     describe('getSummaryByYear', () => {
-        const mockYearData = [
-            { ...mockWasteSubmission, date: '2025-01-15', status: 'Approved' },
-            { ...mockWasteSubmission, id: 'waste-uuid-2', date: '2025-01-20', status: 'Approved' },
-            { ...mockWasteSubmission, id: 'waste-uuid-3', date: '2025-02-10', status: 'Approved' },
-        ];
+        const yearData = [row, { ...otherRow, date: '2025-01-20' }, { ...row, date: '2025-02-10' }];
 
-        const setupSummaryMock = (overrides: { data?: any[]; error?: any } = {}) => {
-            const terminalValue = {
-                data: overrides.data !== undefined ? overrides.data : mockYearData,
-                error: overrides.error || null,
-            };
-            return createChainableMock(terminalValue);
-        };
-
-        it('TC-57: Aggregates full year metrics', async () => {
-            const mockQuery = setupSummaryMock();
-            supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-            const result = await dataManagementService.getSummaryByYear('2025');
-
-            expect(result).toHaveLength(12);
-            expect(mockQuery.gte).toHaveBeenCalledWith('date', '2025-01-01');
-            expect(mockQuery.lte).toHaveBeenCalledWith('date', '2025-12-31');
+        it('TC-57: Fetches approved records inside requested year', async () => {
+            const q = readQuery({ data: yearData });
+            await service.getSummaryByYear('2025');
+            expect(supabaseClient.from).toHaveBeenCalledWith('waste_submissions');
+            expect(q.select).toHaveBeenCalledWith('*');
+            expect(q.eq).toHaveBeenCalledWith('status', 'Approved');
+            expect(q.gte).toHaveBeenCalledWith('date', '2025-01-01');
+            expect(q.lte).toHaveBeenCalledWith('date', '2025-12-31');
         });
 
-        it('TC-58: Returns all 12 months pre-initialized', async () => {
-            const mockQuery = setupSummaryMock({ data: [] });
-            supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-            const result = await dataManagementService.getSummaryByYear('2025');
-
-            expect(result).toHaveLength(12);
-            const monthNames = [
-                "January", "February", "March", "April", "May", "June",
-                "July", "August", "September", "October", "November", "December"
-            ];
-            result.forEach((month: any, index: number) => {
-                expect(month.month).toBe(monthNames[index]);
-                expect(month.monthIndex).toBe(index);
-            });
-        });
-
+        // Preserve the existing snapshot name and its numeric output.
         it('TC-59: Correctly sums all metrics per month (snapshot)', async () => {
-            const mockQuery = setupSummaryMock();
-            supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-            const result = await dataManagementService.getSummaryByYear('2025');
-
+            readQuery({ data: yearData });
+            const result = await service.getSummaryByYear('2025');
             expect(result).toMatchSnapshot();
-        });
-
-        it('TC-60: Handles null/NaN numeric fields safely', async () => {
-            const nullData = [
-                { ...mockWasteSubmission, date: '2025-01-15', food_waste_compost_open_air: null, food_waste_anaerobic_digestion: 'invalid' },
-            ];
-            const mockQuery = setupSummaryMock({ data: nullData });
-            supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-            // Should not throw — null/NaN values default to 0
-            const result = await dataManagementService.getSummaryByYear('2025');
-
-            expect(result).toHaveLength(12);
-            // foodWaste = parseFloat(null) || 0 + parseFloat('invalid') || 0 = 0 + 0 = 0
-            // But other fields from mockWasteSubmission still sum
-            expect(result[0].foodWaste).toBe(0);
-        });
-
-        it('TC-61: Unmapped months remain zeroed out', async () => {
-            const mockQuery = setupSummaryMock({ data: [] });
-            supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-            const result = await dataManagementService.getSummaryByYear('2025');
-
-            result.slice(2).forEach((month: any) => {
-                expect(month.foodWaste).toBe(0);
-                expect(month.greenWaste).toBe(0);
+            expect(result[0]).toMatchObject({
+                foodWaste: 30, greenWaste: 22, textileWaste: 4, recyclables: 30,
+                wetWaste: 14, dryWaste: 6, wasteComposted: 24, wasteToLandfill: 8,
+                greenWasteOpenAir: 16, foodWasteAnaerobic: 10, foodWasteOpenAir: 20,
             });
         });
 
-        it('TC-62: Throws database exception on Supabase error', async () => {
-            const mockError = { code: 'PGRST100', message: 'Query timeout' };
-            const mockQuery = setupSummaryMock({ error: mockError });
-            mockQuery.lte.mockReturnValue({
-                then: (resolve: any, reject: any) => reject(mockError),
+        it('TC-58/71: Empty year returns twelve ordered months with zero metrics', async () => {
+            readQuery({ data: [] });
+            const result = await service.getSummaryByYear('2025');
+            expect(result.map(month => month.month)).toEqual([
+                'January', 'February', 'March', 'April', 'May', 'June',
+                'July', 'August', 'September', 'October', 'November', 'December',
+            ]);
+            result.forEach((month, index) => {
+                expect(month.monthIndex).toBe(index);
+                for (const [key, value] of Object.entries(month)) {
+                    if (key !== 'month' && key !== 'monthIndex') expect(value).toBe(0);
+                }
             });
-            mockQuery.then = (resolve: any, reject: any) => reject(mockError);
-            supabaseAdminMock.from.mockReturnValue(mockQuery as any);
-
-            await expect(dataManagementService.getSummaryByYear('2025')).rejects.toEqual(mockError);
         });
 
-        it('TC-71: All months remain zeroed for empty year', async () => {
-            const mockQuery = setupSummaryMock({ data: [] });
-            supabaseAdminMock.from.mockReturnValue(mockQuery as any);
+        it('TC-60: Parses numeric strings; null, missing and invalid metrics contribute zero', async () => {
+            readQuery({ data: [{ date: '2025-01-15', food_waste_compost_open_air: null,
+                food_waste_anaerobic_digestion: 'invalid', wet_waste_mix: '2.5' }] });
+            const result = await service.getSummaryByYear('2025');
+            expect(result[0]).toMatchObject({ foodWaste: 0, wetWaste: 2.5, greenWaste: 0 });
+        });
 
-            const result = await dataManagementService.getSummaryByYear('2025');
+        it('TC-61/95: Skips invalid dates and aggregates January/December boundaries', async () => {
+            readQuery({ data: [
+                { ...row, date: 'invalid' }, { ...row, date: '2025-01-01' }, { ...row, date: '2025-12-31' },
+            ] });
+            const result = await service.getSummaryByYear('2025');
+            expect(result[0].foodWaste).toBe(15);
+            expect(result[11].foodWaste).toBe(15);
+            expect(result.slice(1, 11).every(month => month.foodWaste === 0)).toBe(true);
+        });
 
-            // All 12 months should be present with zeroed values
-            expect(result).toHaveLength(12);
-            result.forEach((month: any) => {
-                expect(month.foodWaste).toBe(0);
-                expect(month.greenWaste).toBe(0);
-                expect(month.textileWaste).toBe(0);
-                expect(month.recyclables).toBe(0);
-                expect(month.wetWaste).toBe(0);
-                expect(month.dryWaste).toBe(0);
-                expect(month.wasteComposted).toBe(0);
-                expect(month.wasteToLandfill).toBe(0);
+        it.each(['envelope', 'rejection'])('TC-62: Propagates Supabase %s errors', async mode => {
+            readQuery({ data: null, error: mode === 'envelope' ? failure : null },
+                mode === 'rejection' ? failure : undefined);
+            await expect(service.getSummaryByYear('2025')).rejects.toBe(failure);
+        });
+    });
+
+    describe('regressions for reported defects', () => {
+        // These tests assert desired behavior; remaining failures identify unfixed defects.
+        describe('empty insertion', () => {
+            let error: unknown;
+            beforeEach(async () => { error = await service.addData([]).catch(reason => reason); });
+            it('TC-96: Rejects empty insertion with intentional validation before transaction', () => {
+                expect(error).toBeInstanceOf(ApplicationError);
+                expect(dbMock.transaction).not.toHaveBeenCalled();
+            });
+        });
+
+        describe('heterogeneous batch', () => {
+            it('TC-97: Preserves later fields and uses DEFAULT in earlier rows', async () => {
+                tx.execute.mockResolvedValueOnce([{ column_name: 'extra_metric' }]);
+                await service.addData([row, { ...otherRow, extra_metric: 15 }] as WasteSubmission[]);
+                const lookup = mutation();
+                const insertion = mutation(1);
+                expect(lookup.text).toContain("attrelid = 'waste_submissions'::regclass");
+                expect(lookup.params).toEqual(['extra_metric']);
+                expect(insertion.text).toContain('"extra_metric"');
+                expect(insertion.text).toContain(', DEFAULT), (');
+                expect(insertion.params).toEqual([...Object.values({ ...row, submitted_by: 'System' }),
+                    ...Object.values({ ...otherRow, submitted_by: 'System' }), 15]);
+                expectAudit('INSERT');
+            });
+
+            it('TC-97: Uses DEFAULT when a field exists only in the first row', async () => {
+                tx.execute.mockResolvedValueOnce([{ column_name: 'extra_metric' }]);
+                await service.addData([{ ...row, extra_metric: 15 }, otherRow] as WasteSubmission[]);
+                expect(mutation(1).text).toContain(', DEFAULT) RETURNING *');
+                expect(mutation(1).params).toEqual([...Object.values({ ...row, submitted_by: 'System' }), 15,
+                    ...Object.values({ ...otherRow, submitted_by: 'System' })]);
+            });
+
+            it.each([null, undefined])('TC-97: Handles explicit %s separately from an omitted field', async value => {
+                tx.execute.mockResolvedValueOnce([{ column_name: 'extra_metric' }]);
+                await service.addData([row, { ...otherRow, extra_metric: value }] as WasteSubmission[]);
+                const insertion = mutation(1);
+                expect(insertion.text.match(/\bDEFAULT\b/g)).toHaveLength(value === null ? 1 : 2);
+                expect(insertion.params).not.toContain(undefined);
+                if (value === null) expect(insertion.params.at(-1)).toBeNull();
+            });
+
+            it('TC-97: Rejects unknown dynamic columns before insert or audit', async () => {
+                const unknown = 'unknown"; DROP TABLE waste_submissions; --';
+                tx.execute.mockResolvedValueOnce([]);
+                await expect(service.addData([row, { ...otherRow, [unknown]: 15 }] as WasteSubmission[]))
+                    .rejects.toMatchObject({ errorType: 'VALIDATION_ERROR', statusCode: 400 });
+                expect(mutation().params).toEqual([unknown]);
+                expect(mutation().text).not.toContain(unknown);
+                expect(tx.execute).toHaveBeenCalledTimes(1);
+                expect(audit).not.toHaveBeenCalled();
+                expect(ai).not.toHaveBeenCalled();
+                expect(events.at(-1)).toBe('transaction rejected');
+            });
+
+            it('TC-97: Column validation failure prevents insert, audit and AI', async () => {
+                tx.execute.mockRejectedValueOnce(failure);
+                await expect(service.addData([row, { ...otherRow, extra_metric: 15 }] as WasteSubmission[]))
+                    .rejects.toBe(failure);
+                expect(tx.execute).toHaveBeenCalledTimes(1);
+                expect(audit).not.toHaveBeenCalled();
+                expect(ai).not.toHaveBeenCalled();
+            });
+
+            it('TC-97: Insert constraint failure rejects the batch before audit and AI', async () => {
+                tx.execute.mockResolvedValueOnce([{ column_name: 'extra_metric' }])
+                    .mockRejectedValueOnce(failure);
+                await expect(service.addData([row, { ...otherRow, extra_metric: null }] as WasteSubmission[]))
+                    .rejects.toBe(failure);
+                expect(tx.execute).toHaveBeenCalledTimes(2);
+                expect(audit).not.toHaveBeenCalled();
+                expect(ai).not.toHaveBeenCalled();
+                expect(events.at(-1)).toBe('transaction rejected');
+            });
+        });
+
+        describe('identifier escaping', () => {
+            let sql: ReturnType<typeof mutation>;
+            beforeEach(async () => {
+                tx.execute.mockResolvedValueOnce([{ column_name: 'custom"metric' }]);
+                await service.addData({ ...row, 'custom"metric': 15 } as WasteSubmission);
+                sql = mutation(1);
+            });
+            // Dynamic names must exist in the database and use identifier escaping.
+            it('TC-98: Escapes embedded quotes in dynamic SQL identifiers', () => {
+                expect(sql.text).toContain('"custom""metric"');
+            });
+        });
+
+        describe('strict comparison', () => {
+            it.each([
+                [0, false], [false, 0], [null, 0], ['7', 7], [0, ''], [false, 'false'],
+            ])('TC-99: Does not suppress a change from %j to %j', async (previous, next) => {
+                dbMock.execute.mockResolvedValueOnce([{ ...row, wet_waste_mix: previous }] as never)
+                    .mockResolvedValueOnce([] as never);
+                await service.updateData(ID, { wet_waste_mix: next } as unknown as Partial<WasteSubmission>);
+                expectAudit('UPDATE');
+                expect(mutation().params).toEqual([NOW.toISOString(), next, ID]);
+                expect(audit).toHaveBeenCalledWith(expect.objectContaining({
+                    old_data: { wet_waste_mix: previous },
+                    new_data: { wet_waste_mix: next },
+                }), tx);
+            });
+        });
+
+        describe.each([false, true])('concurrent deletion (batch=%s)', batch => {
+            const remove = () => batch ? service.deleteMultipleData([ID, ID2]) : service.deleteData(ID);
+
+            it('TC-100: A record deleted by another request yields NOT_FOUND before recovery', async () => {
+                tx.execute.mockResolvedValueOnce(Object.assign([], { count: 0 }));
+                await expect(remove()).rejects.toMatchObject({ errorType: 'NOT_FOUND', statusCode: 404 });
+                expect(tx.execute).toHaveBeenCalledTimes(1);
+                expect(mutation().text).toMatch(/^DELETE FROM waste_submissions WHERE id.* RETURNING \*$/);
+                expect(dbMock.execute).not.toHaveBeenCalled();
+                expect(audit).not.toHaveBeenCalled();
+                expect(events.at(-1)).toBe('transaction rejected');
+            });
+
+            it('TC-100: A second deletion reports NOT_FOUND and never attempts duplicate recovery', async () => {
+                tx.execute.mockReset()
+                    .mockResolvedValueOnce(batch ? [row, otherRow] : [row])
+                    .mockResolvedValueOnce([]);
+                if (batch) tx.execute.mockResolvedValueOnce([]);
+                tx.execute.mockResolvedValueOnce([]);
+                expect(await remove()).toBe(true);
+                await expect(remove()).rejects.toMatchObject({ errorType: 'NOT_FOUND', statusCode: 404 });
+                expect(audit).toHaveBeenCalledTimes(1);
+                expect(tx.execute).toHaveBeenCalledTimes(batch ? 4 : 3);
+                expect(dbMock.execute).not.toHaveBeenCalled();
             });
         });
     });

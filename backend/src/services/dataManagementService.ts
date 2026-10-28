@@ -1,7 +1,6 @@
 import {supabaseClient, db} from "../config/databaseConnection.js";
-import { and, eq, sql } from "drizzle-orm";
-import { wasteColumns } from "../db/schema.js";
-import crypto from "node:crypto";
+import { and, eq, getTableColumns, sql } from "drizzle-orm";
+import { wasteColumns, wasteSubmissions } from "../db/schema.js";
 import AuditService from "./auditService.js";
 import type {WasteSubmission} from "../types/wasteSubmission.js";
 import {LogLevels, logService} from "../utils/logger.js";
@@ -42,6 +41,14 @@ class DataManagementService {
     async addData(newData: WasteSubmission | WasteSubmission[] , performedBy: string = 'System') {
         const dataArray = Array.isArray(newData) ? newData : [newData];
 
+        if (dataArray.length === 0) {
+            throw new ApplicationError(
+                "VALIDATION_ERROR",
+                "At least one submission is required",
+                400
+            );
+        }
+
         const processedData = dataArray.map((data) => ({
             ...data,
             submitted_by: performedBy || 'System',
@@ -52,18 +59,49 @@ class DataManagementService {
 
         // Transaction: insert data + audit log atomically
         const insertedData = await db.transaction(async (tx) => {
-            // 1. Insert into waste_submissions using raw SQL (supports dynamic columns)
-            const columns = Object.keys(processedData[0] as any);
-            const columnList = columns.map(c => `"${c}"`).join(', ');
+            // Preserve every supplied field, including fields present only in later rows.
+            const columns = [...new Set(processedData.flatMap(record => Object.keys(record)))];
+            const schemaColumns = new Set(
+                Object.values(getTableColumns(wasteSubmissions)).map(column => column.name)
+            );
+            const dynamicColumns = columns.filter(column => !schemaColumns.has(column));
 
-            // Build parameterized VALUES using Drizzle sql template (automatic $1, $2 binding)
+            // Dynamic columns are not represented by the static Drizzle schema.
+            // Validate their physical names using the same table resolution as the INSERT.
+            if (dynamicColumns.length > 0) {
+                const columnRows = await tx.execute(sql`
+                    SELECT attname AS column_name
+                    FROM pg_catalog.pg_attribute
+                    WHERE attrelid = 'waste_submissions'::regclass
+                      AND attnum > 0
+                      AND NOT attisdropped
+                      AND attname IN (${sql.join(dynamicColumns.map(column => sql`${column}`), sql`, `)})
+                `);
+                const validColumns = new Set(
+                    (columnRows as unknown as { column_name: string }[]).map(column => column.column_name)
+                );
+                const unknownColumns = dynamicColumns.filter(column => !validColumns.has(column));
+                if (unknownColumns.length > 0) {
+                    throw new ApplicationError(
+                        "VALIDATION_ERROR",
+                        `Unknown submission columns: ${unknownColumns.join(', ')}`,
+                        400
+                    );
+                }
+            }
+
+            const columnList = sql.join(columns.map(column => sql.identifier(column)), sql`, `);
             const valueRows = processedData.map((record) => {
-                const rowValues = columns.map(col => sql`${(record as any)[col]}`);
+                const rowValues = columns.map(column => {
+                    const value = (record as Record<string, unknown>)[column];
+                    // Omitted/undefined fields use database defaults; explicit null stays null.
+                    return value === undefined ? sql`DEFAULT` : sql`${value}`;
+                });
                 return sql`(${sql.join(rowValues, sql`, `)})`;
             });
 
             const result = await tx.execute(sql`
-                INSERT INTO waste_submissions (${sql.raw(columnList)})
+                INSERT INTO waste_submissions (${columnList})
                 VALUES ${sql.join(valueRows, sql`, `)}
                 RETURNING *
             `);
@@ -129,7 +167,7 @@ class DataManagementService {
 
         for (const key in updatedData) {
             if (key === 'id' || key === 'created_at' || key === 'updated_at') continue;
-            if (oldData[key] != (updatedData as any)[key]) {
+            if (oldData[key] !== (updatedData as any)[key]) {
                 updatePayload[key] = (updatedData as any)[key];
                 changedKeys.push(key);
             }
@@ -277,96 +315,76 @@ class DataManagementService {
     async deleteData(id: string, performedBy: string = 'System') {
         log('deleteData', LogLevels.DEBUG, `Deleting data for id: ${id}`);
 
-        // Pre-generate delete_log_id so recovery table can reference it
-        // 1. Fetch item to be deleted (outside transaction)
-        const fetchResult = await db.execute(sql`
-            SELECT * FROM waste_submissions WHERE id = ${id} LIMIT 1
-        `);
-        const itemToDelete = (fetchResult as unknown as Record<string, any>[])[0];
-
-        if (!itemToDelete) {
-            throw new ApplicationError("NOT_FOUND", "Item not found", 404);
-        }
-
-        const deleteLogId = crypto.randomUUID();
-
-        // Transaction: insert recovery + delete + audit log atomically
+        // Delete, audit and recovery copy either all commit or all roll back.
         await db.transaction(async (tx) => {
-            // 2. Insert into recovery table
-            const recoveryColumns = Object.keys(itemToDelete);
-            const recoveryColList = recoveryColumns.map(c => `"${c}"`).join(', ');
-            const recoveryValues = recoveryColumns.map(c => sql`${itemToDelete[c]}`);
-
-            await tx.execute(sql`
-                INSERT INTO waste_submissions_recovery (${sql.raw(recoveryColList)}, delete_log_id)
-                VALUES (${sql.join(recoveryValues, sql`, `)}, ${deleteLogId})
-            `);
-
-            // 3. Delete from main table
-            await tx.execute(sql`
+            const deletedRows = await tx.execute(sql`
                 DELETE FROM waste_submissions WHERE id = ${id}
+                RETURNING *
             `);
+            const itemToDelete = (deletedRows as unknown as Record<string, any>[])[0];
 
-            // 4. Insert audit log within the same transaction
-            await AuditService.logAction({
-                id: deleteLogId,
+            if (!itemToDelete) {
+                throw new ApplicationError("NOT_FOUND", "Item not found", 404);
+            }
+
+            const auditLog = await AuditService.logAction({
                 performed_by: performedBy,
                 action_type: 'DELETE',
-                record_id: id,
+                record_id: itemToDelete.id,
             }, tx);
+
+            const recoveryColumns = Object.keys(itemToDelete);
+            const recoveryColumnList = sql.join(recoveryColumns.map(column => sql.identifier(column)), sql`, `);
+            const recoveryValues = recoveryColumns.map(column => sql`${itemToDelete[column]}`);
+
+            await tx.execute(sql`
+                INSERT INTO waste_submissions_recovery (${recoveryColumnList}, delete_log_id)
+                VALUES (${sql.join(recoveryValues, sql`, `)}, ${auditLog.id})
+            `);
+
         });
 
         log('deleteData', LogLevels.DEBUG, `Successfully deleted data for id: ${id}`);
         return true;
     }
-    
-    async deleteMultipleData(ids: string[], performedBy: string = 'System') {
-        log('deleteMultipleData', LogLevels.DEBUG, `Deleting data for ids: ${ids.join(', ')}`);
 
-        // TC-53: Handle empty array explicitly
+    async deleteMultipleData(ids: string[], performedBy: string = 'System') {
         if (!ids || ids.length === 0) {
-            log('deleteMultipleData', LogLevels.DEBUG, 'Empty ids array provided, skipping recovery insert');
+            log('deleteMultipleData', LogLevels.DEBUG, 'Empty ids array provided, skipping deletion');
             return true;
         }
 
-        // 1. Fetch items to be deleted (outside transaction)
-        const fetchResult = await db.execute(sql`
-            SELECT * FROM waste_submissions WHERE id IN (${sql.join(ids.map(id => sql`${id}`), sql`, `)})
-        `);
-        const itemsToDelete = fetchResult as unknown as Record<string, any>[];
+        log('deleteMultipleData', LogLevels.DEBUG, `Deleting data for ids: ${ids.join(', ')}`);
 
-        if (itemsToDelete.length === 0) {
-            throw new ApplicationError("NOT_FOUND", "No items found to delete", 404);
-        }
-
-        const deleteLogId = crypto.randomUUID();
-
-        // Transaction: insert recovery + delete + audit log atomically
         await db.transaction(async (tx) => {
-            // 2. Insert batch into recovery table
+            const deletedRows = await tx.execute(sql`
+                DELETE FROM waste_submissions
+                WHERE id IN (${sql.join(ids.map(id => sql`${id}`), sql`, `)})
+                RETURNING *
+            `);
+            const itemsToDelete = deletedRows as unknown as Record<string, any>[];
+
+            if (itemsToDelete.length === 0) {
+                throw new ApplicationError("NOT_FOUND", "No items found to delete", 404);
+            }
+
+            const auditLog = await AuditService.logAction({
+                performed_by: performedBy,
+                action_type: 'DELETE',
+                record_id: itemsToDelete.map(item => item.id),
+            }, tx);
+
             for (const item of itemsToDelete) {
                 const recoveryColumns = Object.keys(item);
-                const recoveryColList = recoveryColumns.map(c => `"${c}"`).join(', ');
-                const recoveryValues = recoveryColumns.map(c => sql`${item[c]}`);
+                const recoveryColumnList = sql.join(recoveryColumns.map(column => sql.identifier(column)), sql`, `);
+                const recoveryValues = recoveryColumns.map(column => sql`${item[column]}`);
 
                 await tx.execute(sql`
-                    INSERT INTO waste_submissions_recovery (${sql.raw(recoveryColList)}, delete_log_id)
-                    VALUES (${sql.join(recoveryValues, sql`, `)}, ${deleteLogId})
+                    INSERT INTO waste_submissions_recovery (${recoveryColumnList}, delete_log_id)
+                    VALUES (${sql.join(recoveryValues, sql`, `)}, ${auditLog.id})
                 `);
             }
 
-            // 3. Delete batch from main table
-            await tx.execute(sql`
-                DELETE FROM waste_submissions WHERE id IN (${sql.join(ids.map(id => sql`${id}`), sql`, `)})
-            `);
-
-            // 4. Insert audit log within the same transaction
-            await AuditService.logAction({
-                id: deleteLogId,
-                performed_by: performedBy,
-                action_type: 'DELETE',
-                record_id: ids,
-            }, tx);
         });
 
         log('deleteMultipleData', LogLevels.DEBUG, `Successfully deleted data for ids: ${ids.join(', ')}`);
