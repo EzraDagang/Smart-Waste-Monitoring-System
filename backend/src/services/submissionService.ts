@@ -106,6 +106,9 @@ class SubmissionService {
             log('updateStatus', LogLevels.ERROR, `Error fetching submission for id: ${id}`, fetchError);
             throw fetchError;
         }
+        if (!targetData) {
+            throw new ApplicationError('NOT_FOUND', `Submission with id ${id} not found`, 404);
+        }
 
         // Transaction: update + audit log atomically
         const data = await db.transaction(async (tx) => {

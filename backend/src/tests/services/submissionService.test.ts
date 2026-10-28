@@ -382,8 +382,11 @@ describe('Desired behavior regressions', () => {
 
     it('TC-31: Reject a missing status target before the update transaction', async () => {
         readQuery({ data: null });
-        await expect(service.updateStatus(ID, 'Approved')).rejects.toThrow(/not found/i);
+        await expect(service.updateStatus(ID, 'Approved')).rejects.toMatchObject({
+            errorType: 'NOT_FOUND', statusCode: 404, message: expect.stringMatching(/not found/i),
+        });
         expect(transaction).not.toHaveBeenCalled();
+        expect(audit).not.toHaveBeenCalled();
     });
 
     it('TC-32: Batch audit represents every modified record', async () => {
