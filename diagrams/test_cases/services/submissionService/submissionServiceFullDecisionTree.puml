@@ -1,0 +1,60 @@
+@startmindmap
+* SubmissionService Test Coverage (TC-01 through TC-34)
+' Service-level mocks verify query composition, call order and transaction identity.
+' They cannot establish real database rollback, isolation or cross-page totals.
+' TC-28 through TC-34 are desired-behavior regressions, not current passing contracts.
+** submitData(data, performedBy?)
+*** Input shaping
+**** TC-01: Single input -> one INSERT row; absent date -> frozen UTC YYYY-MM-DD; absent actor -> System
+**** TC-02: Array input -> one multi-row INSERT, IDs returned in database result order
+**** TC-03: Preserve supplied date and custom actor; overwrite runtime status with Pending, reviewed_by with null and submitted_by with actor; do not mutate input
+**** TC-04: Include first item's dynamic fields; bind values as parameters, including quoted text
+*** Transaction boundary
+**** TC-05: INSERT RETURNING precedes one INSERT audit with all returned IDs and identical tx
+**** TC-06: INSERT rejection propagates; empty/null returned rows throw before audit and AI
+**** TC-07: Audit rejection or transaction rejection propagates; AI and anomalies never run
+*** After transaction commits
+**** TC-08: AI receives inserted rows; results matched by ID, not position; clean, false and unmatched analysis create no anomaly rows
+**** TC-09: Multiple anomalies for a matching row -> separate ACTIVE inserts with submission ID, column and reason; successful return contains all IDs
+**** TC-10: AI rejection propagates after commit; no anomaly inserts
+**** TC-11: Anomaly insert rejection propagates after commit and prevents remaining anomaly inserts
+** updateStatus(id, status, performedBy?)
+*** Fetch before transaction
+**** TC-12: Supabase selects status and batch_id by id using single()
+**** TC-17: Supabase error or rejected fetch propagates; no transaction or audit
+*** Update inside transaction
+**** TC-13: Missing/falsy batch_id -> parameterized WHERE id; return first updated row
+**** TC-14: Truthy batch_id -> parameterized WHERE batch_id; return first row when multiple rows changed
+**** TC-15: Both Approved and Rejected supported; default reviewer System, custom reviewer honored
+**** TC-16: Audit once with requested ID, old fetched Status, new Status and Reviewed By; use same tx
+**** TC-18: UPDATE rejection or empty/null RETURNING result propagates before audit
+**** TC-19: Audit rejection or transaction rejection propagates
+** getBatchSubmissions(batchId)
+*** TC-20: Select all by batch_id and return raw data (including empty/null); error or rejected query propagates
+** getAllSubmissions(page?, pageSize?, filters?, submittedBy?)
+*** Query construction and helper boundaries
+**** TC-21: Select all with count exact; order date descending
+**** TC-22: Truthy submittedBy adds equality filter; pass exactFields data_resource/status to applyFilters; applyPagination to resulting builder with optional page/pageSize
+*** Grouping and results
+**** TC-23: Keep first occurrence of each truthy batch_id, is_batch true, record_count equal to rows on fetched page; retain unbatched rows in order with is_batch false
+**** TC-24: Null/empty data returns empty array and total zero; Supabase error or rejected query propagates
+**** TC-24: Current nonempty total equals grouped page length, even when Supabase count differs
+** getPendingSubmissions()
+*** TC-25: Select all Pending ordered created_at descending; first row per truthy batch_id represents batch with count from returned rows; preserve singles and order
+*** TC-26: Empty array returns empty array; Supabase error or rejected query propagates
+** getSubmissions(id)
+*** TC-27: Select all by id using single(); return record or null when no error; error or rejected query propagates
+** Desired-behavior regressions (currently failing)
+*** TC-28: Empty input array rejected with deliberate validation error before transaction (currently accesses processedData[0])
+*** TC-29: Later batch rows' additional fields preserved or rejected explicitly (currently columns come only from first row)
+*** TC-30: Dynamic column names with double quotes are escaped or rejected (currently raw quoted identifiers are unsafe)
+*** TC-31: Null target without fetch error rejected before transaction (currently attempts UPDATE by id)
+*** TC-32: Batch update audit represents every changed ID and prior status (currently only requested ID and its prior status)
+*** TC-33: Grouped total and batch counts remain correct across pagination (currently total is grouped page length and batch counts are page-local)
+*** TC-34: Pending query returning null data without error handled as empty (currently data.forEach throws)
+** Further risks requiring design or integration review
+*** Fetch-before-update may log stale old status when concurrent changes occur
+*** AI/anomaly errors after commit cause rejected calls; retry can duplicate submissions
+*** Verify real transaction rollback, isolation and database SQL behavior with integration tests
+*** Pending grouping repeatedly scans data; large result sets can become quadratic
+@endmindmap
