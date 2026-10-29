@@ -48,9 +48,9 @@ describe('SubmissionAnomalyService', () => {
         await expect(service.insert({ reason: 'unusual' })).rejects.toBe(failure);
     });
 
-    it('TC-13: A success response without a row currently fails when logging its ID', async () => {
+    it('TC-13: A success response without a row raises an intentional insert error', async () => {
         chain({ data: null, error: null });
-        await expect(service.insert({ reason: 'unusual' })).rejects.toThrow(TypeError);
+        await expect(service.insert({ reason: 'unusual' })).rejects.toMatchObject({ errorType: 'INSERT_FAILED' });
     });
 
     it('TC-03: Returns ordered anomalies, including empty and null responses', async () => {
@@ -105,11 +105,11 @@ describe('SubmissionAnomalyService', () => {
         await expect(service.update(anomaly.id, { status: 'INACTIVE' })).rejects.toBe(failure);
     });
 
-    it('TC-16: Update with no returned row and no error currently resolves null', async () => {
+    it('TC-16: Update with no returned row and no error raises an intentional update error', async () => {
         const lookup = chain();
         const update = chain({ data: null, error: null });
         vi.mocked(supabaseClient.from).mockReturnValueOnce(lookup as never).mockReturnValueOnce(update as never);
-        await expect(service.update(anomaly.id, {})).resolves.toBeNull();
+        await expect(service.update(anomaly.id, {})).rejects.toMatchObject({ errorType: 'UPDATE_FAILED' });
     });
 
     it.each(['update', 'delete'] as const)('TC-15: %s propagates a rejected lookup', async method => {
@@ -121,10 +121,10 @@ describe('SubmissionAnomalyService', () => {
 
     it('TC-09: Deletes an existing anomaly and returns true', async () => {
         const lookup = chain();
-        const deletion = chain({ error: null });
+        const deletion = chain({ error: null, count: 1 });
         vi.mocked(supabaseClient.from).mockReturnValueOnce(lookup as never).mockReturnValueOnce(deletion as never);
         await expect(service.delete(anomaly.id)).resolves.toBe(true);
-        expect(deletion.delete).toHaveBeenCalledOnce();
+        expect(deletion.delete).toHaveBeenCalledExactlyOnceWith({ count: 'exact' });
         expect(deletion.eq).toHaveBeenCalledWith('id', anomaly.id);
     });
 
@@ -157,6 +157,7 @@ describe('SubmissionAnomalyService', () => {
         const deletion = chain({ data: [], count: 0, error: null });
         vi.mocked(supabaseClient.from).mockReturnValueOnce(lookup as never).mockReturnValueOnce(deletion as never);
         await expect(service.delete(anomaly.id)).rejects.toThrow(/not found|not deleted/i);
+        expect(deletion.delete).toHaveBeenCalledWith({ count: 'exact' });
     });
 
     it('TC-19: Insert with no returned row should report an intentional insertion error', async () => {

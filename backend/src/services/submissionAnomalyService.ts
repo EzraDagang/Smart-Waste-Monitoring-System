@@ -22,6 +22,11 @@ class SubmissionAnomalyService {
             log('insert', LogLevels.ERROR, 'Error inserting anomaly', appError);
             throw appError;
         }
+        if (!data) {
+            const appError = new ApplicationError('INSERT_FAILED', 'No anomaly row returned after insert', 500);
+            log('insert', LogLevels.ERROR, 'Error inserting anomaly', appError);
+            throw appError;
+        }
 
         log('insert', LogLevels.DEBUG, 'Successfully inserted anomaly', { id: data.id });
         return data;
@@ -87,6 +92,11 @@ class SubmissionAnomalyService {
             log('update', LogLevels.ERROR, `Error updating anomaly for id: ${id}`, error);
             throw error;
         }
+        if (!data) {
+            const appError = new ApplicationError('UPDATE_FAILED', `No anomaly row returned after update for id: ${id}`, 500);
+            log('update', LogLevels.ERROR, `Error updating anomaly for id: ${id}`, appError);
+            throw appError;
+        }
 
         log('update', LogLevels.DEBUG, `Successfully updated anomaly for id: ${id}`);
         return data;
@@ -106,14 +116,19 @@ class SubmissionAnomalyService {
             throw fetchError || new Error('Anomaly not found');
         }
 
-        const { error: deleteError } = await supabaseClient
+        const { error: deleteError, count } = await supabaseClient
             .from('submission_anomalies')
-            .delete()
+            .delete({ count: 'exact' })
             .eq('id', id);
 
         if (deleteError) {
             log('delete', LogLevels.ERROR, `Error deleting anomaly for id: ${id}`, deleteError);
             throw deleteError;
+        }
+        if (count === 0) {
+            const appError = new ApplicationError('NOT_FOUND', `Anomaly with id ${id} not deleted`, 404);
+            log('delete', LogLevels.ERROR, `Error deleting anomaly for id: ${id}`, appError);
+            throw appError;
         }
 
         log('delete', LogLevels.DEBUG, `Successfully deleted anomaly for id: ${id}`);
