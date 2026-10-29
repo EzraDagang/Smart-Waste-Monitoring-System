@@ -10,7 +10,7 @@ import { SSEService, sseService } from '../../services/SSEService.js';
 import { logService } from '../../utils/logger.js';
 
 function response() {
-    return { setHeader: vi.fn(), flushHeaders: vi.fn(), write: vi.fn() };
+    return { setHeader: vi.fn(), flushHeaders: vi.fn(), write: vi.fn(), on: vi.fn() };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -50,7 +50,7 @@ describe('SSEService', () => {
     });
 
     it('TC-12: A disconnected response should remove its SSE client', () => {
-        const res = { ...response(), on: vi.fn() };
+        const res = response();
         const id = sseService.addClient('disconnect', res as unknown as Response);
         try {
             const closeHandler = res.on.mock.calls.find(([event]) => event === 'close')?.[1];
@@ -137,15 +137,17 @@ describe('SSEService', () => {
         }
     });
 
-    it('TC-09: Serialization failure propagates before any broadcast write', () => {
+    it('TC-09: Serialization failure is logged before any broadcast write', () => {
         const res = response();
         const id = sseService.addClient('a', res as unknown as Response);
         try {
             res.write.mockClear();
             const cyclic: { self?: unknown } = {};
             cyclic.self = cyclic;
-            expect(() => sseService.broadcastToTopic('a', 'event', cyclic)).toThrow(TypeError);
+            expect(() => sseService.broadcastToTopic('a', 'event', cyclic)).not.toThrow();
             expect(res.write).not.toHaveBeenCalled();
+            expect(logService).toHaveBeenCalledWith('SSEService', 'broadcastToTopic', 'ERROR', 'Failed to serialize SSE payload',
+                expect.objectContaining({ topic: 'a', eventName: 'event', error: expect.any(String) }));
         } finally {
             sseService.removeClient(id);
         }
@@ -185,15 +187,12 @@ describe('SSEService', () => {
         }
     });
 
-    it('TC-07: A failed handshake propagates; its registered client currently remains until explicitly removed', () => {
+    it('TC-07: A failed handshake propagates without registering a client', () => {
         const res = response();
         res.write.mockImplementationOnce(() => { throw new Error('handshake failed'); });
         expect(() => sseService.addClient('orphan', res as unknown as Response)).toThrow('handshake failed');
         res.write.mockClear();
-        // Current behavior: the client is inserted before the handshake, and the catch does not remove it.
         sseService.broadcastToTopic('orphan', 'event', 1);
-        expect(res.write).toHaveBeenCalledWith('event: event\ndata: 1\n\n');
-        const clients = (sseService as unknown as { clients: Map<string, { topic: string }> }).clients;
-        for (const [id, client] of clients) if (client.topic === 'orphan') sseService.removeClient(id);
+        expect(res.write).not.toHaveBeenCalled();
     });
 });

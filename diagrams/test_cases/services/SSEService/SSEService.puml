@@ -9,13 +9,13 @@ rectangle "SSEService" {
   usecase "TC-04: Topic routing, removal, unknown removal" as Routing
   usecase "TC-05: Failed broadcast write removes client" as BroadcastErrors
   usecase "TC-06: Heartbeat and failed-client removal" as Heartbeat
-  usecase "TC-07: Failed handshake currently leaves a registered client" as Handshake
+  usecase "TC-07: Failed handshake propagates without registering client" as Handshake
   usecase "TC-08: Interval fires after 30 seconds" as Interval
-  usecase "TC-09: Invalid payload serialization aborts broadcast" as Serialize
+  usecase "TC-09: Invalid payload logs error and skips broadcast" as Serialize
   usecase "TC-10: Singleton starts one interval" as OneInterval
-  usecase "TC-11: Failed handshake must not leak a client (fails)" as NoLeak
-  usecase "TC-12: Disconnect cleans up client (fails)" as Disconnect
-  usecase "TC-13: Invalid payload is logged safely (fails)" as SafeSerialize
+  usecase "TC-11: Failed handshake does not leak a client" as NoLeak
+  usecase "TC-12: Disconnect cleans up client" as Disconnect
+  usecase "TC-13: Invalid payload is logged safely" as SafeSerialize
 }
 Test --> Singleton
 Test --> Connect
@@ -31,8 +31,7 @@ Test --> NoLeak
 Test --> Disconnect
 Test --> SafeSerialize
 note right of Handshake
-  Characterization of a potential client leak.
-  Service code is intentionally unchanged.
-  TC-11 through TC-13 express desired behavior and fail today.
+  Client is registered only after handshake succeeds.
+  Invalid broadcast payloads are logged without throwing.
 end note
 @enduml
