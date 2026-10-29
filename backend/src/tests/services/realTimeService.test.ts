@@ -13,10 +13,11 @@ vi.mock('../../utils/logger.js', () => ({
 
 const channel = { on: vi.fn(), subscribe: vi.fn() };
 const callbacks = new Map<string, { event: (payload: any) => void; status: (status: string, error?: Error) => void }>();
-const service = new RealtimeService();
+let service: RealtimeService;
 
 beforeEach(() => {
     vi.resetAllMocks();
+    service = new RealtimeService();
     callbacks.clear();
     let name = '';
     vi.mocked(supabaseClient.channel).mockImplementation((channelName: string) => { name = channelName; return channel as never; });

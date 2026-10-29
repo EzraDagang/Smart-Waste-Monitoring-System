@@ -8,8 +8,8 @@ rectangle "RealtimeService" {
   usecase "TC-03/04: Subscription statuses and unknown error" as Status
   usecase "TC-05: Callback failures are contained and logged" as Errors
   usecase "TC-06: Empty registry adds no channels" as Empty
-  usecase "TC-07: Repeated init avoids duplicate listeners (fails)" as Idempotent
-  usecase "TC-08: Setup failures contained and logged (fails)" as SetupFailures
+  usecase "TC-07: Repeated init avoids duplicate listeners" as Idempotent
+  usecase "TC-08: Setup failures contained and logged" as SetupFailures
 }
 Test --> Channels
 Test --> Broadcast
