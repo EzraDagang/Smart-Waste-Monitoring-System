@@ -9,7 +9,8 @@ rectangle "RemoteConfigService" {
   usecase "TC-06: Realtime insert/update/delete and incomplete event" as Changes
   usecase "TC-07/08: Duplicate subscription and status/error logging" as Status
   usecase "TC-09/10: Unknown status and repeated init" as Reentry
-  usecase "TC-11-14: Setup, mismatched/malformed event and status (fails)" as Desired
+  usecase "TC-11/12: Setup errors and mismatched keys handled" as Fixed
+  usecase "TC-13/14: Malformed event and missing-error status handled" as Desired
 }
 Test --> Init
 Test --> Parse
@@ -17,6 +18,7 @@ Test --> ReadErrors
 Test --> Changes
 Test --> Status
 Test --> Reentry
+Test --> Fixed
 Test --> Desired
 note right of ReadErrors
   Returned errors are logged and subscription continues;

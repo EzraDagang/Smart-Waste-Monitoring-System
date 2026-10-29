@@ -5,16 +5,16 @@
 *** TC-04: Null data/error preserves fallback but still subscribes
 *** TC-05: Rejected initial query prevents subscription
 *** TC-10: Repeated init refreshes cache without duplicating channel
-*** TC-11 (fails): Subscription setup failure should log and not abort init
+*** TC-11: Subscription setup failures log without aborting init and allow retry
 ** parseConfigValue via public reads/events
 *** TC-01/02: Parse JSON objects and arrays; preserve plain strings, null, false
 *** TC-03: Malformed JSON retains original text and logs warning
 ** subscribeToKey and get
 *** TC-06: INSERT/UPDATE changes cache; DELETE removes entry; incomplete event ignored
-*** TC-12 (fails): Mismatched config key should not overwrite subscribed value
-*** TC-13 (fails): Malformed event should not throw
+*** TC-12: Mismatched config key does not overwrite or delete subscribed value
+*** TC-13: Null or undefined event is ignored without throwing
 *** TC-07: Repeat subscription is ignored
 *** TC-08: Subscription error statuses log error; successful subscription logs debug
 *** TC-09: Unknown status without error does not log
-*** TC-14 (fails): Channel failure without an error object should be logged
+*** TC-14: Channel failure without an error object logs status as fallback
 @endmindmap

@@ -113,11 +113,14 @@ describe('RemoteConfigService', () => {
         expect(supabaseClient.channel).toHaveBeenCalledOnce();
     });
 
-    it('TC-11: Subscription setup failure should be logged rather than aborting initialization', async () => {
+    it.each(['channel', 'on', 'subscribe'] as const)('TC-11: %s setup failure is logged and the key can be retried', async stage => {
         load({ data: [], error: null });
-        vi.mocked(supabaseClient.channel).mockImplementationOnce(() => { throw failure; });
+        if (stage === 'channel') vi.mocked(supabaseClient.channel).mockImplementationOnce(() => { throw failure; });
+        else channel[stage].mockImplementationOnce(() => { throw failure; });
         await expect(remoteConfigService.init()).resolves.toBeUndefined();
-        expect(logService).toHaveBeenCalledWith('RemoteConfigService', 'subscribeToKey', 'ERROR', expect.any(String), expect.anything());
+        expect(logService).toHaveBeenCalledWith('RemoteConfigService', 'subscribeToKey', 'ERROR', expect.any(String), failure.message);
+        remoteConfigService.subscribeToKey(key);
+        expect(supabaseClient.channel).toHaveBeenCalledTimes(2);
     });
 
     it('TC-12: An event for a different config key should not overwrite the subscribed key', async () => {
@@ -125,18 +128,21 @@ describe('RemoteConfigService', () => {
         await remoteConfigService.init();
         onChange({ eventType: 'UPDATE', new: { config_key: 'other_key', config_value: 'DEBUG' } });
         expect(remoteConfigService.get(key, 'fallback')).toBe('INFO');
+        onChange({ eventType: 'DELETE', old: { config_key: 'other_key' } });
+        expect(remoteConfigService.get(key, 'fallback')).toBe('INFO');
     });
 
     it('TC-13: Malformed realtime events should be ignored without throwing', async () => {
         load({ data: [{ config_key: key, config_value: 'INFO' }], error: null });
         await remoteConfigService.init();
         expect(() => onChange(null)).not.toThrow();
+        expect(() => onChange(undefined)).not.toThrow();
         expect(remoteConfigService.get(key, 'fallback')).toBe('INFO');
     });
 
     it('TC-14: Channel failure without an error object should still log a subscription failure', () => {
         remoteConfigService.subscribeToKey(key);
         onStatus('CHANNEL_ERROR');
-        expect(logService).toHaveBeenCalledWith('RemoteConfigService', 'subscribeToKey', 'ERROR', expect.any(String), expect.anything());
+        expect(logService).toHaveBeenCalledWith('RemoteConfigService', 'subscribeToKey', 'ERROR', expect.any(String), 'CHANNEL_ERROR');
     });
 });
