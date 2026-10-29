@@ -3,20 +3,20 @@
 ** trainAnomalyDetectionModel
 *** TC-01: Select up to 3000 approved rows by date descending
 *** TC-01: Whitelist 14 model fields; missing numeric values become zero, area becomes empty
-*** TC-02: Empty row array still posts empty training payload
+*** TC-02: Empty row array still posts empty training payload and accepts queued acknowledgement
 *** TC-03: Returned database error or null data rejects before HTTP
 *** TC-04: Rejected database query propagates before HTTP
 *** TC-05: Non-OK response retains upstream status, code and message
 *** TC-06: Fetch rejection or malformed successful response becomes ApplicationError
 *** TC-11: Invalid JSON in error response uses statusText fallback
-*** TC-13 (fails): Reject malformed successful training response
-*** TC-14 (fails): Training HTTP call should carry a timeout/abort signal
+*** TC-13: Reject malformed successful training response
+*** TC-14: Training HTTP call carries a 30-second timeout/abort signal
 ** analyzeData
 *** TC-07: POST original input; return parsed response
 *** TC-08: Empty and null input passed through unchanged
 *** TC-09: Non-OK response retains upstream status, code and message
 *** TC-10: Fetch rejection or malformed successful response becomes ApplicationError
 *** TC-12: No upstream message uses service fallback message
-*** TC-13 (fails): Reject non-array successful analysis response
-*** TC-14 (fails): Analysis HTTP call should carry a timeout/abort signal
+*** TC-13: Reject malformed successful analysis response
+*** TC-14: Analysis HTTP call carries a 30-second timeout/abort signal
 @endmindmap

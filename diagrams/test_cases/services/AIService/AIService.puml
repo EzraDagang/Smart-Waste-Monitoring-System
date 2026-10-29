@@ -9,8 +9,8 @@ rectangle "AIService" {
   usecase "TC-07/08: Analyze request, return value and empty input" as Analyze
   usecase "TC-09/10: Analyze HTTP, network and parse errors" as AnalyzeErrors
   usecase "TC-11/12: Malformed upstream error or missing message fallback" as Fallbacks
-  usecase "TC-13: Validate successful response shape (fails)" as Validate
-  usecase "TC-14: HTTP timeout/abort signal (fails)" as Timeout
+  usecase "TC-13: Validate successful response shape" as Validate
+  usecase "TC-14: HTTP timeout/abort signal" as Timeout
 }
 Test --> Training
 Test --> Database

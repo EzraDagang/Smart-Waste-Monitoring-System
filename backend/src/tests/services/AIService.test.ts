@@ -50,7 +50,7 @@ describe('AIService', () => {
 
     it('TC-02: An empty approved dataset is sent as an empty array', async () => {
         database({ data: [], error: null });
-        vi.mocked(fetch).mockResolvedValueOnce(response(true, { queued: true }));
+        vi.mocked(fetch).mockResolvedValueOnce(response(true, { status: 'queued' }));
         await service.trainAnomalyDetectionModel();
         expect(JSON.parse(vi.mocked(fetch).mock.calls[0]![1]!.body as string)).toEqual([]);
     });
@@ -97,6 +97,7 @@ describe('AIService', () => {
         await expect(service.analyzeData(input)).resolves.toBe(result);
         expect(fetch).toHaveBeenCalledExactlyOnceWith(endpoint + 'analyze', {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+            signal: expect.any(AbortSignal),
         });
         expect(supabaseClient.from).not.toHaveBeenCalled();
     });
@@ -138,7 +139,7 @@ describe('AIService', () => {
 
     it.each(['training', 'analyze'] as const)('TC-14: %s should provide a timeout/abort signal to the AI request', async method => {
         if (method === 'training') database({ data: [], error: null });
-        vi.mocked(fetch).mockResolvedValueOnce(response(true, []));
+        vi.mocked(fetch).mockResolvedValueOnce(response(true, method === 'training' ? { status: 'queued' } : []));
         if (method === 'training') await service.trainAnomalyDetectionModel();
         else await service.analyzeData([]);
         const [, options] = vi.mocked(fetch).mock.calls[0]!;
