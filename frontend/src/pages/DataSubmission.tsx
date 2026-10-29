@@ -1,10 +1,10 @@
-import {useEffect, useState} from 'react';
-import {Link, useLocation} from 'react-router-dom';
-import {getAllSubmissions, submitData} from '../services/submissionService.ts';
-import {useAuth} from '../context/AuthContext.tsx';
+import { useEffect, useState, useCallback } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { getAllSubmissions, submitData } from '../services/submissionService.ts';
+import { useAuth } from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
-import {type FieldConfig} from "../types/FieldConfig.ts";
-import {useColumnConfig} from "../hooks/useColumnConfig.ts";
+import { type FieldConfig } from "../types/FieldConfig.ts";
+import { useColumnConfig } from "../hooks/useColumnConfig.ts";
 
 export const DataSubmission = () => {
     type FormFieldValue = string | number | boolean;
@@ -14,11 +14,14 @@ export const DataSubmission = () => {
     const location = useLocation();
     const [activeTab, setActiveTab] = useState<Tabs>('submit');
     const [history, setHistory] = useState<any[]>([]);
-    const {data: config = []} = useColumnConfig()
+    const { data: config = [] } = useColumnConfig();
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [isDragging, setIsDragging] = useState(false);
-    const [validationErrors, setValidationErrors] = useState<{ row: string, message: string }[]>([]);
+    const [validationErrors, setValidationErrors] = useState<{ row: string; message: string }[]>([]);
     const [formData, setFormData] = useState<Record<string, FormFieldValue>>({});
+
+    // Filter state for Previous Submissions
+    const [filters, setFilters] = useState<{ field: string; operator: string; value: string }[]>([]);
 
     useEffect(() => {
         const params = new URLSearchParams(location.search);
@@ -30,45 +33,67 @@ export const DataSubmission = () => {
 
     const resetFormData = (columnConfig: FieldConfig[]) => {
         const formData = columnConfig.reduce<Record<string, FormFieldValue>>((form, c) => {
-            const key = c.key; // adjust to match your property key
+            const key = c.key;
 
             if (c.type === "numeric" || c.type === "integer") form[key] = 0;
             else if (c.type === "text") form[key] = "";
             else if (c.type === "boolean") form[key] = false;
-            else if (c.type === "date") form[key] = new Date().toISOString().split('T')[0]
-            else form[key] = ''
+            else if (c.type === "date") form[key] = new Date().toISOString().split('T')[0];
+            else form[key] = '';
 
             return form;
-        }, {})
-        setFormData(formData)
-    }
+        }, {});
+        setFormData(formData);
+    };
 
-    useEffect(()=>{
+    useEffect(() => {
         let isMounted = true;
 
-        async function loadFieldConfigAndResetFormData(){
-            try{
-                const filteredColumnConfig = config.filter(d=> d.isInForm);
-                if(isMounted) {
+        async function loadFieldConfigAndResetFormData() {
+            try {
+                const filteredColumnConfig = config.filter(d => d.isInForm);
+                if (isMounted) {
                     resetFormData(filteredColumnConfig);
                 }
             } catch (error) {
-                console.error("failed to fetch column config: ",error);
+                console.error("failed to fetch column config: ", error);
             }
         }
 
         loadFieldConfigAndResetFormData();
 
-        return () => {isMounted = false;};
+        return () => { isMounted = false; };
     }, []);
 
-    useEffect(() => {
-        if (activeTab === 'history' && user?.email) {
-            getAllSubmissions(user.email).then(data => {
-                setHistory(data);
-            });
+    // Fetch history records whenever activeTab is 'history', user exists, or filters change
+    const fetchHistory = useCallback(async () => {
+        if (activeTab === 'history') {
+            try {
+                // Pass submittedBy and filters without pagination
+                const response = await getAllSubmissions(filters);
+
+                // Set data array directly from response
+                setHistory(Array.isArray(response) ? response : response.data || []);
+            } catch (error) {
+                console.error('Error fetching submission history:', error);
+            }
         }
-    }, [activeTab, user?.email]);
+    }, [activeTab, filters]);
+
+    useEffect(() => {
+        fetchHistory();
+    }, [fetchHistory]);
+
+    // Filter helper methods
+    const addFilter = () => setFilters([...filters, { field: '', operator: '', value: '' }]);
+
+    const updateFilter = (index: number, key: string, value: string) => {
+        const newFilters = [...filters];
+        (newFilters[index] as any)[key] = value;
+        setFilters(newFilters);
+    };
+
+    const removeFilter = (index: number) => setFilters(filters.filter((_, i) => i !== index));
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
         const { name, value, type } = e.target;
@@ -85,14 +110,13 @@ export const DataSubmission = () => {
 
     const handleSubmit = async () => {
         try {
-            const newFormData= {
+            const newFormData = {
                 ...formData,
                 data_resource: "Form Submission"
-            }
+            };
             await submitData(newFormData, user?.email || 'Unknown');
             showToast("Data submitted successfully!");
-            // Reset form
-            resetFormData(config)
+            resetFormData(config);
         } catch (error) {
             console.error("Submission failed:", error);
             showModal({
@@ -146,7 +170,7 @@ export const DataSubmission = () => {
     const validateCSV = (text: string): { data: any[], errors: { row: string, message: string }[] } => {
         const lines = text.split('\n').map(l => l.trim()).filter(line => line !== '');
         const errors: { row: string, message: string }[] = [];
-        
+
         if (lines.length < 2) {
             errors.push({ row: 'System', message: 'File is empty or missing data rows.' });
             return { data: [], errors };
@@ -198,12 +222,12 @@ export const DataSubmission = () => {
                         else row[header] = num;
                     }
                 } else if (header === 'date') {
-                    if (!val) { 
-                        errors.push({ row: rowLabel, message: 'date cannot be empty.' }); 
-                        rowHasError = true; 
-                    } else if (!/^\d{2}\/\d{2}\/\d{4}$/.test(val)) { 
-                        errors.push({ row: rowLabel, message: `date must be in DD/MM/YYYY format (found "${val}").` }); 
-                        rowHasError = true; 
+                    if (!val) {
+                        errors.push({ row: rowLabel, message: 'date cannot be empty.' });
+                        rowHasError = true;
+                    } else if (!/^\d{2}\/\d{2}\/\d{4}$/.test(val)) {
+                        errors.push({ row: rowLabel, message: `date must be in DD/MM/YYYY format (found "${val}").` });
+                        rowHasError = true;
                     } else {
                         const [day, month, year] = val.split('/').map(Number);
                         const d = new Date(year, month - 1, day);
@@ -211,11 +235,10 @@ export const DataSubmission = () => {
                             errors.push({ row: rowLabel, message: `Invalid chronological date: "${val}".` });
                             rowHasError = true;
                         } else {
-                            // Convert to ISO YYYY-MM-DD for backend compatibility
                             row[header] = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                         }
                     }
-                } 
+                }
                 else if (header === 'main_disposal_method') {
                     if (!allowedMethods.includes(val)) { errors.push({ row: rowLabel, message: `Invalid main_disposal_method "${val}". Allowed: ${allowedMethods.join(', ')}.` }); rowHasError = true; }
                     else row[header] = val;
@@ -244,17 +267,10 @@ export const DataSubmission = () => {
             }
 
             try {
-                // Generate a unique batch ID for this upload
                 const batchId = `BATCH-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
 
-                /** TODO: EZRA this part might be too slow if each row is submitted in a single request
-                 * Can create new endpoint or modify the current one to adapt to submit multiple row
-                 * Can group request into multiple groups utk prevent request too big
-                 * aku research can max row utk a single group is 500-1000
-                */
-
                 for (const row of data) {
-                    await submitData({ ...row, data_resource: "Batch Upload", batch_id: batchId}, user?.email || 'Unknown');
+                    await submitData({ ...row, data_resource: "Batch Upload", batch_id: batchId }, user?.email || 'Unknown');
                 }
                 showToast(`Successfully uploaded batch with ${data.length} records!`);
                 handleRemoveFile();
@@ -280,7 +296,6 @@ export const DataSubmission = () => {
         transition: 'all 0.2s ease'
     });
 
-    // Define status styles in a helper outside the component body
     const getStatusStyles = (status: string): React.CSSProperties => {
         switch (status) {
             case 'Pending':
@@ -292,9 +307,8 @@ export const DataSubmission = () => {
             default:
                 return { backgroundColor: 'transparent', color: 'inherit' };
         }
-    }
+    };
 
-    // Define select option lists outside component body
     const COLLECTION_AREA_OPTIONS = [
         { value: "1st Residential College (Kolej Kediaman Tuanku Abdul Rahman)", label: "1st Residential College" },
         { value: "2nd Residential College (Kolej Kediaman Tuanku Bahiyah)", label: "2nd Residential College" },
@@ -350,8 +364,8 @@ export const DataSubmission = () => {
         type: string,
         formattedType: string,
         value: unknown,
-        formData: Record<string, unknown> = {},
-        handleChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void
+        handleChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void,
+        formData: Record<string, unknown> = {}
     ) {
         if (type === 'boolean') {
             return (
@@ -359,7 +373,6 @@ export const DataSubmission = () => {
                     name={key}
                     value={formData[key] === true ? 'true' : 'false'}
                     onChange={(e) => {
-                        // Create a synthetic-like object or call handleChange directly
                         const isTrue = e.target.value === 'true';
                         handleChange({
                             target: { name: key, value: isTrue }
@@ -418,25 +431,21 @@ export const DataSubmission = () => {
             {activeTab === 'submit' && (
                 <div className="form-grid">
                     <div className="form-box">
-                        {config.map(({key, label, type, formattedType, isInForm}) => {
+                        {config.map(({ key, label, type, formattedType, isInForm }) => {
                             if (!isInForm) return null;
-                            const value = formData[key]
-                            // 2. Map custom FieldConfig types to standard HTML input types
-
-                            // 3. MUST include 'return' and a top-level 'key' prop
+                            const value = formData[key];
                             return (
                                 <div key={key} className="form-group">
                                     <label className="form-label" style={{ color: '#000000' }}>
                                         {label}
                                     </label>
-                                    {renderFormField(key, type ?? '', formattedType ?? '', value, formData, handleChange)}
+                                    {renderFormField(key, type ?? '', formattedType ?? '', value, handleChange, formData)}
                                 </div>
                             );
                         })}
 
-
-                        <button 
-                            onClick={handleSubmit} 
+                        <button
+                            onClick={handleSubmit}
                             className="btn-action"
                             style={{ marginTop: '1rem' }}
                         >
@@ -448,11 +457,11 @@ export const DataSubmission = () => {
 
             {activeTab === 'upload' && (
                 <div style={{ textAlign: 'center' }}>
-                    <div 
-                        className={`upload-box ${isDragging ? 'dragging' : ''}`} 
-                        style={{ 
-                            width: '100%', 
-                            maxWidth: '600px', 
+                    <div
+                        className={`upload-box ${isDragging ? 'dragging' : ''}`}
+                        style={{
+                            width: '100%',
+                            maxWidth: '600px',
                             margin: '0 auto 1.5rem auto',
                             border: isDragging ? '2px dashed var(--sidebar-primary)' : '2px dashed var(--border)',
                             backgroundColor: isDragging ? 'var(--accent-bg)' : 'transparent',
@@ -466,11 +475,11 @@ export const DataSubmission = () => {
                         onDrop={handleDrop}
                         onClick={() => document.getElementById('file-upload')?.click()}
                     >
-                        <input 
-                            type="file" 
-                            id="file-upload" 
-                            accept=".csv" 
-                            style={{ display: 'none' }} 
+                        <input
+                            type="file"
+                            id="file-upload"
+                            accept=".csv"
+                            style={{ display: 'none' }}
                             onChange={handleFileSelect}
                         />
                         <div style={{ fontSize: '2.5rem', marginBottom: '1rem' }}></div>
@@ -482,8 +491,8 @@ export const DataSubmission = () => {
                         </p>
                     </div>
                     <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', alignItems: 'center' }}>
-                        <button 
-                            onClick={handleDownloadTemplate} 
+                        <button
+                            onClick={handleDownloadTemplate}
                             className="btn-action"
                             style={{ backgroundColor: '#ffffff', color: 'var(--sidebar-primary)', border: '1px solid var(--sidebar-primary)' }}
                         >
@@ -491,13 +500,13 @@ export const DataSubmission = () => {
                         </button>
                         {selectedFile && (
                             <div style={{ display: 'flex', gap: '0.75rem' }}>
-                                <button 
+                                <button
                                     className="btn-action"
                                     onClick={handleUpload}
                                 >
                                     Upload {selectedFile.name}
                                 </button>
-                                <button 
+                                <button
                                     className="btn-action"
                                     style={{ backgroundColor: '#fee2e2', color: '#991b1b', border: '1px solid #fee2e2' }}
                                     onClick={handleRemoveFile}
@@ -512,11 +521,11 @@ export const DataSubmission = () => {
                     </p>
 
                     {validationErrors.length > 0 && (
-                        <div style={{ 
-                            marginTop: '2rem', 
-                            textAlign: 'left', 
-                            backgroundColor: '#fff1f2', 
-                            border: '1px solid #fecdd3', 
+                        <div style={{
+                            marginTop: '2rem',
+                            textAlign: 'left',
+                            backgroundColor: '#fff1f2',
+                            border: '1px solid #fecdd3',
                             borderRadius: '0.5rem',
                             padding: '1.5rem',
                             maxWidth: '800px',
@@ -525,26 +534,26 @@ export const DataSubmission = () => {
                             <h4 style={{ color: '#991b1b', margin: '0 0 1rem 0', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                                 Validation Errors ({validationErrors.length})
                             </h4>
-                            <div style={{ 
-                                maxHeight: '300px', 
-                                overflowY: 'auto', 
+                            <div style={{
+                                maxHeight: '300px',
+                                overflowY: 'auto',
                                 fontSize: '0.9rem',
                                 color: '#7f1d1d'
                             }}>
                                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                                     <thead>
-                                        <tr style={{ textAlign: 'left', borderBottom: '1px solid #fecdd3' }}>
-                                            <th style={{ padding: '0.5rem' }}>Location</th>
-                                            <th style={{ padding: '0.5rem' }}>Error Description</th>
-                                        </tr>
+                                    <tr style={{ textAlign: 'left', borderBottom: '1px solid #fecdd3' }}>
+                                        <th style={{ padding: '0.5rem' }}>Location</th>
+                                        <th style={{ padding: '0.5rem' }}>Error Description</th>
+                                    </tr>
                                     </thead>
                                     <tbody>
-                                        {validationErrors.map((err, idx) => (
-                                            <tr key={idx} style={{ borderBottom: '1px solid #fff1f2' }}>
-                                                <td style={{ padding: '0.5rem', fontWeight: 600, verticalAlign: 'top', whiteSpace: 'nowrap' }}>{err.row}</td>
-                                                <td style={{ padding: '0.5rem' }}>{err.message}</td>
-                                            </tr>
-                                        ))}
+                                    {validationErrors.map((err, idx) => (
+                                        <tr key={idx} style={{ borderBottom: '1px solid #fff1f2' }}>
+                                            <td style={{ padding: '0.5rem', fontWeight: 600, verticalAlign: 'top', whiteSpace: 'nowrap' }}>{err.row}</td>
+                                            <td style={{ padding: '0.5rem' }}>{err.message}</td>
+                                        </tr>
+                                    ))}
                                     </tbody>
                                 </table>
                             </div>
@@ -557,16 +566,93 @@ export const DataSubmission = () => {
             )}
 
             {activeTab === 'history' && (
-                <table className="data-table">
-                    <thead>
+                <div>
+                    {/* Filtering Controls */}
+                    <div style={{ marginBottom: '1rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                        <button onClick={addFilter} className="btn-action btn-approve">Add Filter</button>
+                    </div>
+
+                    {filters.map((filter, index) => {
+                        const isDate = filter.field === 'date';
+                        return (
+                            <div key={index} style={{ marginBottom: '0.5rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                                <select
+                                    value={filter.field}
+                                    onChange={(e) => updateFilter(index, 'field', e.target.value)}
+                                    style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
+                                >
+                                    <option value="">Select Field</option>
+                                    <option value="status">Status</option>
+                                    <option value="data_resource">Submission Type</option>
+                                    <option value="date">Date</option>
+                                </select>
+
+                                {filter.field && isDate && (
+                                    <select
+                                        value={filter.operator}
+                                        onChange={(e) => updateFilter(index, 'operator', e.target.value)}
+                                        style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
+                                    >
+                                        <option value="">Select Operation</option>
+                                        <option value=">">After</option>
+                                        <option value="<">Before</option>
+                                        <option value="=">On</option>
+                                    </select>
+                                )}
+
+                                {filter.field && (!isDate || filter.operator) && (
+                                    filter.field === 'status' ? (
+                                        <select
+                                            value={filter.value}
+                                            onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                            style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
+                                        >
+                                            <option value="">Select Status</option>
+                                            <option value="Pending">Pending</option>
+                                            <option value="Approved">Approved</option>
+                                            <option value="Rejected">Rejected</option>
+                                        </select>
+                                    ) : filter.field === 'data_resource' ? (
+                                        <select
+                                            value={filter.value}
+                                            onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                            style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
+                                        >
+                                            <option value="">Select Type</option>
+                                            <option value="Form Submission">Form Submission</option>
+                                            <option value="Batch Upload">Batch Upload</option>
+                                        </select>
+                                    ) : (
+                                        <input
+                                            type={isDate ? 'date' : 'text'}
+                                            value={filter.value}
+                                            onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                            placeholder="Value"
+                                            style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
+                                        />
+                                    )
+                                )}
+
+                                <img
+                                    src="/circle-minus.png"
+                                    alt="Remove"
+                                    onClick={() => removeFilter(index)}
+                                    style={{ width: '1.5rem', height: '1.5rem', cursor: 'pointer', transition: 'filter 0.2s' }}
+                                />
+                            </div>
+                        );
+                    })}
+
+                    <table className="data-table">
+                        <thead>
                         <tr>
                             <th>Submission Type</th>
                             <th>Date</th>
                             <th>Status</th>
                             <th>Actions</th>
                         </tr>
-                    </thead>
-                    <tbody>
+                        </thead>
+                        <tbody>
                         {history.map((item, idx) => (
                             <tr key={item.batch_id || item.id || idx}>
                                 <td style={{ fontWeight: 500 }}>
@@ -578,19 +664,19 @@ export const DataSubmission = () => {
                                 </td>
                                 <td>{item.date}</td>
                                 <td>
-                                    <span style={{
-                                        padding: '0.25rem 0.5rem',
-                                        borderRadius: '0.25rem',
-                                        fontWeight: 500,
-                                        fontSize: '0.875rem',
-                                        ...getStatusStyles(item.status)
-                                    }}>
-    {item.status}
-</span>
+                                        <span style={{
+                                            padding: '0.25rem 0.5rem',
+                                            borderRadius: '0.25rem',
+                                            fontWeight: 500,
+                                            fontSize: '0.875rem',
+                                            ...getStatusStyles(item.status)
+                                        }}>
+                                            {item.status}
+                                        </span>
                                 </td>
                                 <td>
-                                    <Link 
-                                        to={item.is_batch ? `/view/batch/${item.batch_id}` : `/view/${item.id}`} 
+                                    <Link
+                                        to={item.is_batch ? `/view/batch/${item.batch_id}` : `/view/${item.id}`}
                                         className="btn-action"
                                     >
                                         View
@@ -598,8 +684,9 @@ export const DataSubmission = () => {
                                 </td>
                             </tr>
                         ))}
-                    </tbody>
-                </table>
+                        </tbody>
+                    </table>
+                </div>
             )}
         </div>
     );

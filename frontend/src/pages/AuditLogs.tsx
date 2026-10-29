@@ -7,6 +7,7 @@ import {
     auditLogAPIResponseListToAuditLogList,
     type AuditLogStatus
 } from "../types/AuditLog.ts";
+import type {Filter} from "../types/Filter.ts";
 
 export const AuditLogs = () => {
     const { showToast, showModal } = useNotification();
@@ -14,7 +15,7 @@ export const AuditLogs = () => {
     const [totalItems, setTotalItems] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
-    const [filters, setFilters] = useState<{ field: string; operator: string; value: string }[]>([]);
+    const [filters, setFilters] = useState<Filter[]>([]);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
 
@@ -433,7 +434,7 @@ export const AuditLogs = () => {
                         })}
                     </div>
                     <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage >= totalPages || totalPages === 0} className="btn-action">Next</button>
-                    <select value={pageSize} onChange={(e) => { setPageSize(parseInt(e.target.value)); setCurrentPage(1); }} style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem' }}>
+                    <select value={pageSize} onChange={(e) => { setPageSize(Number.parseInt(e.target.value)); setCurrentPage(1); }} style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem' }}>
                         <option value={10}>10</option>
                         <option value={25}>25</option>
                         <option value={50}>50</option>

@@ -1,0 +1,46 @@
+@startmindmap
+* AuditService Test Coverage (TC-01–24)
+** logAction (TC-01–10)
+*** Insert contract excludes id; result includes generated id (TC-01–02)
+**** Transaction supplied -> Drizzle only, returning inserted row
+**** No transaction -> Supabase insert/select/single
+*** Status policy across all declared action types (TC-03)
+**** DELETE and DROP COLUMN -> PENDING RESTORE
+**** INSERT, UPDATE, ADD COLUMN and RESTORE -> INFO LOG
+*** Preserve metadata and batch IDs (TC-04)
+**** Transaction path serializes record ID arrays
+**** Supabase path preserves record ID arrays
+*** Transactional rejection propagates; no Supabase fallback (TC-05)
+*** Empty/missing returned transaction row rejects (TC-06)
+*** Supabase returned error and query rejection propagate (TC-07)
+*** Supabase null data without error currently resolves null (TC-08)
+*** Caller entry status is mutated to derived status (TC-09)
+*** Missing metadata becomes null; missing record ID passes through (TC-10)
+** getLogs (TC-11–13)
+*** Select audit_logs with exact count; order newest first (TC-11)
+*** Apply exact status filter, partial text filter and pagination range (TC-11)
+*** Omitted filters/pagination are accepted; null count becomes zero (TC-12)
+*** Query error propagates (TC-13)
+** restoreRecords (TC-14–16)
+*** Recovery fetch error, null data, or empty data -> reject (TC-14)
+*** Success strips deleted_at/delete_log_id from restored insert (TC-15)
+*** Transaction deletes recovery rows, marks source audit RESTORED,
+**** and creates RESTORE audit entry with serialized batch IDs (TC-15)
+*** Transaction rejection propagates (TC-16)
+** restoreColumn (TC-17–19)
+*** Column fetch error propagates without transaction (TC-17)
+*** Inactive column is activated, source log RESTORED, RESTORE audit inserted (TC-18)
+*** Already-active column logs ERROR but continues transaction (TC-18)
+*** Transaction rejection propagates (TC-19)
+** deleteRecordsPermanently (TC-20–21)
+*** Parse record IDs from arrays and JSON arrays
+*** Malformed bracketed string falls back to stripped value
+*** Plain strings trim whitespace; null/empty values become empty list (TC-20)
+*** Delete recovery rows and mark audit log EXPIRED (TC-20)
+*** Audit lookup and transaction failures propagate (TC-21)
+** deleteColumnPermanently (TC-22–24)
+*** Audit lookup -> label; column lookup -> database column name
+*** Drop allowed column and mark audit log EXPIRED transactionally (TC-22)
+*** Either lookup error propagates before transaction (TC-23)
+*** Transaction failure propagates (TC-24)
+@endmindmap

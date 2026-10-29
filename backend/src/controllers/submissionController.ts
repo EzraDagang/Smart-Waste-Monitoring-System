@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import submissionServices from "../services/submissionService.js";
+import type {Filter} from "../utils/filter.js";
 
 export const updateStatus = async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -30,9 +31,21 @@ export const submitData = async (req: Request, res: Response, next: NextFunction
 
 export const getAllSubmissions = async (req: Request, res: Response, next: NextFunction) => {
     try {
-        const { submitted_by } = req.query;
+        const performedBy = (req.user?.email) || 'System';
+        const page = req.query.page ? Number.parseInt(req.query.page as string) : undefined;
+        const pageSize = req.query.pageSize ? Number.parseInt(req.query.pageSize as string) : undefined;
 
-        const submissions = await submissionServices.getAllSubmissions(submitted_by as string);
+        let filters: Filter[] | undefined;
+        if (req.query.filters) {
+            try {
+                filters = JSON.parse(req.query.filters as string);
+            } catch {
+                return res.status(400).json({ message: "Invalid filters format." });
+            }
+        }
+
+
+        const submissions = await submissionServices.getAllSubmissions(page, pageSize, filters, performedBy);
 
         res.status(200).json(submissions);
     } catch (error: any) {

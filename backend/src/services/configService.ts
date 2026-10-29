@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "../config/supabase.js";
+import { supabaseClient } from "../config/databaseConnection.js";
 import {LogLevels, logService} from "../utils/logger.js";
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
@@ -8,7 +8,7 @@ const log = (method: string, level: LogLevels, message: string, data?: any) => {
 class ConfigService {
     async getConfig(key: string) {
         log('getConfig', LogLevels.DEBUG, `Fetching config for key: ${key}`);
-        const { data, error } = await supabaseAdmin
+        const { data, error } = await supabaseClient
             .from('config')
             .select('config_value')
             .eq('config_key', key)
@@ -24,7 +24,7 @@ class ConfigService {
     async updateConfig(key: string, value: any) {
         log('updateConfig', LogLevels.DEBUG, `Updating config for key: ${key}`);
 
-        const { error } = await supabaseAdmin
+        const { error } = await supabaseClient
             .from('config')
             .upsert(
                 { config_key: key, config_value: value },
@@ -42,7 +42,7 @@ class ConfigService {
 
     async getColumnConfig(){
         log('getColumnConfig', LogLevels.DEBUG, `Getting all column configurations`);
-        const { data, error } = await supabaseAdmin
+        const { data, error } = await supabaseClient
             .from("waste_columns")
             .select("*")
             .eq("is_active", true)
@@ -58,7 +58,7 @@ class ConfigService {
 
     async toggleFormConfig(colName: string){
         log('toggleFormConfig', LogLevels.DEBUG, `toggling the config for column: ` + colName);
-        const { data, error } = await supabaseAdmin.rpc("toggle_field_is_in_form", {
+        const { data, error } = await supabaseClient.rpc("toggle_field_is_in_form", {
             col_name: colName
         })
 

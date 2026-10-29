@@ -1,62 +1,32 @@
-import {supabaseAdmin} from "../config/supabase.js";
+import {supabaseClient, db} from "../config/databaseConnection.js";
+import { and, eq, getTableColumns, sql } from "drizzle-orm";
+import { wasteColumns, wasteSubmissions } from "../db/schema.js";
 import AuditService from "./auditService.js";
 import type {WasteSubmission} from "../types/wasteSubmission.js";
 import {LogLevels, logService} from "../utils/logger.js";
 import AIService from "./AIService.js";
 import {ApplicationError} from "../utils/applicationError.js";
 import submissionAnomalyService from "./submissionAnomalyService.js";
+import {applyFilters, type Filter} from "../utils/filter.js";
+import {applyPagination, type PaginatedData} from "../utils/pagination.js";
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
-    logService("DataManagementService",method, level, message, data)
+    logService("DataManagementService", method, level, message, data)
 };
 
 class DataManagementService {
-    async getAllData(page?: number, pageSize?: number, filters?: { field: string, operator: string, value: any }[]) {
+    async getAllData(page?: number, pageSize?: number, filters?: Filter[]) {
         log('getAllData', LogLevels.DEBUG, `Fetching approved data ${page ? '(Page: ' + page + ', Size: ' + pageSize + ')' : 'all'}`);
         
-        let query = supabaseAdmin
+        let query = supabaseClient
             .from('waste_submissions')
             .select('*', { count: 'exact' })
             .eq('status', 'Approved')
             .order('date', { ascending: false });
 
-        if (filters && filters.length > 0) {
-            filters.forEach(f => {
-                if (!f.field || !f.value) return;
-                
-                // Handle ID field separately for exact match (UUID compatibility)
-                if (f.field === 'id') {
-                    query = query.eq('id', f.value);
-                    return;
-                }
+        query = applyFilters(query, filters)
 
-                // Determine if it's a numeric field or text field to apply correct Supabase filter
-                const isComparable = !!f.operator;
-                
-                if (isComparable) {
-                    if (f.operator === '>') query = query.gt(f.field, f.value);
-                    else if (f.operator === '<') query = query.lt(f.field, f.value);
-                    else if (f.operator === '=') query = query.eq(f.field, f.value);
-                } else if (f.field === 'date') {
-                    if (f.operator === '>') query = query.gt('date', f.value);
-                    else if (f.operator === '<') query = query.lt('date', f.value);
-                    else if (f.operator === '=') query = query.eq('date', f.value);
-                } else if(f.value=="true" || f.value == "false"){
-                    const isTrue = f.value == "true";
-                    query = query.eq(f.field, isTrue);
-                }
-                else {
-                    // For other text fields, we use partial match (ilike)
-                    query = query.ilike(f.field, `%${f.value}%`);
-                }
-            });
-        }
-
-        if (page !== undefined && pageSize !== undefined) {
-            const from = (page - 1) * pageSize;
-            const to = from + pageSize - 1;
-            query = query.range(from, to);
-        }
+        query = applyPagination(query, page, pageSize);
 
         const { data, error, count } = await query;
         
@@ -65,11 +35,19 @@ class DataManagementService {
             throw error;
         }
         log('getAllData', LogLevels.DEBUG, 'Successfully fetched data', { count: data?.length, total: count });
-        return { data, total: count || 0 };
+        return {data, total: count || 0 } as PaginatedData<WasteSubmission>;
     }
 
     async addData(newData: WasteSubmission | WasteSubmission[] , performedBy: string = 'System') {
         const dataArray = Array.isArray(newData) ? newData : [newData];
+
+        if (dataArray.length === 0) {
+            throw new ApplicationError(
+                "VALIDATION_ERROR",
+                "At least one submission is required",
+                400
+            );
+        }
 
         const processedData = dataArray.map((data) => ({
             ...data,
@@ -78,29 +56,82 @@ class DataManagementService {
         }));
 
         log('addData', LogLevels.DEBUG, 'Adding new data', JSON.stringify(processedData));
-        const { data: insertedData, error: insertError } = await supabaseAdmin
-            .from('waste_submissions')
-            .insert(processedData)
-            .select()
-        if (insertError) {
-            const appError = ApplicationError.fromCaughtError(insertError, "Unexpected error occurred when inserting data")
-            log('addData', LogLevels.ERROR, 'Error inserting data', appError);
-            throw appError;
-        }
-        const ids = insertedData.map(d => d.id);
-        await AuditService.logAction({
-            performed_by: performedBy,
-            action_type: 'INSERT',
-            record_id: ids
-        });
-        log('addData', LogLevels.DEBUG, 'Successfully added data', { id: insertedData[0].id });
 
+        // Transaction: insert data + audit log atomically
+        const insertedData = await db.transaction(async (tx) => {
+            // Preserve every supplied field, including fields present only in later rows.
+            const columns = [...new Set(processedData.flatMap(record => Object.keys(record)))];
+            const schemaColumns = new Set(
+                Object.values(getTableColumns(wasteSubmissions)).map(column => column.name)
+            );
+            const dynamicColumns = columns.filter(column => !schemaColumns.has(column));
+
+            // Dynamic columns are not represented by the static Drizzle schema.
+            // Validate their physical names using the same table resolution as the INSERT.
+            if (dynamicColumns.length > 0) {
+                const columnRows = await tx.execute(sql`
+                    SELECT attname AS column_name
+                    FROM pg_catalog.pg_attribute
+                    WHERE attrelid = 'waste_submissions'::regclass
+                      AND attnum > 0
+                      AND NOT attisdropped
+                      AND attname IN (${sql.join(dynamicColumns.map(column => sql`${column}`), sql`, `)})
+                `);
+                const validColumns = new Set(
+                    (columnRows as unknown as { column_name: string }[]).map(column => column.column_name)
+                );
+                const unknownColumns = dynamicColumns.filter(column => !validColumns.has(column));
+                if (unknownColumns.length > 0) {
+                    throw new ApplicationError(
+                        "VALIDATION_ERROR",
+                        `Unknown submission columns: ${unknownColumns.join(', ')}`,
+                        400
+                    );
+                }
+            }
+
+            const columnList = sql.join(columns.map(column => sql.identifier(column)), sql`, `);
+            const valueRows = processedData.map((record) => {
+                const rowValues = columns.map(column => {
+                    const value = (record as Record<string, unknown>)[column];
+                    // Omitted/undefined fields use database defaults; explicit null stays null.
+                    return value === undefined ? sql`DEFAULT` : sql`${value}`;
+                });
+                return sql`(${sql.join(rowValues, sql`, `)})`;
+            });
+
+            const result = await tx.execute(sql`
+                INSERT INTO waste_submissions (${columnList})
+                VALUES ${sql.join(valueRows, sql`, `)}
+                RETURNING *
+            `);
+
+            const inserted = result as unknown as Record<string, any>[];
+
+            if (!inserted || inserted.length === 0) {
+                throw new ApplicationError("INSERT_FAILED", "Unexpected error occurred when inserting data", 500);
+            }
+
+            // 2. Insert audit log within the same transaction
+            const ids = inserted.map((d: any) => d.id);
+            await AuditService.logAction({
+                performed_by: performedBy,
+                action_type: 'INSERT',
+                record_id: ids
+            }, tx);
+
+            return inserted;
+        });
+
+        log('addData', LogLevels.DEBUG, 'Successfully added data', { id: insertedData[0]?.id });
+
+        // AI analysis and anomaly inserts are intentionally OUTSIDE the transaction
         const analyzationResult = await AIService.analyzeData(insertedData);
         for (const d of insertedData) {
-            const r = analyzationResult.find(a => a.id === d.id);
-            if (r && r.is_anomaly) {
-                d.is_anomaly = true;
-                d.anomaly_reason = r.anomalies.map(a => a.reason).join(', ');
+            const r = analyzationResult.find((a: any) => a.id === d.id);
+            if (r?.is_anomaly) {
+                (d as any).is_anomaly = true;
+                (d as any).anomaly_reason = r.anomalies.map((a: any) => a.reason).join(', ');
                 log('addData', LogLevels.WARN, `Anomaly detected for record ${d.id}`, { anomalies: r.anomalies });
 
                 for (const anomaly of r.anomalies) {
@@ -119,238 +150,243 @@ class DataManagementService {
 
     async updateData(id: string, updatedData: Partial<WasteSubmission>, performedBy: string = 'System') {
         log('updateData', LogLevels.DEBUG, `Updating data for id: ${id}`, updatedData);
-        // Fetch old data for audit log
-        const { data: oldData } = await supabaseAdmin
-            .from('waste_submissions')
-            .select('*')
-            .eq('id', id)
-            .single();
-        updatedData.updated_at = new Date()
-        const { data, error } = await supabaseAdmin
-            .from('waste_submissions')
-            .update(updatedData)
-            .eq('id', id)
-            .select();
-        if (error) {
-            log('updateData', LogLevels.ERROR, `Error updating data for id: ${id}`, error);
-            throw error;
+
+        // 1. Fetch old data (outside TX)
+        const oldResult = await db.execute(sql`
+            SELECT * FROM waste_submissions WHERE id = ${id} LIMIT 1
+        `);
+        const oldData = (oldResult as unknown as Record<string, any>[])[0];
+
+        if (!oldData) {
+            throw new ApplicationError("NOT_FOUND", "Record not found", 404);
         }
 
-        // Construct old_data and new_data for audit log with changed fields only
-        const oldDataForAudit: any = {};
-        const newDataForAudit: any = {};
-        
+        // Build updatePayload & sanitize values
+        const updatePayload: any = { updated_at: new Date().toISOString() };
+        const changedKeys: string[] = [];
+
         for (const key in updatedData) {
-            const typedKey = key as keyof WasteSubmission;
-
-
-            // Only compare and log if the value actually changed
-            if (oldData[typedKey] !== updatedData[typedKey] && typedKey!="updated_at") {
-                const {data , error}= await supabaseAdmin
-                    .from("waste_columns")
-                    .select('label')
-                    .eq('column_name', typedKey)
-                    .single()
-                if (error) {
-                    log('updateData', LogLevels.ERROR, `Error fetching column label: ${key}`, error);
-                    throw error;
-                }
-                oldDataForAudit[data.label] = oldData[typedKey];
-                newDataForAudit[data.label] = updatedData[typedKey];
+            if (key === 'id' || key === 'created_at' || key === 'updated_at') continue;
+            if (oldData[key] !== (updatedData as any)[key]) {
+                updatePayload[key] = (updatedData as any)[key];
+                changedKeys.push(key);
             }
         }
 
-        // Only log if there were actual changes
-        if (Object.keys(oldDataForAudit).length > 0) {
+        if (changedKeys.length === 0) {
+            log('updateData', LogLevels.DEBUG, `No changes detected for id: ${id}, skipping update`);
+            return oldData;
+        }
+
+
+        const labelsResult = await db.execute(sql`
+            SELECT column_name, label 
+            FROM waste_columns 
+            WHERE column_name IN ${changedKeys}
+        `);
+
+        const labelRows = (labelsResult as unknown as Record<string, any>[]) || [];
+        const labelMap = new Map(labelRows.map(row => [row.column_name, row.label]));
+
+        // 3. Construct audit data objects containing ONLY changed fields
+        const oldDataForAudit: Record<string, any> = {};
+        const newDataForAudit: Record<string, any> = {};
+
+        for (const key of changedKeys) {
+            const label = labelMap.get(key) || key;
+            oldDataForAudit[label] = oldData[key] ?? null;
+            newDataForAudit[label] = updatePayload[key] ?? null;
+        }
+
+        // 3. Keep ONLY atomic mutations inside the transaction (2 queries total)
+        const result = await db.transaction(async (tx) => {
+            const updateKeys = Object.keys(updatePayload);
+
+            const setClause = sql.join(
+                updateKeys.map(key => {
+                    const column = sql.raw(`"${key}"`);
+                    return sql`${column} = ${updatePayload[key]}`;
+                }),
+                sql`, `
+            );
+
+            const updateResult = await tx.execute(sql`
+            UPDATE waste_submissions
+            SET ${setClause}
+            WHERE id = ${id}
+            RETURNING *
+        `);
+
+            const updated = (updateResult as unknown as Record<string, any>[])[0];
+
+            if (!updated) {
+                throw new ApplicationError("UPDATE_FAILED", `Error updating data for id: ${id}`, 500);
+            }
+
+            // Single audit log insert
             await AuditService.logAction({
                 performed_by: performedBy,
                 action_type: 'UPDATE',
                 record_id: id,
                 old_data: oldDataForAudit,
                 new_data: newDataForAudit
-            });
-        }
+            }, tx);
+
+            return updated;
+        });
+
         log('updateData', LogLevels.DEBUG, `Successfully updated data for id: ${id}`);
-        return data ? data[0] : null;
+        return result;
     }
 
     async addColumn(colLabel: string, colType: string, defaultVal: string, performedBy: string){
-        //Change the label to appropiate formate for db column name
         const toSnakeCase = (colLabel: string) => {
             return colLabel
                 .trim()
-                .replace(/([a-z0-9])([A-Z])/g, '$1_$2') // Handle camelCase / PascalCase
-                .replace(/[\s\-_]+/g, '_')               // Replace spaces, hyphens, existing underscores
-                .replace(/[^\w]/g, '')                   // Remove non-word characters
+                .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+                .replace(/[\s\-_]+/g, '_')
+                .replace(/[^\w]/g, '')
                 .toLowerCase();
         }
 
         const colName = toSnakeCase(colLabel);
+        const defaultValueFormatted = defaultVal?.trim() ? defaultVal : null; // Fixes $3
 
-        const {error} = await supabaseAdmin.rpc("add_waste_data_column", {
-            col_name: colName,
-            col_type: colType,
-            default_val: defaultVal,
-            col_label: colLabel
-        })
+        // Check (outside transaction) for an inactive column with the same label
+        const inactiveColumn = await db.select()
+            .from(wasteColumns)
+            .where(and(
+                eq(wasteColumns.label, colLabel),
+                eq(wasteColumns.isActive, false)
+            ))
+            .limit(1);
 
-        //Handle error when a deleted but recoverable column is trying to be added
-        const handleAddColumnError = async (err: any) => {
-
-            const errorCode = err.code || err.cause?.code;
-            //pass the error for wrong error code
-            if(errorCode!="23505")
-                throw err
-
-            const {data, error} = await supabaseAdmin
-                .from("waste_columns")
-                .select()
-                .eq("column_name", colName)
-                .single()
-
-            if(error){
-                log("handleAddColumnError", LogLevels.WARN, "Failed to fetch existing column")
-                throw err
-            }
-
-            //pass error if the data is currently column is stil active
-            if(data.is_active)
-                throw err
-
-            throw new ApplicationError("VALIDATION_ERROR", "Column with the same name is recoverable", 400)
+        if (inactiveColumn.length > 0) {
+            throw new ApplicationError("VALIDATION_ERROR", "A column with the same name is recoverable", 400);
         }
 
-        if(error){
-            log("addColumn", LogLevels.ERROR, "Failed to add a new column with name: " + colName + ", type: " + colType, error);
-            await handleAddColumnError(error)
-        }
+        // Transaction: RPC + audit log atomically
+        await db.transaction(async (tx) => {
+            // 1. Call RPC to add column
+            await tx.execute(sql`
+                SELECT add_waste_data_column(
+                    ${colName}::text,
+                    ${colType}::text,
+                    ${defaultValueFormatted}::text,
+                    ${colLabel}::text
+                )
+            `);
+
+            // 2. Insert audit log within the same transaction
+            await AuditService.logAction({
+                performed_by: performedBy,
+                action_type: 'ADD COLUMN',
+                record_id: colLabel
+            }, tx);
+        });
 
         log("addColumn", LogLevels.INFO, "Successfully added a new column with name: " + colName + ", type: " + colType)
-
-        await AuditService.logAction({
-            performed_by: performedBy,
-            action_type: 'ADD COLUMN',
-            new_data: { column_name: colName, column_type: colType }
-        });
     }
 
     async dropAllowedColumn(colName: string, performedBy: string){
+        // Transaction: update column + audit log atomically
+        await db.transaction(async (tx) => {
+            // 1. Deactivate the column
+            const result = await tx.update(wasteColumns)
+                .set({ isActive: false, deactivatedAt: new Date() })
+                .where(sql`${wasteColumns.columnName} = ${colName}`)
+                .returning({ label: wasteColumns.label });
 
-        const {data, error} = await supabaseAdmin
-            .from("waste_columns")
-            .update({
-                is_active: false,
-                deactivated_at: new Date()
-            })
-            .eq('column_name', colName)
-            .select('label')
-            .single()
+            if (!result || result.length === 0) {
+                throw new ApplicationError("NOT_FOUND", `Column with name: ${colName} not found`, 404);
+            }
 
-        if(error){
-            log("dropAllowedColumn", LogLevels.ERROR, "Failed to drop a column with name: " + colName);
-            throw error
-        }
+            // 2. Insert audit log within the same transaction
+            await AuditService.logAction({
+                performed_by: performedBy,
+                action_type: 'DROP COLUMN',
+                record_id: result[0]?.label ?? ''
+            }, tx);
+        });
 
         log("dropAllowedColumn", LogLevels.INFO, "Successfully dropped a column with name: " + colName);
-
-        await AuditService.logAction({
-            performed_by: performedBy,
-            action_type: 'DROP COLUMN',
-            record_id: data.label
-        });
     }
 
     async deleteData(id: string, performedBy: string = 'System') {
         log('deleteData', LogLevels.DEBUG, `Deleting data for id: ${id}`);
 
-        // 1. Fetch item to be deleted
-        const { data: itemToDelete, error: fetchError } = await supabaseAdmin
-            .from('waste_submissions')
-            .select('*')
-            .eq('id', id)
-            .single();
-        if (fetchError || !itemToDelete) {
-            log('deleteData', LogLevels.ERROR, `Error fetching item to delete for id: ${id}`, fetchError);
-            throw fetchError || new Error('Item not found');
-        }
+        // Delete, audit and recovery copy either all commit or all roll back.
+        await db.transaction(async (tx) => {
+            const deletedRows = await tx.execute(sql`
+                DELETE FROM waste_submissions WHERE id = ${id}
+                RETURNING *
+            `);
+            const itemToDelete = (deletedRows as unknown as Record<string, any>[])[0];
 
-        const auditLog = await AuditService.logAction({
-            performed_by: performedBy,
-            action_type: 'DELETE',
-            record_id: id
+            if (!itemToDelete) {
+                throw new ApplicationError("NOT_FOUND", "Item not found", 404);
+            }
+
+            const auditLog = await AuditService.logAction({
+                performed_by: performedBy,
+                action_type: 'DELETE',
+                record_id: itemToDelete.id,
+            }, tx);
+
+            const recoveryColumns = Object.keys(itemToDelete);
+            const recoveryColumnList = sql.join(recoveryColumns.map(column => sql.identifier(column)), sql`, `);
+            const recoveryValues = recoveryColumns.map(column => sql`${itemToDelete[column]}`);
+
+            await tx.execute(sql`
+                INSERT INTO waste_submissions_recovery (${recoveryColumnList}, delete_log_id)
+                VALUES (${sql.join(recoveryValues, sql`, `)}, ${auditLog.id})
+            `);
+
         });
-
-        // 2. Insert into recovery table
-        const { error: recoveryError } = await supabaseAdmin
-            .from('waste_submissions_recovery')
-            .insert([{...itemToDelete, delete_log_id: auditLog.id}]);
-
-        if (recoveryError) {
-            log('deleteData', LogLevels.ERROR, `Error moving data to recovery for id: ${id}`, recoveryError);
-            throw recoveryError;
-        }
-
-        // 3. Delete from main table
-        const { error: deleteError } = await supabaseAdmin
-            .from('waste_submissions')
-            .delete()
-            .eq('id', id);
-        if (deleteError) {
-            log('deleteData', LogLevels.ERROR, `Error deleting data for id: ${id}`, deleteError);
-            throw deleteError;
-        }
-
-        // 4. Log action
 
         log('deleteData', LogLevels.DEBUG, `Successfully deleted data for id: ${id}`);
         return true;
     }
-    
+
     async deleteMultipleData(ids: string[], performedBy: string = 'System') {
-        log('deleteMultipleData', LogLevels.DEBUG, `Deleting data for ids: ${ids.join(', ')}`);
-        
-        // 1. Fetch items to be deleted
-        const { data: itemsToDelete, error: fetchError } = await supabaseAdmin
-            .from('waste_submissions')
-            .select('*')
-            .in('id', ids);
-        if (fetchError) {
-            log('deleteMultipleData', LogLevels.ERROR, `Error fetching items to delete for ids: ${ids.join(', ')}`, fetchError);
-            throw fetchError;
+        if (!ids || ids.length === 0) {
+            log('deleteMultipleData', LogLevels.DEBUG, 'Empty ids array provided, skipping deletion');
+            return true;
         }
 
-        // 4. Log action
-        const auditLog = await AuditService.logAction({
-            performed_by: performedBy,
-            action_type: 'DELETE',
-            record_id: ids
+        log('deleteMultipleData', LogLevels.DEBUG, `Deleting data for ids: ${ids.join(', ')}`);
+
+        await db.transaction(async (tx) => {
+            const deletedRows = await tx.execute(sql`
+                DELETE FROM waste_submissions
+                WHERE id IN (${sql.join(ids.map(id => sql`${id}`), sql`, `)})
+                RETURNING *
+            `);
+            const itemsToDelete = deletedRows as unknown as Record<string, any>[];
+
+            if (itemsToDelete.length === 0) {
+                throw new ApplicationError("NOT_FOUND", "No items found to delete", 404);
+            }
+
+            const auditLog = await AuditService.logAction({
+                performed_by: performedBy,
+                action_type: 'DELETE',
+                record_id: itemsToDelete.map(item => item.id),
+            }, tx);
+
+            for (const item of itemsToDelete) {
+                const recoveryColumns = Object.keys(item);
+                const recoveryColumnList = sql.join(recoveryColumns.map(column => sql.identifier(column)), sql`, `);
+                const recoveryValues = recoveryColumns.map(column => sql`${item[column]}`);
+
+                await tx.execute(sql`
+                    INSERT INTO waste_submissions_recovery (${recoveryColumnList}, delete_log_id)
+                    VALUES (${sql.join(recoveryValues, sql`, `)}, ${auditLog.id})
+                `);
+            }
+
         });
 
-
-        //insert delete log id to the items to delete
-        itemsToDelete.forEach(item => item.delete_log_id = auditLog.id)
-
-        // 2. Insert into recovery table
-        if (itemsToDelete && itemsToDelete.length > 0) {
-            const { error: recoveryError } = await supabaseAdmin
-                .from('waste_submissions_recovery')
-                .insert(itemsToDelete);
-            if (recoveryError) {
-                log('deleteMultipleData', LogLevels.ERROR, `Error moving data to recovery for ids: ${ids.join(', ')}`, recoveryError);
-                throw recoveryError;
-            }
-        }
-
-        // 3. Delete from main table
-        const { error: deleteError } = await supabaseAdmin
-            .from('waste_submissions')
-            .delete()
-            .in('id', ids);
-        if (deleteError) {
-            log('deleteMultipleData', LogLevels.ERROR, `Error deleting data for ids: ${ids.join(', ')}`, deleteError);
-            throw deleteError;
-        }
-        
         log('deleteMultipleData', LogLevels.DEBUG, `Successfully deleted data for ids: ${ids.join(', ')}`);
         return true;
     }
@@ -358,7 +394,7 @@ class DataManagementService {
     async getSummaryByYear(year: string) {
         log('getSummaryByYear', LogLevels.DEBUG, `Generating summary for year: ${year}`);
         
-        const { data, error } = await supabaseAdmin
+        const { data, error } = await supabaseClient
             .from('waste_submissions')
             .select('*')
             .eq('status', 'Approved')
@@ -406,33 +442,33 @@ class DataManagementService {
             // @ts-ignore
             if (summary[key]) {
                 // @ts-ignore
-                summary[key].foodWaste += (parseFloat(entry.food_waste_compost_open_air) || 0) +
-                                         (parseFloat(entry.food_waste_anaerobic_digestion) || 0);
+                summary[key].foodWaste += (Number.parseFloat(entry.food_waste_compost_open_air) || 0) +
+                                         (Number.parseFloat(entry.food_waste_anaerobic_digestion) || 0);
                 // @ts-ignore
-                summary[key].greenWaste += (parseFloat(entry.green_waste_compost_open_air) || 0) +
-                                          (parseFloat(entry.dry_waste_landscape) || 0);
+                summary[key].greenWaste += (Number.parseFloat(entry.green_waste_compost_open_air) || 0) +
+                                          (Number.parseFloat(entry.dry_waste_landscape) || 0);
                 // @ts-ignore
-                summary[key].textileWaste += parseFloat(entry.textile_waste_recycled_reused) || 0;
+                summary[key].textileWaste += Number.parseFloat(entry.textile_waste_recycled_reused) || 0;
                 // @ts-ignore
-                summary[key].recyclables += parseFloat(entry.waste_separated_collected) || 0;
+                summary[key].recyclables += Number.parseFloat(entry.waste_separated_collected) || 0;
                 
                 // New metrics
                 // @ts-ignore
-                summary[key].wetWaste += parseFloat(entry.wet_waste_mix) || 0;
+                summary[key].wetWaste += Number.parseFloat(entry.wet_waste_mix) || 0;
                 // @ts-ignore
-                summary[key].dryWaste += parseFloat(entry.dry_waste_landscape) || 0;
+                summary[key].dryWaste += Number.parseFloat(entry.dry_waste_landscape) || 0;
                 // @ts-ignore
-                summary[key].wasteComposted += parseFloat(entry.waste_composted) || 0;
+                summary[key].wasteComposted += Number.parseFloat(entry.waste_composted) || 0;
                 // @ts-ignore
-                summary[key].wasteToLandfill += parseFloat(entry.waste_to_landfill) || 0;
+                summary[key].wasteToLandfill += Number.parseFloat(entry.waste_to_landfill) || 0;
 
                 // Tab 2 Specific fields
                 // @ts-ignore
-                summary[key].greenWasteOpenAir += parseFloat(entry.green_waste_compost_open_air) || 0;
+                summary[key].greenWasteOpenAir += Number.parseFloat(entry.green_waste_compost_open_air) || 0;
                 // @ts-ignore
-                summary[key].foodWasteAnaerobic += parseFloat(entry.food_waste_anaerobic_digestion) || 0;
+                summary[key].foodWasteAnaerobic += Number.parseFloat(entry.food_waste_anaerobic_digestion) || 0;
                 // @ts-ignore
-                summary[key].foodWasteOpenAir += parseFloat(entry.food_waste_compost_open_air) || 0;
+                summary[key].foodWasteOpenAir += Number.parseFloat(entry.food_waste_compost_open_air) || 0;
             }
         });
 

@@ -42,27 +42,47 @@ export class ApplicationError extends Error {
      * Factory 2: Converts caught database errors (Postgres, Supabase), network errors, or strings into an ApplicationError
      */
     static fromCaughtError(error: any, defaultMsg: string): ApplicationError {
-        logService("utils/applicationError", "fromCaughtError", LogLevels.DEBUG, "An error is being converted", error);
-        // If it's already an ApplicationError, return it directly
         if (error instanceof ApplicationError) {
             return error;
         }
 
-        // Direct string passed
-        if (typeof error === 'string') {
-            return new ApplicationError("INTERNAL_ERROR", error, 400);
-        }
-
+        // 2. Early string / null checks
         if (!error) {
             return new ApplicationError("INTERNAL_ERROR", defaultMsg, 500);
         }
 
+        if (typeof error === 'string') {
+            return new ApplicationError("INTERNAL_ERROR", error, 400);
+        }
+
+        // 3. Extract error code across Drizzle, node-postgres, postgres.js, and Supabase wrappers
+        const errorCode =
+            error.code ||
+            error.cause?.code ||
+            error.originalError?.code ||
+            error.cause?.originalError?.code;
+
+        // Safe logging object preserving non-enumerable Error details
+        const logDetails = {
+            name: error.name,
+            message: error.message,
+            code: errorCode,
+            detail: error.detail || error.cause?.detail,
+            constraint: error.constraint || error.cause?.constraint_name || error.cause?.constraint,
+            cause: error.cause
+        };
+
+        logService(
+            "utils/applicationError",
+            "fromCaughtError",
+            LogLevels.DEBUG,
+            "An error is being converted",
+            JSON.stringify(logDetails, null, 2)
+        );
+
         let errorType = "INTERNAL_ERROR";
         let message = error.details || error.message || defaultMsg;
-        let statusCode = 500;
-
-        // Grab the code from Postgres, standard Node errors, or database wrappers
-        const errorCode = error.code || error.cause?.code;
+        let statusCode;
 
         switch (errorCode) {
             // Postgres / Database Driver Error Codes
@@ -94,10 +114,14 @@ export class ApplicationError extends Error {
             case '23514': { // Check Constraint Violation
                 errorType = "VALIDATION_ERROR";
                 statusCode = 400;
-                // Extract the constraint name from the Postgres error message
-                // Example: 'new row for relation "some_table" violates check constraint "some_constraint"'
-                const constraintName = error.constraint || error.message?.match(/violates check constraint "([^"]+)"/)?.[1] || "";
-                message = constraintName ? `A field value violates the "${constraintName}" constraint. Please check that all values are valid.` : error.message || "One or more field values violate the required constraints.";
+                const constraintName =
+                    error.constraint ||
+                    error.cause?.constraint_name ||
+                    error.message?.match(/violates check constraint "([^"]+)"/)?.[1] || "";
+
+                message = constraintName
+                    ? `A field value violates the "${constraintName}" constraint. Please check that all values are valid.`
+                    : error.message || "One or more field values violate the required constraints.";
                 break;
             }
 
@@ -118,10 +142,17 @@ export class ApplicationError extends Error {
                 break;
 
             default:
-                statusCode = error.statusCode || 500;
+                // Catch Drizzle ORM pre-execution validation errors or custom HTTP statuses
+                if (error.name === 'DrizzleError' || error.constructor?.name?.includes('Drizzle')) {
+                    errorType = "VALIDATION_ERROR";
+                    statusCode = 400;
+                } else {
+                    statusCode = error.statusCode || 500;
+                }
                 break;
         }
-        const applicationError = new ApplicationError(errorType, message, statusCode, error)
+
+        const applicationError = new ApplicationError(errorType, message, statusCode, error);
         logService("utils/applicationError", "fromCaughtError", LogLevels.DEBUG, "An error has been converted", applicationError);
         return applicationError;
     }

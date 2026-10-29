@@ -30,3 +30,8 @@ export interface WasteSubmission {
     reviewed_by: string | null;
     submitted_by: string;
 }
+
+export type SubmissionDisplayItem = WasteSubmission & {
+    is_batch: boolean;
+    record_count?: number;
+};

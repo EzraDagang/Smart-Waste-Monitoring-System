@@ -1,5 +1,5 @@
 import {RealtimeChannel} from '@supabase/supabase-js';
-import {supabaseAdmin} from '../config/supabase.js';
+import {supabaseClient} from '../config/databaseConnection.js';
 import {LogLevels, logService} from "../utils/logger.js";
 
 // Define row structure based on your database schema
@@ -61,7 +61,7 @@ class RemoteConfigService {
         if (!configKeys.length) return;
 
         // 1. Initial bulk fetch from database
-        const { data, error } = await supabaseAdmin
+        const { data, error } = await supabaseClient
             .from(this.tableName)
             .select('config_key, config_value')
             .in('config_key', configKeys);
@@ -86,7 +86,7 @@ class RemoteConfigService {
     subscribeToKey(key: CONFIG_KEYS): void {
         if (this.subscriptions.has(key)) return;
 
-        const channel: RealtimeChannel = supabaseAdmin
+        const channel: RealtimeChannel = supabaseClient
             .channel(`config-${key}`)
             .on(
                 'postgres_changes',

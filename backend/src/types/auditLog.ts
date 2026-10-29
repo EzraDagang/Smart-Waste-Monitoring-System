@@ -22,12 +22,6 @@ export interface AuditLogInsert {
     status?: AuditLogStatus;
 }
 
-export interface AuditLogFilter {
-    field: string;
-    operator: string;
-    value: unknown;
-}
-
 export interface AuditLogListResponse {
     data: AuditLog[];
     total: number;

@@ -1,0 +1,139 @@
+@startmindmap
+* DataManagementService Test Coverage
+' Supabase remains for getAllData and getSummaryByYear; mutations use Drizzle.
+' Retired helper-only cases: TC-03 through TC-10 and TC-63 through TC-65.
+' Detailed filter/pagination branches belong to their utility test diagrams.
+' Keep existing case IDs; intentional gaps preserve test traceability.
+' Transaction unit tests verify shared tx, ordering and rejection; not real DB rollback.
+' TC-96 through TC-100 are ordinary regression tests; unresolved defects remain failures.
+
+** getAllData(page?, pageSize?, filters?)
+*** Supabase read query
+**** TC-01: Fetch approved records ordered by date with exact total
+**** TC-12: Returned Supabase error or rejected query propagates
+**** TC-13: Empty results and absent count return total zero
+*** Shared helper delegation
+**** TC-02: Pass optional page and pageSize to applyPagination
+**** TC-11: Pass filters to applyFilters, then paginate its returned builder
+
+** addData(newData, performedBy?)
+*** Input processing
+**** TC-14: Insert a single submission using Drizzle
+**** TC-15: Insert multiple submissions using Drizzle
+**** TC-16: Default performedBy and submitted_by to System
+**** TC-17: Default missing status to Approved and preserve explicit status
+**** TC-66: Custom actor overrides submitted_by without mutating input
+**** TC-72: Bind record values as SQL parameters
+*** Atomic insertion and audit
+**** TC-18: Insert query rejection propagates before audit and AI
+**** TC-19: INSERT audit receives inserted IDs and the same transaction
+**** TC-73: Empty insert result throws INSERT_FAILED before audit and AI
+**** TC-74: Audit failure rejects transaction callback and prevents AI
+**** TC-75: Transaction completion failure prevents AI
+*** Post-transaction analysis
+**** TC-20: Persist each detected anomaly and attach reasons to returned record
+**** TC-21: Clean or unmatched analysis results create no anomalies
+**** TC-67: Match mixed batch analysis by submission ID
+**** TC-76: AI failure propagates after transaction completion
+**** TC-77: Later anomaly insert failure stops remaining inserts after commit
+
+** updateData(id, updatedData, performedBy?)
+*** Drizzle reads outside transaction
+**** TC-24: Fetch current record before comparison
+**** TC-78: Missing record throws NOT_FOUND before mutation
+**** TC-28: Current-record fetch failure propagates
+**** TC-25: Resolve changed column labels with raw-name fallback
+**** TC-29: Column-label lookup failure propagates before transaction
+*** Change detection and audit payload
+**** TC-26: Unchanged input skips update, label lookup and audit
+**** TC-27: Ignore id, created_at and updated_at input fields
+**** TC-23: Audit includes only changed fields
+**** TC-68: Multiple changed fields use partial label lookup
+*** Atomic update and audit
+**** TC-22: Return updated record with generated updated_at
+**** TC-79: Update query rejection propagates without audit
+**** TC-80: Empty update result throws UPDATE_FAILED
+**** TC-81: UPDATE audit uses same transaction and defaults actor to System
+**** TC-82: Audit failure rejects transaction callback
+
+** addColumn(colLabel, colType, defaultVal, performedBy)
+*** Name and default processing
+**** TC-30: Convert camelCase label to snake_case
+**** TC-31: Normalize spaces, separators and special characters
+**** TC-83: Blank default becomes null; nonblank default is preserved
+*** Drizzle inactive-column check before transaction
+**** TC-34: Recoverable inactive column throws VALIDATION_ERROR before RPC
+**** TC-84: Inactive-column lookup failure prevents transaction
+*** Atomic database function and audit
+**** TC-32: Execute add_waste_data_column with bound arguments through tx
+**** TC-33: ADD COLUMN audit uses supplied actor, label and same transaction
+**** TC-35: Duplicate-column database rejection propagates unchanged
+**** TC-36: Other database function rejection propagates unchanged
+**** TC-85: Audit failure rejects transaction callback
+
+** dropAllowedColumn(colName, performedBy)
+*** Atomic Drizzle deactivation and audit
+**** TC-37: Deactivate matching waste_columns record
+**** TC-38: Set isActive false and deactivatedAt timestamp
+**** TC-39: DROP COLUMN audit uses returned label and same transaction
+**** TC-40: Drizzle update rejection propagates without audit
+**** TC-69: No returned column throws NOT_FOUND
+**** TC-86: Audit failure rejects transaction callback
+
+** deleteData(id, performedBy?)
+*** Drizzle DELETE RETURNING inside transaction
+**** TC-44: No deleted row throws NOT_FOUND before recovery
+**** TC-87: Initial DELETE RETURNING rejection prevents recovery and audit
+*** Atomic deletion, audit and recovery
+**** TC-41: Delete RETURNING record, create audit, then recover; return true
+**** TC-42: Copy all deleted fields using the returned audit ID as delete_log_id
+**** TC-43: Audit receives no caller ID; recovery uses returned ID and same transaction
+**** TC-45: Recovery rejection aborts transaction containing delete and audit
+**** TC-46: Main delete rejection prevents audit
+**** TC-88: Audit failure prevents recovery and rejects transaction callback
+**** TC-89: Omitted actor defaults to System
+
+** deleteMultipleData(ids, performedBy?)
+*** Input and Drizzle DELETE RETURNING inside transaction
+**** TC-53: Empty IDs return true without fetch, transaction or audit
+**** TC-50: Initial batch DELETE RETURNING rejection prevents recovery and audit
+**** TC-90: No deleted rows throws NOT_FOUND before recovery
+**** TC-70: Partial matches recover and audit only returned deleted IDs
+**** TC-91: Duplicate requested IDs produce one recovery row and audited ID
+*** Atomic batch deletion, audit and recovery
+**** TC-47: Delete batch RETURNING records, create audit, then recover; return true
+**** TC-48: Every recovery row references the same returned audit ID
+**** TC-49: Batch audit receives deleted IDs and same transaction without a caller ID
+**** TC-51: Recovery rejection aborts transaction containing batch delete and audit
+**** TC-52: Batch delete rejection prevents audit
+**** TC-92: Later recovery rejection aborts transaction containing delete and audit
+**** TC-93: Audit failure prevents recovery and rejects transaction callback
+**** TC-94: Omitted actor defaults to System
+
+** getSummaryByYear(year)
+*** Supabase yearly read and aggregation
+**** TC-57: Fetch approved records inside requested year
+**** TC-58: Initialize twelve months in calendar order
+**** TC-59: Sum every supported metric into its month
+**** TC-60: Parse numeric strings; null, missing and NaN metrics contribute zero
+**** TC-61: Months without records retain zero metrics
+**** TC-62: Returned Supabase error or rejected query propagates
+**** TC-71: Empty year returns all twelve zeroed months
+**** TC-95: Skip invalid dates and aggregate January and December boundaries
+
+** Regressions for reported defects
+*** Input and SQL safety regressions
+**** TC-96: Empty insertion produces intentional validation before transaction
+**** TC-97: Later batch fields are preserved or explicitly rejected
+**** TC-98: Dynamic SQL identifiers escape embedded double quotes
+**** TC-99: Change detection does not suppress numeric-to-boolean changes
+*** Deletion integrity regressions
+**** TC-100: Concurrent or repeated deletion returns NOT_FOUND without duplicate recovery
+
+** Review risks requiring database or concurrency verification
+*** Update prefetch outside transaction can produce stale audit data
+*** Inactive-column check outside transaction can race with column state changes
+*** AI/anomaly failures occur after commit and retries may duplicate submissions
+*** Confirm compiled label-lookup SQL and database constraints with PostgreSQL
+*** Actual rollback and isolation require database integration tests
+@endmindmap

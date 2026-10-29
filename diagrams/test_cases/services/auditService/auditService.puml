@@ -1,0 +1,32 @@
+@startuml AuditServiceTestCases
+title AuditService Test Coverage
+skinparam backgroundColor #FEFEFE
+actor "Test Suite" as Test
+
+rectangle "AuditService" {
+  usecase "TC-01–10: logAction\ninsert contract, ID, status, metadata, errors and edge cases" as LogAction
+  usecase "TC-11–13: getLogs\nquery, ordering, filters, pagination and errors" as GetLogs
+  usecase "TC-14–16: restoreRecords\nfetch failures, cleanup, transaction and restore audit" as RestoreRecords
+  usecase "TC-17–19: restoreColumn\nfetch failure, active/inactive behavior and transaction" as RestoreColumn
+  usecase "TC-20–21: deleteRecordsPermanently\nrecord ID parsing, expiration and failures" as DeleteRecords
+  usecase "TC-22–24: deleteColumnPermanently\ncolumn lookup, drop, expiration and failures" as DeleteColumn
+}
+
+Test --> LogAction
+Test --> GetLogs
+Test --> RestoreRecords
+Test --> RestoreColumn
+Test --> DeleteRecords
+Test --> DeleteColumn
+
+note right of LogAction
+  TC-08 documents current behavior: Supabase data=null with no error
+  is returned as null (a possible contract/type defect).
+  TC-09 documents current mutation of the supplied entry.status.
+end note
+
+note right of RestoreColumn
+  If the column is already active, implementation logs an error
+  but continues the transaction; TC-18 verifies this behavior.
+end note
+@enduml

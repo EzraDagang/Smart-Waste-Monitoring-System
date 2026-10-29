@@ -49,13 +49,29 @@ function getColoredLevel(level: LogLevels): string {
     }
 }
 
+export const formatData = (data: unknown): string => {
+    if (data === undefined || data === null) return '';
+    if (typeof data === 'object') {
+        try {
+            return JSON.stringify(data, null, 2);
+        } catch {
+            return '[Unserializable Object]';
+        }
+    }
+    return String(data);
+}
+
 export const logService = (script: string, method: string, level: LogLevels, message: string, data?: any) => {
     if(!needToLog(level))
         return
     const coloredLevel = getColoredLevel(level);
-    console.log(`[${new Date().toISOString()}] [${script}.${method}] ${coloredLevel} - ${message} ${data ? '| Data: ' + JSON.stringify(data) : ''}`);
-}
+    const formattedData = formatData(data);
+    const dataClause = formattedData ? ` | Data: ${formattedData}` : '';
 
+    console.log(
+        `[${new Date().toISOString()}] [${script}.${method}] ${coloredLevel} ${message}${dataClause}`
+    );
+}
 export const logController = (req: Request, res: Response, level: LogLevels, message: string, durationMs?: number, data?: any, baseUrl?: string, path?: string) => {
     if(!needToLog(level))
         return

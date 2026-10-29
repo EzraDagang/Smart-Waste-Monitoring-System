@@ -1,0 +1,80 @@
+@startuml SubmissionServiceTestCases
+title SubmissionService - Unit Test Coverage and Transaction Boundaries
+skinparam backgroundColor #FEFEFE
+actor "Test Suite" as Test
+
+rectangle "SubmissionService" {
+  package "submitData(data, performedBy?)" as Submit {
+    usecase "TC-01: Single submission defaults UTC date and actor to System" as TC01
+    usecase "TC-02: Batch insert preserves order and returns inserted IDs" as TC02
+    usecase "TC-03: Explicit date and actor; force Pending, null reviewer and actor" as TC03
+    usecase "TC-04: Dynamic columns and values use SQL parameters for values" as TC04
+    usecase "TC-05: INSERT audit receives all returned IDs and same transaction" as TC05
+    usecase "TC-06: Insert rejection or empty result prevents audit and AI" as TC06
+    usecase "TC-07: Audit or transaction failure prevents AI" as TC07
+    usecase "TC-08: Match AI results by ID; ignore clean and unmatched results" as TC08
+    usecase "TC-09: Persist each anomaly with ACTIVE status and reason" as TC09
+    usecase "TC-10: AI failure after commit propagates" as TC10
+    usecase "TC-11: Anomaly insert failure stops later inserts after commit" as TC11
+  }
+
+  package "updateStatus(id, status, performedBy?)" as Update {
+    usecase "TC-12: Fetch status and batch ID for requested record" as TC12
+    usecase "TC-13: No batch: update by ID; return first updated row" as TC13
+    usecase "TC-14: Batch ID: update all batch rows; return first row" as TC14
+    usecase "TC-15: Approved/Rejected and default/custom reviewer" as TC15
+    usecase "TC-16: UPDATE audit records old/new status and same transaction" as TC16
+    usecase "TC-17: Fetch error/rejection prevents transaction" as TC17
+    usecase "TC-18: Update rejection or empty result prevents audit" as TC18
+    usecase "TC-19: Audit or transaction failure propagates" as TC19
+  }
+
+  package "Read methods" as Reads {
+    usecase "TC-20: getBatchSubmissions filters batch; returns data or propagates error" as TC20
+    usecase "TC-21: getAllSubmissions builds ordered exact-count query" as TC21
+    usecase "TC-22: Optional actor filter, then filters, then pagination" as TC22
+    usecase "TC-23: Group batches once; count page rows; retain singles and order" as TC23
+    usecase "TC-24: Null/empty data and query error/rejection" as TC24
+    usecase "TC-25: getPendingSubmissions filters and orders; groups batches" as TC25
+    usecase "TC-26: Pending empty results and error/rejection" as TC26
+    usecase "TC-27: getSubmissions single-ID lookup, data and error/rejection" as TC27
+  }
+
+  package "Desired-behavior regression cases (currently failing)" as Regressions {
+    usecase "TC-28: Empty batch rejected before transaction with validation error" as TC28
+    usecase "TC-29: Later batch-only fields preserved or explicitly rejected" as TC29
+    usecase "TC-30: Dynamic column identifiers safely escaped/validated" as TC30
+    usecase "TC-31: Missing update target rejected before transaction" as TC31
+    usecase "TC-32: Batch audit covers every changed record" as TC32
+    usecase "TC-33: Grouped total and batch count remain correct across pages" as TC33
+    usecase "TC-34: Null pending data handled as empty list" as TC34
+  }
+}
+
+Test --> Submit
+Test --> Update
+Test --> Reads
+Test --> Regressions
+
+note right of Submit
+  Verify call order and shared tx with mocks.
+  AI and anomaly writes occur after transaction resolution.
+  A unit test cannot prove database rollback.
+end note
+
+note right of Reads
+  Assert helper arguments and returned query composition;
+  filter and pagination internals belong to utility tests.
+  Current getAllSubmissions total is grouped page length.
+end note
+
+note right of Regressions
+  TC-28 through TC-34 specify desired safe behavior.
+  They should remain failing until the service is fixed.
+end note
+
+legend bottom
+  Also review stale pre-transaction status reads, retry duplicates after
+  post-commit failure, and actual rollback/isolation with integration tests.
+endlegend
+@enduml

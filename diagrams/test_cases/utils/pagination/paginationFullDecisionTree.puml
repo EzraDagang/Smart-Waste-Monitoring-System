@@ -1,0 +1,59 @@
+@startmindmap
+* applyPagination Functional & Boundary Test Suite
+
+** 1. Normal Operational Scenarios
+*** Default Valid Inputs
+**** Page 1 with standard size (e.g., page=1, pageSize=10)
+***** TC-01: Requests exact range [0, 9]
+**** Arbitrary middle page (e.g., page=3, pageSize=20)
+***** TC-02: Requests exact range [40, 59]
+**** Single item pagination (e.g., page=5, pageSize=1)
+***** TC-03: Requests exact range [4, 4]
+*** Numeric String Inputs (e.g., HTTP/URL Query Parameters)
+**** String integers (e.g., page="2", pageSize="15")
+***** TC-04: Parses strings to numbers and requests range [15, 29]
+
+** 2. Missing & Optional Parameter Scenarios
+*** Omitted Page Parameters
+**** Both page and pageSize omitted / undefined
+***** TC-05: Returns query unpaginated (fetches complete dataset)
+**** Page provided, pageSize omitted
+***** TC-06: Returns query unpaginated
+**** PageSize provided, page omitted
+***** TC-07: Returns query unpaginated
+
+** 3. Boundary & Out-of-Bounds Input Scenarios
+*** Invalid / Non-Positive Page Numbers
+**** Zero page (page=0, pageSize=10)
+***** TC-08: Normalizes to Page 1 -> requests range [0, 9]
+**** Negative page (page=-3, pageSize=10)
+***** TC-09: Normalizes to Page 1 -> requests range [0, 9]
+*** Invalid / Non-Positive Page Sizes
+**** Zero page size (pageSize=0, page=1)
+***** TC-10: Normalizes to minimum valid page size (1 item) -> requests range [0, 0]
+**** Negative page size (pageSize=-5, page=1)
+***** TC-11: Normalizes to minimum valid page size (1 item) -> requests range [0, 0]
+
+** 4. Security & Resource Protection Scenarios
+*** Excessive Page Size Requests
+**** Page size exceeds standard maximum cap (e.g., pageSize=5000)
+***** TC-12: Clamps page size to maximum safe threshold (100) -> requests range [0, 99]
+**** Page size exceeds custom defined maximum cap
+***** TC-13: Clamps page size to custom max threshold -> requests corresponding capped range
+**** Page size exactly matches maximum cap
+***** TC-14: Accepts size without modification -> requests full range [0, max-1]
+
+** 5. Malformed & Edge Data Type Scenarios
+*** Non-Numeric Data Types
+**** Non-digit strings (e.g., page="first", pageSize="all")
+***** TC-15: Safely bypasses pagination or falls back to defaults without throwing NaN errors
+**** Fractional/Decimal numbers (e.g., page=1.5, pageSize=10.8)
+***** TC-16: Truncates or rounds decimals to valid integer ranges
+**** Special numeric types (NaN, Infinity, -Infinity)
+***** TC-17: Gracefully handles infinite or NaN values without breaking SQL range query
+
+** 6. Return Contract Verification
+*** Query Chaining Integrity
+**** Function invocation result
+***** TC-18: Returns valid query builder instance allowing downstream execution or method chaining
+@endmindmap

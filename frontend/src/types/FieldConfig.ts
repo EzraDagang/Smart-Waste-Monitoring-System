@@ -25,6 +25,7 @@ export interface FieldConfig {
 
 export type ColumnType = 'date' | 'numeric' | 'text' |'integer' | 'boolean'
 export type FormattedColumnType = 'date' | 'text' | 'number'
+export type FormFieldValue = string | number | boolean | null | undefined;
 
 export const fieldConfigAPIListTODataList = (config: FieldConfigAPIResponse[]): FieldConfig[] => {
     if (!Array.isArray(config)) return [];

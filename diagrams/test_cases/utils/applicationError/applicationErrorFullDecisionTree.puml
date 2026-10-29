@@ -1,0 +1,142 @@
+@startmindmap
+* ApplicationError Conversion & Construction Test Suite
+
+** 1. Constructor & Core Contract
+*** Default Parameters
+**** statusCode argument omitted
+***** TC-01: Defaults statusCode to 500
+**** details argument omitted
+***** TC-02: details property is undefined
+*** Instance Contract
+**** Any construction (direct or via factories)
+***** TC-03: success property is strictly false
+***** TC-04: instanceof Error and instanceof ApplicationError both hold (prototype chain preserved)
+***** TC-05: Error.message mirrors the constructor message argument
+***** TC-06: Public fields (errorType, message, statusCode, details, success) are correctly populated and accessible
+
+** 2. fromExternalResponse (External Fetch Conversion)
+*** Response Body Parsing
+**** Valid JSON body
+***** code present in body
+****** TC-07: Uses body code as errorType
+***** code missing or falsy
+****** TC-08: Falls back errorType to EXTERNAL_VALIDATION_ERROR
+***** message present in body
+****** TC-09: Uses body message instead of defaultMessage
+***** message missing or falsy
+****** TC-10: Falls back message to defaultMessage
+***** Any valid JSON body
+****** TC-11: Full body object attached as details
+**** Invalid / Non-JSON body (JSON parsing fails)
+***** response.statusText present
+****** TC-12: Uses response.statusText as message
+****** TC-13: Preserves errorType as UPSTREAM_ERROR
+****** TC-14: Sets details strictly to null
+***** response.statusText missing or empty string
+****** TC-15: Falls back message to defaultMessage
+****** TC-16: Preserves errorType as UPSTREAM_ERROR
+****** TC-17: Sets details strictly to null
+*** Status Propagation
+**** Any response outcome
+***** TC-18: statusCode mirrors response.status (e.g., 400, 404, 500, 502)
+
+** 3. fromCaughtError — Input Guarding (Pre-Switch)
+*** ApplicationError Pass-Through
+**** error already an ApplicationError instance
+***** TC-19: Returns identical instance unchanged (no re-wrapping, no conversion logs emitted)
+*** String Errors
+**** error is a string primitive
+***** TC-20: Wraps as errorType INTERNAL_ERROR, statusCode 400, message equal to string input, details undefined
+*** Falsy Errors
+**** undefined / null / 0 / false / ""
+***** TC-21: Wraps as errorType INTERNAL_ERROR, statusCode 500, message equal to defaultMsg, details undefined
+
+** 4. fromCaughtError — Error Code Extraction & Precedence Chain
+*** Nested Code Resolution
+**** error.code present
+***** TC-22: Top-level code used
+**** error.code missing, error.cause.code present
+***** TC-23: Nested cause code used
+**** error.code and error.cause.code missing, error.originalError.code present
+***** TC-24: Original error code used
+**** only error.cause.originalError.code present
+***** TC-25: Deeply nested cause originalError code used
+**** multiple codes present simultaneously (e.g. error.code AND error.cause.code)
+***** TC-26: High-level code takes precedence over nested cause code
+**** no code found at any nested level
+***** TC-27: Undefined code routed to default branch
+
+** 5. fromCaughtError — Postgres / Driver Codes
+*** 23505 Unique Violation
+**** TC-28: VALIDATION_ERROR / 400 — Message: "A record or column with this name already exists."
+*** 23502 Not Null Violation
+**** TC-29: VALIDATION_ERROR / 400 — Message: "Required fields cannot be empty."
+*** 23503 Foreign Key Violation
+**** TC-30: VALIDATION_ERROR / 400 — Message: "Referenced record or relationship does not exist."
+*** 22001 String Data Right Truncation
+**** TC-31: VALIDATION_ERROR / 400 — Message: "Input value is too long."
+*** 42703 Undefined Column
+**** TC-32: VALIDATION_ERROR / 400 — Message: "Invalid column selection or parameter format."
+*** 23514 Check Constraint Violation
+**** Constraint Resolution Hierarchy
+***** error.constraint present
+****** TC-33: Message embeds constraint name formatted as 'A field value violates the "{constraint}" constraint...'
+***** error.cause.constraint_name present (error.constraint missing)
+****** TC-34: Message embeds constraint name from cause.constraint_name
+***** regex match on error.message (e.g., 'violates check constraint "min_age_18"')
+****** TC-35: Constraint name parsed and embedded in message
+***** no constraint resolvable but error.message present
+****** TC-36: Falls back to raw error.message as the message
+***** no constraint resolvable and error.message empty/missing
+****** TC-37: Falls back to generic message "One or more field values violate the required constraints."
+**** Matched Error Message Overwrite Contract
+***** error has custom error.details or error.message
+****** TC-38: Matched Postgres error codes intentionally overwrite error.details/error.message with standard domain message
+
+** 6. fromCaughtError — Supabase / PostgREST Codes
+*** PGRST116 (single row query matched no rows)
+**** TC-39: NOT_FOUND / 404 — Message: "Requested record not found."
+
+** 7. fromCaughtError — Network / Fetch Codes
+*** Connection Failure Codes
+**** ECONNREFUSED
+***** TC-40: SERVICE_UNAVAILABLE / 503
+**** ETIMEDOUT
+***** TC-41: SERVICE_UNAVAILABLE / 503
+**** UND_ERR_CONNECT_TIMEOUT
+***** TC-42: SERVICE_UNAVAILABLE / 503
+**** All network codes
+***** TC-43: Standard message "The external service is currently offline or unreachable. Please try again later." returned
+
+** 8. fromCaughtError — Default Branch Fallbacks
+*** Drizzle ORM Pre-Execution Errors
+**** error.name === 'DrizzleError'
+***** TC-44: VALIDATION_ERROR / 400
+**** constructor.name includes 'Drizzle' (e.g., DrizzleQueryError)
+***** TC-45: VALIDATION_ERROR / 400
+**** Drizzle error carries custom error.statusCode
+***** TC-46: Drizzle match overrides custom error.statusCode to 400
+*** Unmatched Generic Errors
+**** error carries custom statusCode (e.g., 418)
+***** TC-47: Custom statusCode preserved, errorType remains INTERNAL_ERROR
+**** error missing statusCode
+***** TC-48: Defaults statusCode to 500, errorType to INTERNAL_ERROR
+*** Default Message Fallback Chain (Unmatched Errors)
+**** error.details populated
+***** TC-49: error.details preferred over error.message and defaultMsg
+**** error.details missing, error.message populated
+***** TC-50: error.message preferred over defaultMsg
+**** both error.details and error.message missing
+***** TC-51: defaultMsg used as final message
+
+** 9. fromCaughtError — Side Effects, Logging & Result Contract
+*** Conversion Logging Side Effects
+**** Object error reaching the switch
+***** TC-52: Triggers pre-conversion DEBUG log with stringified logDetails payload
+***** TC-53: Safe JSON stringification handles non-enumerable properties (name, message, code, detail, constraint, cause) without throwing
+***** TC-54: Triggers post-conversion DEBUG log passing the output ApplicationError object
+*** Converted Result Contract
+**** Any converted non-ApplicationError object
+***** TC-55: Original error attached directly as the details property on returned ApplicationError
+***** TC-56: Returned object strictly passes instanceof ApplicationError and instanceof Error
+@endmindmap

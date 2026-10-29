@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import auditServices from "../services/auditService.js";
-import type { AuditLogFilter } from "../types/auditLog.js";
+import type {Filter} from "../utils/filter.js";
 
 interface RestoreRecordsRequestBody {
     ids: string[];
@@ -14,10 +14,10 @@ interface RestoreColumnRequestBody {
 
 export const getLogs = async (req: Request, res: Response, next: NextFunction) => {
     try {
-        const page = req.query.page ? parseInt(req.query.page as string) : undefined;
-        const pageSize = req.query.pageSize ? parseInt(req.query.pageSize as string) : undefined;
+        const page = req.query.page ? Number.parseInt(req.query.page as string) : undefined;
+        const pageSize = req.query.pageSize ? Number.parseInt(req.query.pageSize as string) : undefined;
 
-        let filters: AuditLogFilter[] | undefined;
+        let filters: Filter[] | undefined;
         if (req.query.filters) {
             try {
                 filters = JSON.parse(req.query.filters as string);

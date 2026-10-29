@@ -11,7 +11,7 @@ import auditRouter from "./routes/auditRouter.js";
 import configRouter from "./routes/configRouter.js";
 import AIRouter from "./routes/AIRouter.js";
 import submissionAnomalyRouter from "./routes/submissionAnomalyRouter.js";
-import {supabaseAdmin} from "./config/supabase.js";
+import {supabaseClient} from "./config/databaseConnection.js";
 import {requestLogger} from "./middleware/requestLogger.js";
 import {errorHandler} from "./middleware/errorHandler.js";
 import RemoteConfigService from "./services/remoteConfigService.js";
@@ -19,7 +19,7 @@ import { LogLevels, logService } from "./utils/logger.js";
 import {realtimeService} from "./services/realTimeService.js";
 dotenv.config();
 
-supabaseAdmin.rpc("check_system_role").then(({ data, error }) => {
+supabaseClient.rpc("check_system_role").then(({ data, error }) => {
     if (error) {
         logService("server", "checkSystemRole", LogLevels.ERROR, "RPC Error", error);
     } else {
