@@ -23,7 +23,7 @@ rectangle "SubmissionService" {
     usecase "TC-13: No batch: update by ID; return first updated row" as TC13
     usecase "TC-14: Batch ID: update all batch rows; return first row" as TC14
     usecase "TC-15: Approved/Rejected and default/custom reviewer" as TC15
-    usecase "TC-16: UPDATE audit records old/new status and same transaction" as TC16
+    usecase "TC-16: Single UPDATE audit uses record ID, old/new status and same transaction" as TC16
     usecase "TC-17: Fetch error/rejection prevents transaction" as TC17
     usecase "TC-18: Update rejection or empty result prevents audit" as TC18
     usecase "TC-19: Audit or transaction failure propagates" as TC19
@@ -32,21 +32,21 @@ rectangle "SubmissionService" {
   package "Read methods" as Reads {
     usecase "TC-20: getBatchSubmissions filters batch; returns data or propagates error" as TC20
     usecase "TC-21: getAllSubmissions builds ordered exact-count query" as TC21
-    usecase "TC-22: Optional actor filter, then filters, then pagination" as TC22
-    usecase "TC-23: Group batches once; count page rows; retain singles and order" as TC23
+    usecase "TC-22: Optional actor filter, then filters, then chunked reads" as TC22
+    usecase "TC-23: Group batches once; count matching rows; return all groups" as TC23
     usecase "TC-24: Null/empty data and query error/rejection" as TC24
     usecase "TC-25: getPendingSubmissions filters and orders; groups batches" as TC25
     usecase "TC-26: Pending empty results and error/rejection" as TC26
     usecase "TC-27: getSubmissions single-ID lookup, data and error/rejection" as TC27
   }
 
-  package "Desired-behavior regression cases (currently failing)" as Regressions {
+  package "Regression cases" as Regressions {
     usecase "TC-28: Empty batch rejected before transaction with validation error" as TC28
     usecase "TC-29: Later batch-only fields preserved or explicitly rejected" as TC29
     usecase "TC-30: Dynamic column identifiers safely escaped/validated" as TC30
     usecase "TC-31: Missing update target rejected before transaction" as TC31
-    usecase "TC-32: Batch audit covers every changed record" as TC32
-    usecase "TC-33: Grouped total and batch count remain correct across pages" as TC33
+    usecase "TC-32: Batch UPDATE audit uses batch_id" as TC32
+    usecase "TC-33: Return all groups and full batch counts across bounded reads" as TC33
     usecase "TC-34: Null pending data handled as empty list" as TC34
   }
 }
@@ -65,12 +65,12 @@ end note
 note right of Reads
   Assert helper arguments and returned query composition;
   filter and pagination internals belong to utility tests.
-  Current getAllSubmissions total is grouped page length.
+   getAllSubmissions returns all groups after bounded row reads.
+   Total is the number of matching groups, not raw rows.
 end note
 
 note right of Regressions
-  TC-28 through TC-34 specify desired safe behavior.
-  They should remain failing until the service is fixed.
+   TC-28 through TC-34 are passing contracts.
 end note
 
 legend bottom

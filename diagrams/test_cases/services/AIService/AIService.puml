@@ -1,0 +1,26 @@
+@startuml AIServiceTestCases
+title AIService - Unit Test Coverage
+skinparam backgroundColor #FEFEFE
+actor "Test Suite" as Test
+rectangle "AIService" {
+  usecase "TC-01/02: Training query, sanitization, empty dataset" as Training
+  usecase "TC-03/04: Training database errors and missing data" as Database
+  usecase "TC-05/06: Training HTTP, network and parse errors" as TrainingErrors
+  usecase "TC-07/08: Analyze request, return value and empty input" as Analyze
+  usecase "TC-09/10: Analyze HTTP, network and parse errors" as AnalyzeErrors
+  usecase "TC-11/12: Malformed upstream error or missing message fallback" as Fallbacks
+  usecase "TC-13: Validate successful response shape (fails)" as Validate
+  usecase "TC-14: HTTP timeout/abort signal (fails)" as Timeout
+}
+Test --> Training
+Test --> Database
+Test --> TrainingErrors
+Test --> Analyze
+Test --> AnalyzeErrors
+Test --> Fallbacks
+Test --> Validate
+Test --> Timeout
+note right of Training
+  External AI requests are mocked. No real traffic is sent.
+end note
+@enduml

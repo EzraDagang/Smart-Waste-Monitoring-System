@@ -32,8 +32,6 @@ export const submitData = async (req: Request, res: Response, next: NextFunction
 export const getAllSubmissions = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const performedBy = (req.user?.email) || 'System';
-        const page = req.query.page ? Number.parseInt(req.query.page as string) : undefined;
-        const pageSize = req.query.pageSize ? Number.parseInt(req.query.pageSize as string) : undefined;
 
         let filters: Filter[] | undefined;
         if (req.query.filters) {
@@ -45,7 +43,7 @@ export const getAllSubmissions = async (req: Request, res: Response, next: NextF
         }
 
 
-        const submissions = await submissionServices.getAllSubmissions(page, pageSize, filters, performedBy);
+        const submissions = await submissionServices.getAllSubmissions(filters, performedBy);
 
         res.status(200).json(submissions);
     } catch (error: any) {

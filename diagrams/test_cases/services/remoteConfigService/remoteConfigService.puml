@@ -1,0 +1,25 @@
+@startuml RemoteConfigServiceTestCases
+title RemoteConfigService - Unit Test Coverage
+skinparam backgroundColor #FEFEFE
+actor "Test Suite" as Test
+rectangle "RemoteConfigService" {
+  usecase "TC-01: Initial load and filtered subscription" as Init
+  usecase "TC-02/03: JSON, plain value and malformed JSON parsing" as Parse
+  usecase "TC-04/05: Missing, failed and rejected initial reads" as ReadErrors
+  usecase "TC-06: Realtime insert/update/delete and incomplete event" as Changes
+  usecase "TC-07/08: Duplicate subscription and status/error logging" as Status
+  usecase "TC-09/10: Unknown status and repeated init" as Reentry
+  usecase "TC-11-14: Setup, mismatched/malformed event and status (fails)" as Desired
+}
+Test --> Init
+Test --> Parse
+Test --> ReadErrors
+Test --> Changes
+Test --> Status
+Test --> Reentry
+Test --> Desired
+note right of ReadErrors
+  Returned errors are logged and subscription continues;
+  rejected queries propagate before subscription.
+end note
+@enduml

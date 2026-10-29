@@ -1,0 +1,32 @@
+@startmindmap
+* SubmissionAnomalyService Test Coverage
+** insert
+*** TC-01: Insert one anomaly, select single row, return it
+*** TC-02: Supabase returned error becomes ApplicationError
+*** TC-12: Rejected insert query propagates unchanged
+*** TC-13: Null success data currently throws TypeError when logging ID
+*** TC-19 (fails): Null success data should reject with intentional insert error
+** getAll
+*** TC-03: Select all ordered created_at descending; preserve empty/null data
+*** TC-05: Returned error propagates
+*** TC-14: Rejected query propagates
+** getBySubmissionId
+*** TC-04: Equality filter on submission_id, descending creation order
+*** TC-05: Returned error propagates
+*** TC-14: Rejected query propagates
+** update
+*** TC-06: Fetch original, update fields and return updated row
+*** TC-07: Lookup error or missing row prevents mutation
+*** TC-08: Update error propagates
+*** TC-15: Rejected lookup propagates
+*** TC-16: Null update row without error currently resolves null
+*** TC-17: Rejected mutation propagates
+*** TC-20 (fails): Missing updated row should reject instead of resolving null
+** delete
+*** TC-09: Fetch original, delete matching ID and return true
+*** TC-10: Lookup error or missing row prevents deletion
+*** TC-11: Delete error propagates
+*** TC-15: Rejected lookup propagates
+*** TC-17: Rejected mutation propagates
+*** TC-18 (fails): Zero affected rows should not return success
+@endmindmap
