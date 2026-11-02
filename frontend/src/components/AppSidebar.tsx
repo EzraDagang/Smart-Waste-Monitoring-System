@@ -5,19 +5,21 @@ import { useAuth } from '../context/AuthContext';
 export const Sidebar = () => {
     const location = useLocation();
     const navigate = useNavigate();
-    const { user, permissions } = useAuth();
+    const { user, role, permissions } = useAuth();
 
     const navItems = [
         { name: 'Dashboard', path: '/', permission: 'Dashboard' },
         { name: 'Data Submission', path: '/submit', permission: 'Data Submission' },
         { name: 'Submission Review', path: '/approve', permission: 'Submission Review' },
         { name: 'Data Management', path: '/data', permission: 'Data Management' },
+        { name: 'KPI Monitoring', path: '/kpi', permission: 'Dashboard' },
         { name: 'Public Transparency', path: '/transparency', permission: 'Public Transparency' },
         { name: 'Account Settings', path: '/settings', permission: 'Accounts & Roles' },
         { name: 'Audit Logs', path: '/audit-logs', permission: 'Audit Logs' },
     ];
 
-    const filteredNavItems = navItems.filter(item => permissions.includes(item.permission));
+    const filteredNavItems = navItems.filter(item => permissions.includes(item.permission) &&
+        (item.path !== '/kpi' || role === 'admin' || role === 'super_admin'));
 
     const handleLogout = async () => {
         const { error } = await supabase.auth.signOut();

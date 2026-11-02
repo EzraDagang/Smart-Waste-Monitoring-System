@@ -16,6 +16,7 @@ import { ManageAccounts } from '../pages/ManageAccounts';
 import Login from '../pages/Login';
 import ForgotPassword from '../pages/ForgotPassword';
 import ResetPassword from '../pages/ResetPassword';
+import KpiMonitoringPage from '../pages/KpiMonitoringPage';
 
 const AppRoutes = () => {
     const { user, role, isLoading, requiresPasswordChange } = useAuth();
@@ -31,6 +32,8 @@ const AppRoutes = () => {
                 return 'Submission Review';
             case '/data':
                 return 'Data Management';
+            case '/kpi':
+                return 'KPI Monitoring';
             case '/transparency':
                 return 'Public Transparency';
             case '/audit-logs':
@@ -94,6 +97,10 @@ const AppRoutes = () => {
                 </Route>
 
                 {/* DATA MANAGEMENT ACCESS */}
+                <Route element={<ProtectedRoute requiredPermission="Dashboard" />}>
+                    <Route path="/kpi" element={role === 'admin' || role === 'super_admin' ? <KpiMonitoringPage /> : <Navigate to="/unauthorized" replace />} />
+                </Route>
+
                 <Route element={<ProtectedRoute requiredPermission="Data Management" />}>
                     <Route path="/data" element={<DataManagement />} />
                 </Route>

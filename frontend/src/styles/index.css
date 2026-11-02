@@ -1,5 +1,6 @@
 @import './default_theme.css';
 @import './globals.css';
+@import './status.css';
 
 /* --- Integrated Waste Management Dashboard Styles --- */
 .sidebar {

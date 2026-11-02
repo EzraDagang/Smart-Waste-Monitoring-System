@@ -61,6 +61,7 @@ function connect<T>(entry: CacheEntry<T>, config: RealtimeCacheConfig<T>) {
     const onEvent = (event: MessageEvent) => {
         try {
             const payload: unknown = JSON.parse(event.data);
+            console.log('[RealtimeCache] a payload received', payload);
             if (entry.data === undefined) return;
             entry.version++;
             if (payload && typeof payload === 'object' && 'eventType' in payload && ('new' in payload || 'old' in payload)) {
