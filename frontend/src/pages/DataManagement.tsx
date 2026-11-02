@@ -4,23 +4,7 @@ import {toggleFormConfig} from '../services/configService.ts';
 import {useNotification} from '../context/NotificationContext';
 import {type FieldConfig, type ColumnType, formatFieldType, type FormFieldValue} from "../types/FieldConfig.ts";
 import {useColumnConfig} from '../hooks/useColumnConfig.js';
-
-// Persist the data-table filters across tab switches and page navigation.
-const loadJSON = <T,>(key: string, fallback: T): T => {
-    try {
-        const raw = sessionStorage.getItem(key);
-        return raw ? (JSON.parse(raw) as T) : fallback;
-    } catch {
-        return fallback;
-    }
-};
-const saveJSON = (key: string, value: unknown) => {
-    try {
-        sessionStorage.setItem(key, JSON.stringify(value));
-    } catch {
-        // Ignore quota/storage errors — persistence is best-effort.
-    }
-};
+import {useSessionStorageState} from '../hooks/useSessionStorageState';
 
 const FILTERS_STORAGE_KEY = 'dm.filters';
 
@@ -32,9 +16,7 @@ const DataManagement = () => {
     const [activeTab, setActiveTab] = useState<'data' | 'config'>('data');
     const [data, setData] = useState<any[]>([]);
     const [filteredData, setFilteredData] = useState<any[]>([]);
-    const [filters, setFilters] = useState<{ field: string; operator: string; value: string }[]>(
-        () => loadJSON(FILTERS_STORAGE_KEY, [])
-    );
+    const [filters, setFilters] = useSessionStorageState<{ field: string; operator: string; value: string }[]>(FILTERS_STORAGE_KEY, []);
     const [editingCell, setEditingCell] = useState<{ id: string; field: FieldConfig } | null>(null);
     const [editValue, setEditValue] = useState<string>('');
     const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
@@ -113,11 +95,6 @@ const DataManagement = () => {
     };
 
 
-
-    // Persist filters to sessionStorage whenever they change
-    useEffect(() => {
-        saveJSON(FILTERS_STORAGE_KEY, filters);
-    }, [filters]);
 
     // Prune filters that reference a column which no longer exists
     useEffect(() => {

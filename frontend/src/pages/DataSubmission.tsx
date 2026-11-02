@@ -5,6 +5,10 @@ import { useAuth } from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
 import { type FieldConfig } from "../types/FieldConfig.ts";
 import { useColumnConfig } from "../hooks/useColumnConfig.ts";
+import { useSessionStorageState } from '../hooks/useSessionStorageState';
+
+const FILTERS_STORAGE_KEY = 'dataSubmission.filters';
+type SubmissionFilter = { field: string; operator: string; value: string };
 
 export const DataSubmission = () => {
     type FormFieldValue = string | number | boolean;
@@ -21,7 +25,7 @@ export const DataSubmission = () => {
     const [formData, setFormData] = useState<Record<string, FormFieldValue>>({});
 
     // Filter state for Previous Submissions
-    const [filters, setFilters] = useState<{ field: string; operator: string; value: string }[]>([]);
+    const [filters, setFilters] = useSessionStorageState<SubmissionFilter[]>(FILTERS_STORAGE_KEY, []);
 
     useEffect(() => {
         const params = new URLSearchParams(location.search);

@@ -8,6 +8,9 @@ import {
     type AuditLogStatus
 } from "../types/AuditLog.ts";
 import type {Filter} from "../types/Filter.ts";
+import { useSessionStorageState } from '../hooks/useSessionStorageState';
+
+const FILTERS_STORAGE_KEY = 'auditLogs.filters';
 
 export const AuditLogs = () => {
     const { showToast, showModal } = useNotification();
@@ -15,7 +18,7 @@ export const AuditLogs = () => {
     const [totalItems, setTotalItems] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
-    const [filters, setFilters] = useState<Filter[]>([]);
+    const [filters, setFilters] = useSessionStorageState<Filter[]>(FILTERS_STORAGE_KEY, []);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
 
