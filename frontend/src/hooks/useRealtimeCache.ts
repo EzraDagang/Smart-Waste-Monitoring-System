@@ -17,6 +17,7 @@ interface RealtimeCacheConfig<T> {
     eventName?: string;
     idField?: keyof EntityItem<T>;
     mapRow?: (row: unknown) => EntityItem<T>;
+    includeRow?: (row: EntityItem<T>) => boolean;
     sorter?: (data: T) => T;
 }
 
@@ -38,11 +39,15 @@ function applyEvent<T>(data: T, payload: SSEDatabasePayload, config: RealtimeCac
         const items = data as Record<string, unknown>[];
         const next = mappedNew as Record<string, unknown> | null;
         const old = mappedOld as Record<string, unknown> | null;
+        const includesNext = next && (!config.includeRow || config.includeRow(next as EntityItem<T>));
         if (payload.eventType === 'INSERT' && next) {
-            return (items.some(item => item[idField] === next[idField]) ? items : [...items, next]) as T;
+            return (!includesNext || items.some(item => item[idField] === next[idField]) ? items : [...items, next]) as T;
         }
         if (payload.eventType === 'UPDATE' && next) {
-            return items.map(item => item[idField] === next[idField] ? next : item) as T;
+            if (!includesNext) return items.filter(item => item[idField] !== next[idField]) as T;
+            return (items.some(item => item[idField] === next[idField])
+                ? items.map(item => item[idField] === next[idField] ? next : item)
+                : [...items, next]) as T;
         }
         if (payload.eventType === 'DELETE' && old) {
             return items.filter(item => item[idField] !== old[idField]) as T;
