@@ -51,10 +51,10 @@ export function KpiChart({ targets, selectedId, onSelect }: {
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="date" tickFormatter={(date: string) => date.slice(5)} />
                 <YAxis width={60} />
-                <Tooltip formatter={(value, name) => [`${Number(value).toLocaleString()} ${selected.unit}`, name]} />
+                <Tooltip isAnimationActive={false} formatter={(value, name) => [`${Number(value).toLocaleString()} ${selected.unit}`, name]} />
                 <Legend />
-                <Line type="monotone" dataKey="value" name="Actual" stroke="#16a34a" strokeWidth={3} />
-                <Line type="monotone" dataKey="target" name="Target" stroke="#64748b" strokeDasharray="5 5" strokeWidth={2} />
+                <Line type="monotone" dataKey="value" name="Actual" stroke="#16a34a" strokeWidth={3} animationDuration={200} />
+                <Line type="monotone" dataKey="target" name="Target" stroke="#64748b" strokeDasharray="5 5" strokeWidth={2} animationDuration={200} />
               </LineChart>
             </ResponsiveContainer>
           </div>
