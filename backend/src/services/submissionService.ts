@@ -8,6 +8,7 @@ import submissionAnomalyService from "./submissionAnomalyService.js";
 import {applyFilters, type Filter} from "../utils/filter.js";
 import type {PaginatedData} from "../utils/pagination.js";
 import {ApplicationError} from "../utils/applicationError.js";
+import {normalizeMainDisposalMethod} from "../utils/normalizeMainDisposalMethod.js";
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
     logService("SubmissionServices", method, level, message, data)
@@ -23,6 +24,9 @@ class SubmissionService {
 
         const processedData = dataArray.map((item) => ({
             ...item,
+            ...('main_disposal_method' in item
+                ? { main_disposal_method: normalizeMainDisposalMethod(item.main_disposal_method) }
+                : {}),
             date: item.date || new Date().toISOString().split('T')[0],
             status: 'Pending',
             reviewed_by: null,

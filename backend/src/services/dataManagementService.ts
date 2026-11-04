@@ -6,6 +6,7 @@ import type {WasteSubmission} from "../types/wasteSubmission.js";
 import {LogLevels, logService} from "../utils/logger.js";
 import AIService from "./AIService.js";
 import {ApplicationError} from "../utils/applicationError.js";
+import {normalizeMainDisposalMethod} from "../utils/normalizeMainDisposalMethod.js";
 import submissionAnomalyService from "./submissionAnomalyService.js";
 import {applyFilters, type Filter} from "../utils/filter.js";
 import {applyPagination, type PaginatedData} from "../utils/pagination.js";
@@ -51,6 +52,9 @@ class DataManagementService {
 
         const processedData = dataArray.map((data) => ({
             ...data,
+            ...('main_disposal_method' in data
+                ? { main_disposal_method: normalizeMainDisposalMethod(data.main_disposal_method) }
+                : {}),
             submitted_by: performedBy || 'System',
             status: data.status || 'Approved'
         }));
@@ -167,8 +171,11 @@ class DataManagementService {
 
         for (const key in updatedData) {
             if (key === 'id' || key === 'created_at' || key === 'updated_at') continue;
-            if (oldData[key] !== (updatedData as any)[key]) {
-                updatePayload[key] = (updatedData as any)[key];
+            const value = key === 'main_disposal_method'
+                ? normalizeMainDisposalMethod(updatedData.main_disposal_method)
+                : (updatedData as any)[key];
+            if (oldData[key] !== value) {
+                updatePayload[key] = value;
                 changedKeys.push(key);
             }
         }

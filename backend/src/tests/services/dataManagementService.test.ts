@@ -209,6 +209,15 @@ describe('DataManagementService', () => {
     });
 
     describe('addData', () => {
+        it('normalizes an empty disposal method to null without changing other fields', async () => {
+            const input = { ...row, main_disposal_method: '', wet_waste_mix: 0 };
+            await service.addData(input);
+            const params = mutation().params;
+            expect(params[Object.keys(input).indexOf('main_disposal_method')]).toBeNull();
+            expect(params[Object.keys(input).indexOf('wet_waste_mix')]).toBe(0);
+            expect(input.main_disposal_method).toBe('');
+        });
+
         it.each([false, true])('TC-14/15/19: Inserts and audits using one transaction (batch=%s)', async batch => {
             const records = batch ? [row, otherRow] : [row];
             tx.execute.mockImplementation(async () => { events.push('mutation'); return records; });
@@ -342,6 +351,18 @@ describe('DataManagementService', () => {
     });
 
     describe('updateData', () => {
+        it('normalizes blank disposal methods to null when editing', async () => {
+            prepareUpdate([]);
+            const input = { main_disposal_method: '' };
+            await service.updateData(ID, input);
+            expect(mutation().params).toContain(null);
+            expect(audit).toHaveBeenCalledWith(expect.objectContaining({
+                old_data: { main_disposal_method: 'Landfill' },
+                new_data: { main_disposal_method: null },
+            }), tx);
+            expect(input.main_disposal_method).toBe('');
+        });
+
         it('TC-22/23/24/25/68: Updates changed fields and audits labels with raw-name fallback', async () => {
             prepareUpdate();
             const result = await service.updateData(ID, {

@@ -11,6 +11,7 @@ import auditRouter from "./routes/auditRouter.js";
 import configRouter from "./routes/configRouter.js";
 import AIRouter from "./routes/AIRouter.js";
 import submissionAnomalyRouter from "./routes/submissionAnomalyRouter.js";
+import kpiRouter from "./routes/kpiRouter.js";
 import {supabaseClient} from "./config/databaseConnection.js";
 import {requestLogger} from "./middleware/requestLogger.js";
 import {errorHandler} from "./middleware/errorHandler.js";
@@ -49,6 +50,7 @@ app.use( "/api/audit/", auditRouter);
 app.use( "/api/config/", configRouter);
 app.use( "/api/ai-service", AIRouter);
 app.use("/api/submission-anomalies", submissionAnomalyRouter);
+app.use("/api/kpi-targets", kpiRouter);
 app.use(errorHandler);
 
 // Routes

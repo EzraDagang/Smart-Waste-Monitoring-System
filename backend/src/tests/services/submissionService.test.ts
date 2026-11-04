@@ -97,6 +97,14 @@ afterEach(() => {
 });
 
 describe('SubmissionService.submitData', () => {
+    it('normalizes blank disposal methods to null in submitted rows without changing the input', async () => {
+        const input = { ...row, main_disposal_method: '   ' };
+        await service.submitData(input);
+        const params = statement().params;
+        expect(params[Object.keys(input).indexOf('main_disposal_method')]).toBeNull();
+        expect(input.main_disposal_method).toBe('   ');
+    });
+
     it('TC-01/03: Defaults date and actor, overrides protected fields, and leaves input unchanged', async () => {
         const input = { ...row, date: '', status: 'Rejected' as const, reviewed_by: actor };
         const original = { ...input };
