@@ -12,6 +12,7 @@ export const Sidebar = () => {
         { name: 'Data Submission', path: '/submit', permission: 'Data Submission' },
         { name: 'Submission Review', path: '/approve', permission: 'Submission Review' },
         { name: 'Data Management', path: '/data', permission: 'Data Management' },
+        { name: 'Reports', path: '/reports', permission: 'Reports' },
         { name: 'Public Transparency', path: '/transparency', permission: 'Public Transparency' },
         { name: 'Account Settings', path: '/settings', permission: 'Accounts & Roles' },
         { name: 'Audit Logs', path: '/audit-logs', permission: 'Audit Logs' },

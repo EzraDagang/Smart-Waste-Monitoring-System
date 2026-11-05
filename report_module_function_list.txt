@@ -1,8 +1,19 @@
 REPORT MODULE - FUNCTION INVENTORY AND CALL FLOW
 ================================================
-Status: DESIGN ONLY. No report module implementation has been added.
+Status: A01-A09 page logic implemented; mock UI integrated at /reports. Backend and real report services remain unimplemented.
 Source of scope: instruction.txt (graph captions only; no photographs).
 All paths below are relative to the project root.
+
+MOCK UI IMPLEMENTATION NOTE
+---------------------------
+A10 is implemented in frontend/src/components/reports/ReportTemplateUpload.tsx.
+A11 is implemented in frontend/src/components/reports/GraphCaptionEditor.tsx.
+Reports.tsx imports both components directly; shared frontend contracts live in frontend/src/types/report.ts.
+A01-A09 call frontend/src/hooks/useMockReports.ts directly; real upload/generation/download are not connected.
+useMockReports supplies session-only sample metadata; it does not implement A12-A15.
+J02/J03 mount /reports in the existing layout and navigation.
+J04 is partial: Reports is appended locally for admin/super_admin after permission loading.
+No remote permissions, backend endpoints, storage, calculations or DOCX generation were added.
 
 HOW TO TRACK PROGRESS
 --------------------
@@ -40,32 +51,32 @@ A. FRONTEND PAGE AND USER ACTIONS (NEW)
 ---------------------------------------
 Location for A01-A09: frontend/src/pages/Reports.tsx
 
-[ ] A01 Reports(): render template selector, year filter, graph caption inputs,
+[x] A01 Reports(): render template selector, year filter, graph caption inputs,
     upload controls, validation feedback, generation state and download action.
     Calls useReports(); renders ReportTemplateUpload and GraphCaptionEditor.
-[ ] A02 handleTemplateFileChange(file): keep selected DOCX; clear old errors.
+[x] A02 handleTemplateFileChange(file): keep selected DOCX; clear old errors.
     Calls validateTemplateFileClientSide().
-[ ] A03 handleUploadTemplate(): submit selected file/name; show validation errors.
+[x] A03 handleUploadTemplate(): submit selected file/name; show validation errors.
     Calls useReports.uploadTemplate(); refreshes template list on success.
-[ ] A04 handleTemplateChange(templateId): select immutable version and load its
+[x] A04 handleTemplateChange(templateId): select immutable version and load its
     supported graph/caption fields; discard incompatible caption input.
     Calls useReports.loadTemplate().
-[ ] A05 handleYearChange(year): update reporting-year input.
-[ ] A06 handleCaptionChange(graphId, text): update captions keyed by graph ID.
-[ ] A07 handleGenerateReport(): validate UI inputs, prevent duplicate submission,
+[x] A05 handleYearChange(year): update reporting-year input.
+[x] A06 handleCaptionChange(graphId, text): update captions keyed by graph ID.
+[x] A07 handleGenerateReport(): validate UI inputs, prevent duplicate submission,
     request generation, save returned DOCX and show success/error feedback.
     Calls useReports.generateReport() -> saveReportDownload().
-[ ] A08 validateReportForm(values): require template/year; enforce caption limits
+[x] A08 validateReportForm(values): require template/year; enforce caption limits
     and supported graph IDs. Backend must repeat validation independently.
-[ ] A09 validateTemplateFileClientSide(file): early extension/size checks only.
+[x] A09 validateTemplateFileClientSide(file): early extension/size checks only.
     This is usability validation, not the security boundary.
 
 Location: frontend/src/components/reports/ReportTemplateUpload.tsx
-[ ] A10 ReportTemplateUpload(props): render file/name input and upload feedback;
+[x] A10 ReportTemplateUpload(props): render file/name input and upload feedback;
     invoke parent callbacks. No independent network calls.
 
 Location: frontend/src/components/reports/GraphCaptionEditor.tsx
-[ ] A11 GraphCaptionEditor(props): render one caption input per graph supported
+[x] A11 GraphCaptionEditor(props): render one caption input per graph supported
     by the selected template, with length guidance and parent change callback.
 
 Location for A12-A15: frontend/src/hooks/useReports.ts
@@ -329,9 +340,9 @@ J. EXISTING INTEGRATION FUNCTIONS AND NON-FUNCTION WORK
 -------------------------------------------------------
 [ ] J01 backend/src/server.ts: mount reportRouter before errorHandler; configure
     route-specific JSON limits and generation guard. No new bootstrap function needed.
-[ ] J02 frontend/src/routes/AppRoutes.tsx: add /reports protected route and title
+[x] J02 frontend/src/routes/AppRoutes.tsx: add /reports protected route and title
     mapping in existing getTitle(); render Reports.
-[ ] J03 frontend/src/components/AppSidebar.tsx: add Reports navItems entry in Sidebar().
+[x] J03 frontend/src/components/AppSidebar.tsx: add Reports navItems entry in Sidebar().
 [ ] J04 frontend/src/context/AuthContext.tsx: update existing fetchPermissions()
     fallback lists to include Reports for permitted staff roles.
 [ ] J05 Persist Reports in role_permissions remote configuration using existing
