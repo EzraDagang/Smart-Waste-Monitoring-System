@@ -11,7 +11,7 @@ export interface KpiTarget {
   title: string;
   /** Goal to reach within the configured date range, expressed in `unit`. */
   targetValue: number;
-  /** Observed progress in `unit`; currently supplied by the mock service. */
+  /** Observed progress in `unit`; calculated from approved submissions by the backend. */
   currentValue: number;
   /** Display unit for the goal and observed value, such as kg or count. */
   unit: string;

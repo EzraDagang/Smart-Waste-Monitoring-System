@@ -21,7 +21,7 @@ function exportReport(targets: KpiTarget[]) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function KpiMonitoringPage() {
+export default function KpiMonitoring() {
   const [targets, setTargets] = useState<KpiTarget[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [loading, setLoading] = useState(true);
@@ -51,8 +51,8 @@ export default function KpiMonitoringPage() {
   }, []);
 
   const save = async (data: CreateKpiInput) => {
-    setSaving(true);
     setModalError(null);
+    setSaving(true);
     try {
       const result = editing
         ? await kpiService.updateKpiTarget(editing.id, data)
@@ -117,11 +117,11 @@ export default function KpiMonitoringPage() {
           </div>
         </section>
       </>}
-      {editing !== undefined && <KpiModal key={editing?.id ?? 'new'} target={editing} columns={numericColumns} saving={saving} error={modalError} onClose={() => setEditing(undefined)} onSave={save} />}
+      {editing !== undefined && <KpiModal key={editing?.id ?? 'new'} target={editing} targets={targets} columns={numericColumns} saving={saving} error={modalError} onClose={() => setEditing(undefined)} onSave={save} />}
       {deleting && <div className="kpi-modal-layer" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !saving) setDeleting(null); }}>
         <div className="kpi-modal-dialog"><div className="kpi-modal-content" role="alertdialog" aria-modal="true" aria-labelledby="kpi-delete-title" aria-describedby="kpi-delete-description">
           <div className="kpi-modal-header"><h2 id="kpi-delete-title">Delete KPI Target?</h2></div>
-          <div className="kpi-modal-body" id="kpi-delete-description">Delete “{deleting.title}”? This removes it from the current session and cannot be undone.</div>
+          <div className="kpi-modal-body" id="kpi-delete-description">Delete “{deleting.title}”? This permanently removes the target and cannot be undone.</div>
           <div className="kpi-modal-footer"><button type="button" className="btn-action" disabled={saving} onClick={() => setDeleting(null)}>Cancel</button><button type="button" className="btn-action btn-reject" disabled={saving} onClick={() => void remove()}>{saving ? 'Deleting…' : 'Delete Target'}</button></div>
         </div></div>
       </div>}

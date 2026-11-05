@@ -7,8 +7,9 @@ const blank: CreateKpiInput = {
   metricKey: '', aggregation: 'sum', collectionArea: '', disposalMethod: '',
 };
 
-export function KpiModal({ target, columns, onClose, onSave, saving, error }: {
+export function KpiModal({ target, targets, columns, onClose, onSave, saving, error }: {
   target: KpiTarget | null;
+  targets: KpiTarget[];
   columns: FieldConfig[];
   onClose: () => void;
   onSave: (data: CreateKpiInput) => Promise<void>;
@@ -23,10 +24,12 @@ export function KpiModal({ target, columns, onClose, onSave, saving, error }: {
     collectionArea: target.collectionArea, disposalMethod: target.disposalMethod,
   } : { ...blank });
   const [touched, setTouched] = useState(false);
+  const duplicateTitle = !!form.title.trim() && targets.some(existing =>
+    existing.id !== target?.id && existing.title.trim().toLocaleLowerCase() === form.title.trim().toLocaleLowerCase());
   const validMetric = form.metricKey === 'submissions' || columns.some(column => column.key === form.metricKey);
-  const invalid = !form.title.trim() || !form.category.trim() || !form.unit.trim() || !validMetric ||
+  const invalid = !form.title.trim() || duplicateTitle || !form.category.trim() || !form.unit.trim() || !validMetric ||
     (form.metricKey === 'submissions' ? form.aggregation !== 'count' : form.aggregation === 'count') ||
-    !Number.isFinite(form.targetValue) || form.targetValue <= 0 ||
+    !Number.isSafeInteger(form.targetValue) || form.targetValue <= 0 ||
     !form.startDate || !form.endDate || form.endDate < form.startDate;
 
 
@@ -55,6 +58,11 @@ export function KpiModal({ target, columns, onClose, onSave, saving, error }: {
             <div className="kpi-modal-body">
               {error && <div className="kpi-alert" role="alert">{error}</div>}
               <div className="kpi-field">
+                <label htmlFor={`${id}-name`}>Title</label>
+                <input id={`${id}-name`} autoFocus className={`kpi-input ${touched && (!form.title.trim() || duplicateTitle) ? 'kpi-invalid' : ''}`} value={form.title} onChange={event => set('title', event.target.value)} aria-invalid={touched && (!form.title.trim() || duplicateTitle)} aria-describedby={touched && (!form.title.trim() || duplicateTitle) ? `${id}-name-error` : undefined} required maxLength={120} />
+                {touched && (!form.title.trim() || duplicateTitle) && <span id={`${id}-name-error`} className="kpi-error" role="alert">{duplicateTitle ? 'A KPI target with this title already exists. Choose a different title.' : 'Enter a title.'}</span>}
+              </div>
+              <div className="kpi-field">
                 <label htmlFor={`${id}-metric`}>Submission metric</label>
                 <select id={`${id}-metric`} className={`kpi-input ${touched && !validMetric ? 'kpi-invalid' : ''}`} value={form.metricKey} onChange={event => {
                   const metricKey = event.target.value;
@@ -74,16 +82,11 @@ export function KpiModal({ target, columns, onClose, onSave, saving, error }: {
                   </>}
                 </select>
               </div>
-              <div className="kpi-field">
-                <label htmlFor={`${id}-name`}>Title</label>
-                <input id={`${id}-name`} autoFocus className={`kpi-input ${touched && !form.title.trim() ? 'kpi-invalid' : ''}`} value={form.title} onChange={event => set('title', event.target.value)} required maxLength={120} />
-                {touched && !form.title.trim() && <span className="kpi-error">Enter a title.</span>}
-              </div>
               <div className="kpi-field-row kpi-target-row">
                 <div className="kpi-field">
                   <label htmlFor={`${id}-target`}>Target value</label>
-                  <input id={`${id}-target`} type="number" min="0.01" step="any" className={`kpi-input ${touched && (!Number.isFinite(form.targetValue) || form.targetValue <= 0) ? 'kpi-invalid' : ''}`} value={form.targetValue || ''} onChange={event => set('targetValue', event.target.value === '' ? 0 : Number(event.target.value))} required />
-                  {touched && (!Number.isFinite(form.targetValue) || form.targetValue <= 0) && <span className="kpi-error">Enter a positive number.</span>}
+                  <input id={`${id}-target`} type="number" min="1" step="1" className={`kpi-input ${touched && (!Number.isSafeInteger(form.targetValue) || form.targetValue <= 0) ? 'kpi-invalid' : ''}`} value={form.targetValue || ''} onChange={event => set('targetValue', event.target.value === '' ? 0 : Number(event.target.value))} required />
+                  {touched && (!Number.isSafeInteger(form.targetValue) || form.targetValue <= 0) && <span className="kpi-error">Enter a positive whole number.</span>}
                 </div>
                 <div className="kpi-field">
                   <label htmlFor={`${id}-unit`}>Unit</label>

@@ -16,7 +16,7 @@ import { ManageAccounts } from '../pages/ManageAccounts';
 import Login from '../pages/Login';
 import ForgotPassword from '../pages/ForgotPassword';
 import ResetPassword from '../pages/ResetPassword';
-import KpiMonitoringPage from '../pages/KpiMonitoringPage';
+import KpiMonitoring from '../pages/KpiMonitoring.tsx';
 
 const AppRoutes = () => {
     const { user, role, isLoading, requiresPasswordChange } = useAuth();
@@ -98,7 +98,7 @@ const AppRoutes = () => {
 
                 {/* DATA MANAGEMENT ACCESS */}
                 <Route element={<ProtectedRoute requiredPermission="Dashboard" />}>
-                    <Route path="/kpi" element={role === 'admin' || role === 'super_admin' ? <KpiMonitoringPage /> : <Navigate to="/unauthorized" replace />} />
+                    <Route path="/kpi" element={role === 'admin' || role === 'super_admin' ? <KpiMonitoring /> : <Navigate to="/unauthorized" replace />} />
                 </Route>
 
                 <Route element={<ProtectedRoute requiredPermission="Data Management" />}>
