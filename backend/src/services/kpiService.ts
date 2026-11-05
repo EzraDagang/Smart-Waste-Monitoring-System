@@ -94,7 +94,7 @@ async function withProgress(target: typeof kpiTarget.$inferSelect) {
     // Normalize nullable database fields for the API and calculate the live status.
     return {
         ...target, id: String(target.id), unit: target.unit ?? '', category: target.category ?? '',
-        metricKey: target.metricKey ?? '', collectionArea: target.collectionArea ?? '',
+        metricKey: target.metricKey ?? 'submissions', collectionArea: target.collectionArea ?? '',
         disposalMethod: target.disposalMethod ?? '', currentValue,
         status: statusFor(currentValue, target),
         historyData,
