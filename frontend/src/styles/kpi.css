@@ -22,6 +22,8 @@
 .kpi-muted { color: #64748b; }
 .kpi-page-header .kpi-muted { margin: 0; }
 .kpi-category-filter { display: flex; align-items: center; gap: .75rem; margin-bottom: 1.5rem; }
+.kpi-category-filter label { white-space: nowrap; flex-shrink: 0; }
+.kpi-page-header .kpi-category-filter { margin-bottom: 0; }
 .kpi-category-filter .kpi-input { width: min(100%, 260px); }
 .kpi-new-category { margin-top: .5rem; }
 

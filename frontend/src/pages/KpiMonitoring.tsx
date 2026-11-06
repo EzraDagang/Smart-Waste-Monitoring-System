@@ -63,7 +63,6 @@ export default function KpiMonitoring() {
         ? await kpiService.updateKpiTarget(editing.id, data)
         : await kpiService.createKpiTarget(data);
       await refresh();
-      setSelectedCategory(result.category.trim());
       setSelectedId(result.id);
       setEditing(undefined);
       setError(null);
@@ -93,23 +92,22 @@ export default function KpiMonitoring() {
   return (
     <div className="kpi-page dashboard-card">
       <header className="kpi-page-header">
-        <div><h1 className="green-header">KPI Monitoring</h1><p className="kpi-muted">Track UMZWC waste management targets and outcomes.</p></div>
+        <div className="kpi-category-filter">
+          <label htmlFor="kpi-category-filter">Filter by category</label>
+          <select id="kpi-category-filter" className="kpi-input" value={activeCategory} onChange={event => {
+            const category = event.target.value;
+            setSelectedCategory(category);
+            setSelectedId(category ? targets.find(target => target.category.trim() === category)?.id ?? '' : targets[0]?.id ?? '');
+          }}>
+            <option value="">All categories</option>
+            {categories.map(category => <option key={category} value={category}>{category}</option>)}
+          </select>
+        </div>
         <div className="kpi-actions">
           <button type="button" className="btn-action" disabled={!visibleTargets.length || loading} onClick={() => exportReport(visibleTargets)}>Export Report</button>
           <button type="button" className="btn-action btn-approve" disabled={columnsLoading} onClick={() => { setModalError(null); setEditing(null); }}>Add New KPI Target</button>
         </div>
       </header>
-      <div className="kpi-category-filter">
-        <label htmlFor="kpi-category-filter">Filter by category</label>
-        <select id="kpi-category-filter" className="kpi-input" value={activeCategory} onChange={event => {
-          const category = event.target.value;
-          setSelectedCategory(category);
-          setSelectedId(category ? targets.find(target => target.category.trim() === category)?.id ?? '' : targets[0]?.id ?? '');
-        }}>
-          <option value="">All categories</option>
-          {categories.map(category => <option key={category} value={category}>{category}</option>)}
-        </select>
-      </div>
       {error && <div role="alert" className="kpi-alert">{error}</div>}
       {loading ? <p role="status">Loading KPI targets…</p> : targets.length === 0 ? (
         <div className="kpi-panel kpi-empty"><h2>No KPI targets yet</h2><p className="kpi-muted">Add a target to start tracking progress.</p><button type="button" className="btn-action btn-approve" disabled={columnsLoading} onClick={() => { setModalError(null); setEditing(null); }}>Add New KPI Target</button></div>
