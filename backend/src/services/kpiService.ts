@@ -58,7 +58,7 @@ async function withProgress(target: typeof kpiTarget.$inferSelect) {
     // Optional scope fields narrow the results when they have a value.
     const filters = and(
         eq(wasteSubmissions.status, 'Approved'),
-        gte(wasteSubmissions.date, target.startDate),D
+        gte(wasteSubmissions.date, target.startDate),
         lte(wasteSubmissions.date, target.endDate),
         target.collectionArea ? eq(wasteSubmissions.mainCollectionArea, target.collectionArea) : undefined,
         target.disposalMethod ? eq(wasteSubmissions.mainDisposalMethod, target.disposalMethod) : undefined,
