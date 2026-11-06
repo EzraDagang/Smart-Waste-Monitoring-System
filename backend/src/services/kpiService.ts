@@ -46,6 +46,7 @@ async function validate(input: KpiInput) {
 
 function statusFor(value: number, target: typeof kpiTarget.$inferSelect) {
     if (value >= target.targetValue) return 'Achieved' as const;
+    if (target.aggregation === 'average') return 'Behind' as const;
     const start = Date.parse(`${target.startDate}T00:00:00Z`);
     const end = Date.parse(`${target.endDate}T00:00:00Z`);
     const elapsed = Math.max(0, Math.min(1, (Date.now() - start) / Math.max(1, end - start)));
@@ -85,7 +86,7 @@ async function withProgress(target: typeof kpiTarget.$inferSelect) {
         return { date: point.date, value: target.aggregation === 'average' ? total / count : total };
     });
     // Include a planned target for every day, but never invent actual observations.
-    const historyData = buildKpiHistory(target.startDate, target.endDate, target.targetValue, observedValues);
+    const historyData = buildKpiHistory(target.startDate, target.endDate, target.targetValue, observedValues, target.aggregation);
     // The most recent observation is the current progress; no observations means zero.
     const currentValue = observedValues.at(-1)?.value ?? 0;
     // Normalize nullable database fields for the API and calculate the live status.

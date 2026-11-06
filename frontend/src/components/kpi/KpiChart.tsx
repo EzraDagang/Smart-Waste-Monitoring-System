@@ -40,8 +40,8 @@ export function KpiChart({ targets, selectedId, onSelect }: {
 
   useLayoutEffect(() => {
     const element = scrollRef.current;
-    if (element) element.scrollLeft = period === 'all' ? 0 : element.scrollWidth;
-  }, [period, selected?.id, chartData.length, viewportWidth]);
+    if (element) element.scrollLeft = 0;
+  }, [period, selected?.id, chartData.length]);
 
   if (!selected) return null;
 
@@ -75,8 +75,8 @@ export function KpiChart({ targets, selectedId, onSelect }: {
                 <YAxis width={60} />
                 <Tooltip isAnimationActive={false} formatter={(value, name) => [`${Number(value).toLocaleString()} ${selected.unit}`, name]} />
                 <Legend />
-                  <Line type="monotone" dataKey="value" name="Actual" stroke="#16a34a" strokeWidth={3} isAnimationActive={false} />
-                 <Line type="monotone" dataKey="target" name="Target" stroke="#64748b" strokeDasharray="5 5" strokeWidth={2} connectNulls isAnimationActive={false} />
+                  <Line type="monotone" dataKey="target" name="Target" stroke="#64748b" strokeDasharray="5 5" strokeWidth={1.5} dot={false} activeDot={false} isAnimationActive={false} />
+                  <Line type="monotone" dataKey="value" name="Actual" stroke="#16a34a" strokeWidth={3} connectNulls isAnimationActive={false} />
               </LineChart>
            </div>
           </div>

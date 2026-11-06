@@ -22,4 +22,14 @@ describe('buildKpiHistory', () => {
         expect(history.map(point => point.date)).toEqual(['2020-02-28', '2020-02-29', '2020-03-01']);
         expect(history.every(point => !('value' in point))).toBe(true);
     });
+
+    it('keeps the target constant for averages, including dates without observations', () => {
+        expect(buildKpiHistory('2020-01-01', '2020-01-03', 50, [
+            { date: '2020-01-02', value: 42 },
+        ], 'average')).toEqual([
+            { date: '2020-01-01', target: 50 },
+            { date: '2020-01-02', target: 50, value: 42 },
+            { date: '2020-01-03', target: 50 },
+        ]);
+    });
 });
