@@ -58,7 +58,7 @@ async function withProgress(target: typeof kpiTarget.$inferSelect) {
     // Optional scope fields narrow the results when they have a value.
     const filters = and(
         eq(wasteSubmissions.status, 'Approved'),
-        gte(wasteSubmissions.date, target.startDate),
+        gte(wasteSubmissions.date, target.startDate),D
         lte(wasteSubmissions.date, target.endDate),
         target.collectionArea ? eq(wasteSubmissions.mainCollectionArea, target.collectionArea) : undefined,
         target.disposalMethod ? eq(wasteSubmissions.mainDisposalMethod, target.disposalMethod) : undefined,
@@ -69,7 +69,6 @@ async function withProgress(target: typeof kpiTarget.$inferSelect) {
     const observations = await db.select({ date: wasteSubmissions.date, value: expression, count: sql<number>`count(*)` })
         .from(wasteSubmissions).where(filters).groupBy(wasteSubmissions.date).orderBy(wasteSubmissions.date);
 
-    console.log(LogLevels.DEBUG, "observations fetched: ", observations);
     // Build a cumulative chart: sums and counts accumulate daily; averages use
     // the total number of matching rows so days with more submissions weigh more.
     let total = 0;

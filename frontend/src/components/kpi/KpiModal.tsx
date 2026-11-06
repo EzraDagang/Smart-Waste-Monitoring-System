@@ -7,9 +7,10 @@ const blank: CreateKpiInput = {
   metricKey: '', aggregation: 'sum', collectionArea: '', disposalMethod: '',
 };
 
-export function KpiModal({ target, targets, columns, onClose, onSave, saving, error }: {
+export function KpiModal({ target, targets, categories, columns, onClose, onSave, saving, error }: {
   target: KpiTarget | null;
   targets: KpiTarget[];
+  categories: string[];
   columns: FieldConfig[];
   onClose: () => void;
   onSave: (data: CreateKpiInput) => Promise<void>;
@@ -24,6 +25,7 @@ export function KpiModal({ target, targets, columns, onClose, onSave, saving, er
     collectionArea: target.collectionArea, disposalMethod: target.disposalMethod,
   } : { ...blank });
   const [touched, setTouched] = useState(false);
+  const [newCategory, setNewCategory] = useState(() => !target || !categories.includes(target.category.trim()));
   const duplicateTitle = !!form.title.trim() && targets.some(existing =>
     existing.id !== target?.id && existing.title.trim().toLocaleLowerCase() === form.title.trim().toLocaleLowerCase());
   const validMetric = form.metricKey === 'submissions' || columns.some(column => column.key === form.metricKey);
@@ -95,7 +97,14 @@ export function KpiModal({ target, targets, columns, onClose, onSave, saving, er
               </div>
               <div className="kpi-field">
                 <label htmlFor={`${id}-category`}>Category / scope</label>
-                <input id={`${id}-category`} className={`kpi-input ${touched && !form.category.trim() ? 'kpi-invalid' : ''}`} value={form.category} onChange={event => set('category', event.target.value)} required maxLength={80} placeholder="e.g. Recycling" />
+                <select id={`${id}-category`} className={`kpi-input ${touched && !form.category.trim() ? 'kpi-invalid' : ''}`} value={newCategory ? '' : form.category} onChange={event => {
+                  setNewCategory(event.target.value === '');
+                  set('category', event.target.value);
+                }} aria-invalid={touched && !form.category.trim()}>
+                  {categories.map(category => <option key={category} value={category}>{category}</option>)}
+                  <option value="">Create new category…</option>
+                </select>
+                {newCategory && <input id={`${id}-new-category`} className={`kpi-input kpi-new-category ${touched && !form.category.trim() ? 'kpi-invalid' : ''}`} value={form.category} onChange={event => set('category', event.target.value)} aria-label="New category name" required maxLength={80} placeholder="New category name" />}
                 {touched && !form.category.trim() && <span className="kpi-error">Enter a category or scope.</span>}
               </div>
               <div className="kpi-field-row kpi-date-row">

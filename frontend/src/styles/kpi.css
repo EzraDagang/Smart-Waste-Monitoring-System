@@ -21,6 +21,9 @@
 .kpi-modal-footer .btn-action { margin-right: 0; }
 .kpi-muted { color: #64748b; }
 .kpi-page-header .kpi-muted { margin: 0; }
+.kpi-category-filter { display: flex; align-items: center; gap: .75rem; margin-bottom: 1.5rem; }
+.kpi-category-filter .kpi-input { width: min(100%, 260px); }
+.kpi-new-category { margin-top: .5rem; }
 
 .kpi-panel {
   background: var(--card);
