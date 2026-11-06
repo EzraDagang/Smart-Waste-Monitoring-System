@@ -1,6 +1,7 @@
 export interface KpiHistoryPoint {
   date: string;
-  value: number;
+  /** Omitted on dates with no approved submissions. */
+  value?: number;
   target: number;
 }
 

@@ -4,7 +4,7 @@ import type { KpiTarget } from '../../types/kpi';
 
 function downloadCsv(target: KpiTarget) {
   const escape = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
-  const rows = [['Date', 'Actual', 'Target'], ...target.historyData.map(point => [point.date, point.value, point.target])];
+  const rows = [['Date', 'Actual', 'Target'], ...target.historyData.map(point => [point.date, point.value ?? '', point.target])];
   const csv = rows.map(row => row.map(escape).join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
@@ -23,9 +23,11 @@ export function KpiChart({ targets, selectedId, onSelect }: {
   const [viewportWidth, setViewportWidth] = useState(0);
   const selected = targets.find(target => target.id === selectedId) ?? targets[0];
   const history = selected?.historyData ?? [];
-  const hasHistory = history.length > 0;
-  const visiblePoints = period === 'all' ? history.length : Number(period);
-  const chartWidth = Math.max(1, Math.round(period === 'all' ? viewportWidth : Math.max(viewportWidth, viewportWidth * history.length / visiblePoints)));
+  const latestObservedIndex = history.findLastIndex(point => point.value !== undefined);
+  const chartData = history.slice(0, latestObservedIndex + 1);
+  const hasHistory = chartData.length > 0;
+  const visiblePoints = period === 'all' ? chartData.length : Number(period);
+  const chartWidth = Math.max(1, Math.round(period === 'all' ? viewportWidth : Math.max(viewportWidth, viewportWidth * chartData.length / visiblePoints)));
   const pointWidth = period === 'all' ? 0 : viewportWidth / visiblePoints;
 
   useEffect(() => {
@@ -39,7 +41,7 @@ export function KpiChart({ targets, selectedId, onSelect }: {
   useLayoutEffect(() => {
     const element = scrollRef.current;
     if (element) element.scrollLeft = period === 'all' ? 0 : element.scrollWidth;
-  }, [period, selected?.id, history.length, viewportWidth]);
+  }, [period, selected?.id, chartData.length, viewportWidth]);
 
   if (!selected) return null;
 
@@ -61,19 +63,19 @@ export function KpiChart({ targets, selectedId, onSelect }: {
             </select>
           </div>
           <div>
-            <button type="button" className="btn-action" disabled={!history.length} onClick={() => downloadCsv(selected)}>Export Chart</button>
+             <button type="button" className="btn-action" disabled={!hasHistory} onClick={() => downloadCsv(selected)}>Export Chart</button>
           </div>
         </div>
         {hasHistory ? (
           <div className="kpi-chart-scroll" ref={scrollRef} tabIndex={0} aria-label={`Scrollable progress chart for ${selected.title}`}>
            <div className="kpi-chart-area" style={{ width: chartWidth }} role="img" aria-label={`Actual versus planned ${selected.unit} for ${selected.title}`}>
-              <LineChart width={chartWidth} height={320} data={history} margin={{ top: 12, right: 20, left: 12, bottom: 8 }}>
+               <LineChart width={chartWidth} height={320} data={chartData} margin={{ top: 12, right: 20, left: 12, bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" />
                  <XAxis dataKey="date" interval={pointWidth ? Math.max(0, Math.ceil(72 / pointWidth) - 1) : 'preserveEnd'} tickFormatter={(date: string) => date.slice(5)} />
                 <YAxis width={60} />
                 <Tooltip isAnimationActive={false} formatter={(value, name) => [`${Number(value).toLocaleString()} ${selected.unit}`, name]} />
                 <Legend />
-                 <Line type="monotone" dataKey="value" name="Actual" stroke="#16a34a" strokeWidth={3} connectNulls isAnimationActive={false} />
+                  <Line type="monotone" dataKey="value" name="Actual" stroke="#16a34a" strokeWidth={3} isAnimationActive={false} />
                  <Line type="monotone" dataKey="target" name="Target" stroke="#64748b" strokeDasharray="5 5" strokeWidth={2} connectNulls isAnimationActive={false} />
               </LineChart>
            </div>

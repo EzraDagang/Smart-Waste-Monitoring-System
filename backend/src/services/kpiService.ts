@@ -4,6 +4,7 @@ import { kpiAggregationEnum, kpiTarget, mainDisposalMethodEnum, wasteColumns, wa
 import { ApplicationError } from '../utils/applicationError.js';
 import { LogLevels, logService } from '../utils/logger.js';
 import type { KpiAggregation, KpiDisposalMethod, KpiInput, UpdateKpiInput } from '../types/kpi.js';
+import { buildKpiHistory } from '../utils/kpiHistory.js';
 
 const log = (method: string, level: LogLevels, message: string, data?: unknown) => {
     logService('KpiService', method, level, message, data);
@@ -73,7 +74,7 @@ async function withProgress(target: typeof kpiTarget.$inferSelect) {
     // the total number of matching rows so days with more submissions weigh more.
     let total = 0;
     let count = 0;
-    const historyData = observations.map((point) => {
+    const observedValues = observations.map((point) => {
         // Convert the day's matching row count to a number for cumulative calculations.
         const rows = Number(point.count);
         // For averages, turn the daily mean back into a daily sum (mean × rows);
@@ -81,15 +82,12 @@ async function withProgress(target: typeof kpiTarget.$inferSelect) {
         total += target.aggregation === 'average' ? Number(point.value ?? 0) * rows : Number(point.value ?? 0);
         // Track the total rows so cumulative averages can be weighted correctly.
         count += rows;
-        const elapsed = (Date.parse(`${point.date}T00:00:00Z`) - Date.parse(`${target.startDate}T00:00:00Z`)) /
-            Math.max(1, Date.parse(`${target.endDate}T00:00:00Z`) - Date.parse(`${target.startDate}T00:00:00Z`));
-        // Compare observed progress with a linear goal from the start to the end date.
-        //Math.max is used as a defensive code to prevent -value when wrong dates are fetched clamping the elapsed value between 0 and 1
-        return { date: point.date, value: target.aggregation === 'average' ? total / count : total,
-            target: target.targetValue * Math.max(0, Math.min(1, elapsed)) };
+        return { date: point.date, value: target.aggregation === 'average' ? total / count : total };
     });
+    // Include a planned target for every day, but never invent actual observations.
+    const historyData = buildKpiHistory(target.startDate, target.endDate, target.targetValue, observedValues);
     // The most recent observation is the current progress; no observations means zero.
-    const currentValue = historyData.at(-1)?.value ?? 0;
+    const currentValue = observedValues.at(-1)?.value ?? 0;
     // Normalize nullable database fields for the API and calculate the live status.
     return {
         ...target, id: String(target.id), unit: target.unit ?? '', category: target.category ?? '',
