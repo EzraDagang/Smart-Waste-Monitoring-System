@@ -32,7 +32,7 @@ async function validate(input: KpiInput) {
     if (!input || typeof input.title !== 'string' || typeof input.category !== 'string' || typeof input.unit !== 'string' ||
         typeof input.metricKey !== 'string' || typeof input.startDate !== 'string' || typeof input.endDate !== 'string' ||
         typeof input.collectionArea !== 'string' || typeof input.disposalMethod !== 'string' ||
-        !input.title.trim() || !input.category.trim() || !input.unit.trim() ||
+        !input.title.trim() || !input.category.trim() || !input.unit.trim() || !input.metricKey.trim() ||
         !Number.isSafeInteger(input.targetValue) || input.targetValue <= 0 ||
         !validDate(input.startDate) || !validDate(input.endDate) || input.endDate < input.startDate ||
         !withinKpiDateSpan(input.startDate, input.endDate) ||
@@ -64,6 +64,10 @@ function statusFor(value: number, target: typeof kpiTarget.$inferSelect) {
 }
 
 async function withProgress(target: typeof kpiTarget.$inferSelect) {
+    if (!validDate(target.startDate) || !validDate(target.endDate) ||
+        target.endDate < target.startDate || !withinKpiDateSpan(target.startDate, target.endDate)) {
+        throw new ApplicationError('INVALID_KPI_DATE_RANGE', 'KPI target has an invalid date range.', 500);
+    }
     // Count submissions as rows; otherwise quote the configured metric column for aggregation.
     const metric = target.metricKey === 'submissions' ? sql`1` : sql.identifier(target.metricKey!);
     // Only approved submissions within the KPI period contribute to progress.
@@ -93,7 +97,7 @@ async function withProgress(target: typeof kpiTarget.$inferSelect) {
         total += target.aggregation === 'average' ? Number(point.value ?? 0) * rows : Number(point.value ?? 0);
         // Track the total rows so cumulative averages can be weighted correctly.
         count += rows;
-        return { date: point.date, value: target.aggregation === 'average' ? total / count : total };
+        return { date: point.date, value: target.aggregation === 'average' ? (count > 0 ? total / count : 0) : total };
     });
     // Include a planned target for every day, but never invent actual observations.
     const historyData = buildKpiHistory(target.startDate, target.endDate, target.targetValue, observedValues, target.aggregation);
@@ -133,8 +137,9 @@ class KpiService {
                 collectionArea: input.collectionArea || null, disposalMethod: (input.disposalMethod || null) as typeof kpiTarget.$inferInsert.disposalMethod,
                 status: 'On Track',
             }).returning();
-            const result = await withProgress(created!);
-            log('createKpiTarget', LogLevels.INFO, 'Successfully created KPI target', { id: created!.id });
+            if (!created) throw new ApplicationError('INTERNAL_ERROR', 'KPI target was not returned after creation.', 500);
+            const result = await withProgress(created);
+            log('createKpiTarget', LogLevels.INFO, 'Successfully created KPI target', { id: created.id });
             return result;
         } catch (error) {
             log('createKpiTarget', error instanceof ApplicationError && error.statusCode < 500 ? LogLevels.WARN : LogLevels.ERROR,
@@ -160,7 +165,8 @@ class KpiService {
                 metricKey: input.metricKey === 'submissions' ? null : input.metricKey,
                 collectionArea: input.collectionArea || null, disposalMethod: (input.disposalMethod || null) as typeof kpiTarget.$inferInsert.disposalMethod,
             }).where(eq(kpiTarget.id, id)).returning();
-            const result = await withProgress(updated!);
+            if (!updated) throw new ApplicationError('NOT_FOUND', 'KPI target not found.', 404);
+            const result = await withProgress(updated);
             log('updateKpiTarget', LogLevels.INFO, 'Successfully updated KPI target', { id });
             return result;
         } catch (error) {

@@ -11,7 +11,7 @@ export function buildKpiHistory(startDate: string, endDate: string, targetValue:
         const date = new Date(time).toISOString().slice(0, 10);
         const elapsed = (time - start) / Math.max(1, end - start);
         const value = dailyValues.get(date);
-        history.push({ date, target: aggregation === 'average' ? targetValue : targetValue * elapsed, ...(value === undefined ? {} : { value }) });
+        history.push({ date, target: aggregation === 'average' || start === end ? targetValue : targetValue * elapsed, ...(value === undefined ? {} : { value }) });
     }
 
     return history;
