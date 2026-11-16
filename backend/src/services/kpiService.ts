@@ -11,7 +11,16 @@ const log = (method: string, level: LogLevels, message: string, data?: unknown) 
 };
 
 const invalid = (message: string) => new ApplicationError('VALIDATION_ERROR', message, 400);
-const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+const validDate = (value: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const timestamp = Date.parse(`${value}T00:00:00Z`);
+    return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+};
+const withinKpiDateSpan = (startDate: string, endDate: string) => {
+    const latestEnd = new Date(`${startDate}T00:00:00Z`);
+    latestEnd.setUTCFullYear(latestEnd.getUTCFullYear() + 10);
+    return Date.parse(`${endDate}T00:00:00Z`) <= latestEnd.getTime();
+};
 const isKpiAggregation = (value: unknown): value is KpiAggregation =>
     typeof value === 'string' && kpiAggregationEnum.enumValues.some(option => option === value);
 const isKpiDisposalMethod = (value: unknown): value is KpiDisposalMethod =>
@@ -26,6 +35,7 @@ async function validate(input: KpiInput) {
         !input.title.trim() || !input.category.trim() || !input.unit.trim() ||
         !Number.isSafeInteger(input.targetValue) || input.targetValue <= 0 ||
         !validDate(input.startDate) || !validDate(input.endDate) || input.endDate < input.startDate ||
+        !withinKpiDateSpan(input.startDate, input.endDate) ||
         !isKpiAggregation(input.aggregation) ||
         (input.metricKey === 'submissions' ? input.aggregation !== 'count' : input.aggregation === 'count')) {
         throw invalid('Enter a metric, aggregation, title, category, positive integer target, and valid date range.');
