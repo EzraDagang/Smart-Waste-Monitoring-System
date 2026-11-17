@@ -17,6 +17,8 @@ import Login from '../pages/Login';
 import ForgotPassword from '../pages/ForgotPassword';
 import ResetPassword from '../pages/ResetPassword';
 import KpiMonitoring from '../pages/KpiMonitoring.tsx';
+import CollectionStatus from '../pages/CollectionStatus';
+import UpdateCollectionLevel from '../pages/UpdateCollectionLevel';
 
 const AppRoutes = () => {
     const { user, role, isLoading, requiresPasswordChange } = useAuth();
@@ -34,6 +36,10 @@ const AppRoutes = () => {
                 return 'Data Management';
             case '/kpi':
                 return 'KPI Monitoring';
+            case '/collection':
+                return 'Collection Point Status';
+            case '/collection/update':
+                return 'Update Collection Point';
             case '/transparency':
                 return 'Public Transparency';
             case '/audit-logs':
@@ -104,6 +110,10 @@ const AppRoutes = () => {
                 <Route element={<ProtectedRoute requiredPermission="Data Management" />}>
                     <Route path="/data" element={<DataManagement />} />
                 </Route>
+
+                {/* Collection pages use explicit roles because no Collection permission exists yet. */}
+                <Route path="/collection" element={!user ? <Navigate to="/login" replace /> : ['admin', 'super_admin', 'truck_driver'].includes(role ?? '') ? <CollectionStatus /> : <Navigate to="/unauthorized" replace />} />
+                <Route path="/collection/update" element={!user ? <Navigate to="/login" replace /> : ['ptj', 'admin', 'super_admin'].includes(role ?? '') ? <UpdateCollectionLevel /> : <Navigate to="/unauthorized" replace />} />
 
                 {/* AUDIT LOGS ACCESS */}
                 <Route element={<ProtectedRoute requiredPermission="Audit Logs" />}>
