@@ -1,0 +1,28 @@
+@startuml SubmissionAnomalyServiceTestCases
+title SubmissionAnomalyService - Unit Test Coverage
+skinparam backgroundColor #FEFEFE
+actor "Test Suite" as Test
+rectangle "SubmissionAnomalyService" {
+  usecase "TC-01/02: Insert row or convert returned error" as Insert
+  usecase "TC-03/05: getAll orders, returns empty/null, propagates error" as All
+  usecase "TC-04/05: getBySubmissionId filters, orders, propagates error" as ById
+  usecase "TC-06-08: Update lookup, success, missing/error branches" as Update
+  usecase "TC-09-11: Delete lookup, success, missing/error branches" as Delete
+  usecase "TC-12-16: Query rejections and null-success errors" as EdgeCases
+  usecase "TC-17: Mutation query rejections propagate" as RejectedMutation
+  usecase "TC-18-20: Missing affected rows report errors" as MissingRows
+}
+Test --> Insert
+Test --> All
+Test --> ById
+Test --> Update
+Test --> Delete
+Test --> EdgeCases
+Test --> RejectedMutation
+Test --> MissingRows
+note right of Update
+  Current update/delete logic does not create audit entries.
+  Query transport rejections are not converted by the service.
+  Delete requests an exact affected-row count.
+end note
+@enduml

@@ -86,45 +86,55 @@ class RemoteConfigService {
     subscribeToKey(key: CONFIG_KEYS): void {
         if (this.subscriptions.has(key)) return;
 
-        const channel: RealtimeChannel = supabaseClient
-            .channel(`config-${key}`)
-            .on(
-                'postgres_changes',
-                {
-                    event: '*', // Catch INSERT, UPDATE, DELETE
-                    schema: 'public',
-                    table: this.tableName,
-                    filter: `config_key=eq.${key}`,
-                },
-                (payload) => {
-                    logService("RemoteConfigService", "subscribeToKey", LogLevels.DEBUG, `Raw event received for '${key}':`, payload);
+        try {
+            const channel: RealtimeChannel = supabaseClient
+                .channel(`config-${key}`)
+                .on(
+                    'postgres_changes',
+                    {
+                        event: '*', // Catch INSERT, UPDATE, DELETE
+                        schema: 'public',
+                        table: this.tableName,
+                        filter: `config_key=eq.${key}`,
+                    },
+                    (payload) => {
+                        logService("RemoteConfigService", "subscribeToKey", LogLevels.DEBUG, `Raw event received for '${key}':`, payload);
 
-                    // Handle DELETE event
-                    if (payload.eventType === 'DELETE') {
-                        this.cache.delete(key);
-                        logService("RemoteConfigService", "subscribeToKey", LogLevels.WARN, `Configuration '${key}' was deleted from DB`);
-                        return;
+                        if (!payload || typeof payload !== 'object') return;
+
+                        const eventRow = payload.eventType === 'DELETE' ? payload.old : payload.new;
+                        if (eventRow && 'config_key' in eventRow && eventRow.config_key !== key) return;
+
+                        // Handle DELETE event
+                        if (payload.eventType === 'DELETE') {
+                            this.cache.delete(key);
+                            logService("RemoteConfigService", "subscribeToKey", LogLevels.WARN, `Configuration '${key}' was deleted from DB`);
+                            return;
+                        }
+
+                        // Handle UPDATE / INSERT events
+                        if (payload.new && 'config_value' in payload.new) {
+                            const rawVal = (payload.new as ConfigRow).config_value;
+                            const newValue = this.parseConfigValue(rawVal);
+
+                            this.cache.set(key, newValue);
+                            logService("RemoteConfigService", "subscribeToKey", LogLevels.DEBUG, `Cache updated for '${key}':`, newValue);
+                        }
                     }
-
-                    // Handle UPDATE / INSERT events
-                    if (payload.new && 'config_value' in payload.new) {
-                        const rawVal = (payload.new as ConfigRow).config_value;
-                        const newValue = this.parseConfigValue(rawVal);
-
-                        this.cache.set(key, newValue);
-                        logService("RemoteConfigService", "subscribeToKey", LogLevels.DEBUG, `Cache updated for '${key}':`, newValue);
+                )
+                .subscribe((status: string, err?: Error) => {
+                    if (status === 'SUBSCRIBED') {
+                        logService("RemoteConfigService", "subscribeToKey", LogLevels.DEBUG, `Subscribed to realtime updates for row: '${key}'`);
+                    } else if (err || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+                        logService("RemoteConfigService", "subscribeToKey", LogLevels.ERROR, `Realtime subscription failed for '${key}':`, err?.message ?? status);
                     }
-                }
-            )
-            .subscribe((status: string, err?: Error) => {
-                if (status === 'SUBSCRIBED') {
-                    logService("RemoteConfigService", "subscribeToKey", LogLevels.DEBUG, `Subscribed to realtime updates for row: '${key}'`);
-                } else if (err) {
-                    logService("RemoteConfigService", "subscribeToKey", LogLevels.ERROR, `Realtime subscription failed for '${key}':`, err.message);
-                }
-            });
+                });
 
-        this.subscriptions.set(key, channel);
+            this.subscriptions.set(key, channel);
+        } catch (error) {
+            logService("RemoteConfigService", "subscribeToKey", LogLevels.ERROR, `Failed to set up realtime subscription for '${key}'`,
+                error instanceof Error ? error.message : String(error));
+        }
     }
 
     /**

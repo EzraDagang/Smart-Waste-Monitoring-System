@@ -40,10 +40,11 @@ export class SSEService {
             res.flushHeaders();
 
             const clientId = crypto.randomUUID();
-            this.clients.set(clientId, { id: clientId, topic, res });
 
             // Initial handshake
             res.write(`event: connected\ndata: ${JSON.stringify({ clientId, topic })}\n\n`);
+            res.on('close', () => this.removeClient(clientId));
+            this.clients.set(clientId, { id: clientId, topic, res });
 
             logService("SSEService", "addClient", LogLevels.INFO, "SSE client connected", { clientId, topic });
 
@@ -74,7 +75,17 @@ export class SSEService {
     }
 
     public broadcastToTopic(topic: string, eventName: string, payload: any): void {
-        const formattedData = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+        let formattedData: string;
+        try {
+            formattedData = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+        } catch (error) {
+            logService("SSEService", "broadcastToTopic", LogLevels.ERROR, "Failed to serialize SSE payload", {
+                topic,
+                eventName,
+                error: error instanceof Error ? error.message : String(error),
+            });
+            return;
+        }
         let recipientCount = 0;
 
         this.clients.forEach((client) => {

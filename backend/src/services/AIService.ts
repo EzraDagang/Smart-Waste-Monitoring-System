@@ -3,6 +3,7 @@ import {LogLevels, logService} from "../utils/logger.js";
 import {ApplicationError} from "../utils/applicationError.js";
 import type {AnalyzationResult} from "../types/ai.js";
 const AI_SERVICE_API_BASE_URL = "http://127.0.0.1:8000/api"
+const AI_REQUEST_TIMEOUT_MS = 30_000;
 
 class AIService {
 
@@ -63,7 +64,8 @@ class AIService {
                 headers: {
                     'Content-Type': 'application/json'
                 },
-                body: JSON.stringify(formattedData)
+                body: JSON.stringify(formattedData),
+                signal: AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS)
             });
 
             if (!response.ok) {
@@ -73,6 +75,10 @@ class AIService {
             }
 
             const result = await response.json();
+            if (!result || typeof result !== 'object' || Array.isArray(result) ||
+                (result.status !== 'queued' && typeof result.task_id !== 'string')) {
+                throw new ApplicationError('UPSTREAM_ERROR', 'Invalid training response from AI service', 502);
+            }
             logService('AIService', 'trainAnomalyDetectionModel', LogLevels.INFO, "Model retraining task queued successfully", { result });
             return result;
 
@@ -95,7 +101,8 @@ class AIService {
                 headers: {
                     'Content-Type': 'application/json'
                 },
-                body: JSON.stringify(data)
+                body: JSON.stringify(data),
+                signal: AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS)
             });
 
             if (!response.ok) {
@@ -104,9 +111,20 @@ class AIService {
                 throw appError;
             }
 
-            const result = await response.json() as AnalyzationResult[];
+            const result: unknown = await response.json();
+            if (!Array.isArray(result) || !result.every(item =>
+                item !== null && typeof item === 'object' &&
+                (typeof item.id === 'string' || typeof item.id === 'number') &&
+                typeof item.is_anomaly === 'boolean' && Array.isArray(item.anomalies) &&
+                item.anomalies.every((anomaly: unknown) =>
+                    anomaly !== null && typeof anomaly === 'object' &&
+                    'reason' in anomaly && typeof anomaly.reason === 'string' &&
+                    'column' in anomaly && (anomaly.column === null || typeof anomaly.column === 'string'))
+            )) {
+                throw new ApplicationError('UPSTREAM_ERROR', 'Invalid analysis response from AI service', 502);
+            }
             logService('AIService', 'analyzeData', LogLevels.INFO, "Data analysis complete", { result });
-            return result;
+            return result as AnalyzationResult[];
 
         } catch (err: any) {
             const appError = ApplicationError.fromCaughtError(err, "Unexpected error occurred when queueing task to train anomaly detection ai")

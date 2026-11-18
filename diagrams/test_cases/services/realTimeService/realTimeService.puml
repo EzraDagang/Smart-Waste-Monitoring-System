@@ -1,0 +1,21 @@
+@startuml RealtimeServiceTestCases
+title RealtimeService - Unit Test Coverage
+skinparam backgroundColor #FEFEFE
+actor "Test Suite" as Test
+rectangle "RealtimeService" {
+  usecase "TC-01: Register configured Supabase channels" as Channels
+  usecase "TC-02: Transform and broadcast event to SSE topic" as Broadcast
+  usecase "TC-03/04: Subscription statuses and unknown error" as Status
+  usecase "TC-05: Callback failures are contained and logged" as Errors
+  usecase "TC-06: Empty registry adds no channels" as Empty
+  usecase "TC-07: Repeated init avoids duplicate listeners" as Idempotent
+  usecase "TC-08: Setup failures contained and logged" as SetupFailures
+}
+Test --> Channels
+Test --> Broadcast
+Test --> Status
+Test --> Errors
+Test --> Empty
+Test --> Idempotent
+Test --> SetupFailures
+@enduml

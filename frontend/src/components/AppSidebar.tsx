@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 export const Sidebar = () => {
     const location = useLocation();
     const navigate = useNavigate();
-    const { user, permissions } = useAuth();
+    const { user, role, permissions } = useAuth();
 
     const navItems = [
         { name: 'Dashboard', path: '/', permission: 'Dashboard' },
@@ -13,12 +13,20 @@ export const Sidebar = () => {
         { name: 'Submission Review', path: '/approve', permission: 'Submission Review' },
         { name: 'Data Management', path: '/data', permission: 'Data Management' },
         { name: 'Reports', path: '/reports', permission: 'Reports' },
+        { name: 'KPI Monitoring', path: '/kpi', permission: 'Dashboard' },
+        { name: 'Collection Point Status', path: '/collection', permission: 'Collection' },
+        { name: 'Update Collection Point', path: '/collection/update', permission: 'Collection' },
         { name: 'Public Transparency', path: '/transparency', permission: 'Public Transparency' },
         { name: 'Account Settings', path: '/settings', permission: 'Accounts & Roles' },
         { name: 'Audit Logs', path: '/audit-logs', permission: 'Audit Logs' },
     ];
 
-    const filteredNavItems = navItems.filter(item => permissions.includes(item.permission));
+    const filteredNavItems = navItems.filter(item => {
+        if (item.path === '/collection') return role === 'admin' || role === 'super_admin' || role === 'truck_driver';
+        if (item.path === '/collection/update') return role === 'ptj' || role === 'admin' || role === 'super_admin';
+        return permissions.includes(item.permission) &&
+            (item.path !== '/kpi' || role === 'admin' || role === 'super_admin');
+    });
 
     const handleLogout = async () => {
         const { error } = await supabase.auth.signOut();

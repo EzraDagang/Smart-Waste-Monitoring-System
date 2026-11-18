@@ -8,6 +8,9 @@ import {
     type AuditLogStatus
 } from "../types/AuditLog.ts";
 import type {Filter} from "../types/Filter.ts";
+import { useSessionStorageState } from '../hooks/useSessionStorageState';
+
+const FILTERS_STORAGE_KEY = 'auditLogs.filters';
 
 export const AuditLogs = () => {
     const { showToast, showModal } = useNotification();
@@ -15,7 +18,7 @@ export const AuditLogs = () => {
     const [totalItems, setTotalItems] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
-    const [filters, setFilters] = useState<Filter[]>([]);
+    const [filters, setFilters] = useSessionStorageState<Filter[]>(FILTERS_STORAGE_KEY, []);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
 
@@ -255,26 +258,18 @@ export const AuditLogs = () => {
         }
     };
 
-    const getStatusColor = (status: AuditLogStatus | undefined): string => {
+    const getStatusClass = (status: AuditLogStatus | undefined): string => {
         switch (status) {
-            // Restored (Pastel Blue)
             case 'RESTORED':
-                return '#dcfce7'; // sky-100
-
-            // Pending (Pastel Green)
+                return 'status-badge--success';
             case 'PENDING RESTORE':
-                return '#e0f2fe'; // green-100
-
-            // Expired (Pastel Red)
+                return 'status-badge--info';
             case 'EXPIRED':
-                return '#fee2e2'; // red-100
-
-            // Info (Pastel Gray)
+                return 'status-badge--danger';
             case 'INFO LOG':
-                return '#f3f4f6'; // gray-100
-
+                return 'status-badge--neutral';
             default:
-                return '#f3f4f6'; // gray-100 fallback
+                return 'status-badge--neutral';
         }
     };
 
@@ -382,7 +377,7 @@ export const AuditLogs = () => {
                                     <td style={{ width: columnWidths['old_data'] || '200px', wordBreak: 'break-all' }}>{formatData(log.oldData)}</td>
                                     <td style={{ width: columnWidths['new_data'] || '200px', wordBreak: 'break-all' }}>{formatData(log.newData)}</td>
                                     <td style={{ width: columnWidths['status'] || '200px', wordBreak: 'break-all' }}>
-                                        <span style={{ padding: '0.25rem 0.5rem', borderRadius: '0.25rem', backgroundColor: getStatusColor(log.status), fontWeight: 600, fontSize: '0.75rem' }}>
+                                         <span className={`status-badge ${getStatusClass(log.status)}`} style={{ fontWeight: 600, fontSize: '0.75rem' }}>
                                             {log.status}
                                         </span>
                                     </td>

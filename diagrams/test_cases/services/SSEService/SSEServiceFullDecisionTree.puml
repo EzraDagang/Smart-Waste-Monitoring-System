@@ -1,0 +1,23 @@
+@startmindmap
+* SSEService Test Coverage
+** Singleton
+*** TC-01: getInstance returns exported singleton
+*** TC-08: first initialization schedules 30-second heartbeat
+*** TC-10: Repeated getInstance calls do not schedule extra heartbeat intervals
+** addClient
+*** TC-02: Set SSE headers, flush, assign unique ID, write handshake
+*** TC-03: Header or flush errors propagate without client registration
+*** TC-07: Handshake write error propagates without registering client
+*** TC-11: Failed handshake does not leave a registered client
+*** TC-12: Closing a response removes its client
+** removeClient
+*** TC-04: Known ID stops delivery; unknown ID logs warning
+** broadcastToTopic
+*** TC-04: Only matching topic receives serialized event
+*** TC-05: Failed write removes matching client; others still receive event
+*** TC-09: Circular payload logs serialization error before client writes
+*** TC-13: Invalid broadcast payload logs an error without crashing sender
+** Heartbeat
+*** TC-06: Writes ping to clients and prunes failed writes
+*** TC-08: Automatic ping occurs at 30 seconds, not before
+@endmindmap

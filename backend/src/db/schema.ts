@@ -15,21 +15,23 @@ import {
 import { sql } from 'drizzle-orm';
 
 // Enum types matching the database CHECK constraints and USER-DEFINED types
-export const userRoleEnum = pgEnum('user_role', ['super_admin', 'admin', 'ptj']);
-export const submissionStatusEnum = pgEnum('submission_status', ['Pending', 'Approved', 'Rejected']);
-export const dataResourceEnum = pgEnum('data_resource', ['Manual Entry', 'Automated']);
-export const auditActionTypeEnum = pgEnum('audit_action_type', ['INSERT', 'UPDATE', 'DELETE', 'ADD COLUMN', 'DROP COLUMN', 'RESTORE']);
-export const auditLogStatusEnum = pgEnum('audit_log_status', ['INFO LOG', 'RESTORED', 'EXPIRED', 'PENDING RESTORE']);
-export const anomalyStatusEnum = pgEnum('anomaly_status', ['ACTIVE', 'INACTIVE']);
+export const submissionStatusEnum = pgEnum('Waste Submission Status', ['Approved', 'Rejected', 'Pending']);
+export const dataResourceEnum = pgEnum('Data Resources Value', ['Form Submission', 'Manual Entry', 'Batch Upload']);
+export const auditActionTypeEnum = pgEnum('Audit Log Action Type', ['INSERT', 'RESTORE', 'DROP COLUMN', 'ADD COLUMN', 'DELETE', 'UPDATE']);
+export const auditLogStatusEnum = pgEnum('Audit Log Status', ['RESTORED', 'PENDING RESTORE', 'EXPIRED', 'INFO LOG']);
+export const anomalyStatusEnum = pgEnum('Submission Anomaly Status', ['INACTIVE', 'ACTIVE']);
+export const wasteFieldTypeEnum = pgEnum('Waste Field Types', ['text', 'numeric', 'date', 'integer', 'boolean']);
+export const mainDisposalMethodEnum = pgEnum('Main Disposal Method', ['Landfill', 'Recycling', 'Composting', 'Anaerobic Digestion']);
+export const kpiAggregationEnum = pgEnum('Kpi Aggregation', ['sum', 'average', 'count']);
+export const kpiTargetStatusEnum = pgEnum('Kpi Target Status', ['On Track', 'Behind', 'Achieved']);
 
 export const userRoles = pgTable(
   'user_roles',
   {
     id: uuid('id').primaryKey(),
     email: text('email').notNull(),
-    role: userRoleEnum('role').notNull(),
+    role: text('role').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true })
-      .notNull()
       .default(sql`timezone('utc'::text, now())`),
   },
   (table) => ({
@@ -69,13 +71,38 @@ export const wasteSubmissions = pgTable(
     anaerobicComposting: numeric('anaerobic_composting', { precision: 10, scale: 2 }).notNull().default('0.00'),
     wasteComposted: numeric('waste_composted', { precision: 10, scale: 2 }).notNull().default('0.00'),
     wasteToLandfill: numeric('waste_to_landfill', { precision: 10, scale: 2 }).notNull().default('0.00'),
-    mainDisposalMethod: text('main_disposal_method'),
+    mainDisposalMethod: mainDisposalMethodEnum('main_disposal_method'),
     mainCollectionArea: text('main_collection_area'),
     dataResource: dataResourceEnum('data_resource').notNull(),
     status: submissionStatusEnum('status').notNull(),
     reviewedBy: text('reviewed_by'),
     submittedBy: text('submitted_by').notNull(),
     batchId: text('batch_id').default(''),
+    test2: text('test2').default(''),
+    ezra1: text('ezra1').default(''),
+    ezra3: numeric('ezra3'),
+    ezranum: numeric('ezranum').default('2'),
+    bool: boolean('bool'),
+    bool1: boolean('bool1').default(true),
+    bool3: boolean('bool3').default(false),
+    date1: date('date1'),
+    date3: date('date3'),
+    testingHazim: date('testing_hazim').default('2026-10-02'),
+    test: text('test').default('yey'),
+    testtttt: text('testtttt'),
+    yeyey: text('yeyey').default('yeyey'),
+    drdr: boolean('drdr').default(false),
+    mus1: date('mus1').default('2001-01-01'),
+    mus2: date('mus2').default('2001-01-01'),
+    ezra: numeric('ezra').default('2'),
+    testtest: date('testtest').default('2026-10-09'),
+    yoyo: text('yoyo').default('hmmm'),
+    jippy: numeric('jippy').default('6767'),
+    jiipypy: boolean('jiipypy').default(true),
+    mus3: date('mus3').default('2001-01-01'),
+    mus4: date('mus4').default('2001-01-01'),
+    hazim: numeric('hazim').default('12'),
+    '123': text('123'),
   },
   (table) => ({
     dateIdx: index('idx_waste_submissions_date').on(table.date),
@@ -101,15 +128,40 @@ export const wasteSubmissionsRecovery = pgTable(
     anaerobicComposting: numeric('anaerobic_composting', { precision: 10, scale: 2 }).notNull().default('0.00'),
     wasteComposted: numeric('waste_composted', { precision: 10, scale: 2 }).notNull().default('0.00'),
     wasteToLandfill: numeric('waste_to_landfill', { precision: 10, scale: 2 }).notNull().default('0.00'),
-    mainDisposalMethod: text('main_disposal_method'),
+    mainDisposalMethod: mainDisposalMethodEnum('main_disposal_method'),
     mainCollectionArea: text('main_collection_area'),
-    status: submissionStatusEnum('status').notNull().default('Pending'),
+    status: text('status').notNull().default('Pending'),
     reviewedBy: text('reviewed_by'),
     submittedBy: text('submitted_by').notNull(),
     batchId: text('batch_id'),
     deletedAt: timestamp('deleted_at', { withTimezone: true }).notNull().defaultNow(),
     dataResource: dataResourceEnum('data_resource').notNull(),
     deleteLogId: uuid('delete_log_id'),
+    test2: text('test2').default(''),
+    ezra1: text('ezra1').default(''),
+    ezra3: numeric('ezra3'),
+    ezranum: numeric('ezranum').default('2'),
+    bool: boolean('bool'),
+    bool1: boolean('bool1').default(true),
+    bool3: boolean('bool3').default(false),
+    date1: date('date1'),
+    date3: date('date3'),
+    testingHazim: date('testing_hazim').default('2026-10-02'),
+    test: text('test').default('yey'),
+    testtttt: text('testtttt'),
+    yeyey: text('yeyey').default('yeyey'),
+    drdr: boolean('drdr').default(false),
+    mus1: date('mus1').default('2001-01-01'),
+    mus2: date('mus2').default('2001-01-01'),
+    ezra: numeric('ezra').default('2'),
+    testtest: date('testtest').default('2026-10-09'),
+    yoyo: text('yoyo').default('hmmm'),
+    jippy: numeric('jippy').default('6767'),
+    jiipypy: boolean('jiipypy').default(true),
+    mus3: date('mus3').default('2001-01-01'),
+    mus4: date('mus4').default('2001-01-01'),
+    hazim: numeric('hazim').default('12'),
+    '123': text('123'),
   },
   (table) => ({
     dateIdx: index('waste_submissions_recovery_date_idx').on(table.date),
@@ -134,7 +186,7 @@ export const wasteColumns = pgTable(
     label: text('label').notNull(),
     isDeletable: boolean('is_deletable').notNull().default(true),
     isInForm: boolean('is_in_form').notNull().default(false),
-    type: text('type').notNull(),
+    type: wasteFieldTypeEnum('type').notNull(),
     isActive: boolean('is_active').notNull().default(true),
     deactivatedAt: timestamp('deactivated_at', { withTimezone: true }),
     isEditable: boolean('is_editable').notNull().default(true),
@@ -143,6 +195,28 @@ export const wasteColumns = pgTable(
   (table) => ({
     columnNameUnique: uniqueIndex('waste_columns_column_name_key').on(table.columnName),
     labelUnique: uniqueIndex('waste_columns_label_key').on(table.label),
+  }),
+);
+
+export const kpiTarget = pgTable(
+  'kpi_target',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    title: text('title').notNull().default(''),
+    targetValue: bigint('targetValue', { mode: 'number' }).notNull().default(0),
+    unit: text('unit'),
+    startDate: date('startDate').notNull(),
+    endDate: date('endDate').notNull(),
+    category: text('category'),
+    metricKey: text('metric_key').references(() => wasteColumns.columnName),
+    aggregation: kpiAggregationEnum('aggregation').notNull(),
+    collectionArea: text('collection_area'),
+    disposalMethod: mainDisposalMethodEnum('disposal_method'),
+    status: kpiTargetStatusEnum('status').notNull(),
+  },
+  (table) => ({
+    titleUnique: uniqueIndex('kpi_target_title_key').on(table.title),
   }),
 );
 

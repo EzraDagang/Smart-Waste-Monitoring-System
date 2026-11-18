@@ -1,0 +1,116 @@
+@startuml KpiServiceTestCases
+title KpiService - Service Contracts and Regression Cases
+skinparam backgroundColor #FEFEFE
+skinparam handwritten false
+actor "Test Suite" as Test
+
+rectangle "KpiService" {
+  package "Input validation (create and update)" as Validation {
+    usecase "TC-01: Reject missing input and missing or wrong-type required fields" as TC01
+    usecase "TC-02: Reject blank title, category or unit; trim accepted values" as TC02
+    usecase "TC-03: Reject zero, negative, fractional, unsafe or nonnumeric goal" as TC03
+    usecase "TC-04: Reject malformed dates and end before start; accept same day" as TC04
+    usecase "TC-05: Reject unsupported aggregation" as TC05
+    usecase "TC-06: Require count for submissions and sum or average for columns" as TC06
+    usecase "TC-07: Accept active numeric and integer columns" as TC07
+    usecase "TC-08: Reject missing, inactive or nonnumeric column before mutation" as TC08
+    usecase "TC-09: Propagate column lookup rejection before mutation" as TC09
+    usecase "TC-10: Accept empty or supported disposal method; reject invalid method" as TC10
+  }
+
+  package "Progress query and result" as Progress {
+    usecase "TC-11: Query approved submissions between inclusive dates" as TC11
+    usecase "TC-12: Apply collection area and disposal method only when set" as TC12
+    usecase "TC-13: Count submission rows; sum numeric metric values" as TC13
+    usecase "TC-14: Compute cumulative average weighted by row count" as TC14
+    usecase "TC-15: Missing observations yield zero current value" as TC15
+    usecase "TC-16: Fill daily target history; omit value on unobserved dates" as TC16
+    usecase "TC-17: Keep average target constant; ramp sum and count target" as TC17
+    usecase "TC-18: Normalize nullable fields and stringify returned ID" as TC18
+    usecase "TC-19: Propagate observation query failure" as TC19
+  }
+
+  package "Live status" as Status {
+    usecase "TC-20: Value at or above goal is Achieved" as TC20
+    usecase "TC-21: Below-goal average is Behind" as TC21
+    usecase "TC-22: Sum or count before start uses zero elapsed" as TC22
+    usecase "TC-23: Sum or count during period compares elapsed goal" as TC23
+    usecase "TC-24: Sum or count after end compares full goal" as TC24
+  }
+
+  package "getKpiTargets()" as Get {
+    usecase "TC-25: Read targets ordered by ID and enrich each in order" as TC25
+    usecase "TC-26: Empty target list returns empty array without observation queries" as TC26
+    usecase "TC-27: Target fetch failure propagates" as TC27
+    usecase "TC-28: One progress failure rejects whole list" as TC28
+  }
+
+  package "createKpiTarget(input)" as Create {
+    usecase "TC-29: Validate before insert; store trimmed fields and initial status" as TC29
+    usecase "TC-30: Store submissions and empty optional filters as null" as TC30
+    usecase "TC-31: Store selected column and nonempty filters" as TC31
+    usecase "TC-32: Return enriched created row, not initial stored status" as TC32
+    usecase "TC-33: Insert or uniqueness failure propagates" as TC33
+    usecase "TC-34: Progress failure propagates after successful insert" as TC34
+  }
+
+  package "updateKpiTarget(id, changes)" as Update {
+    usecase "TC-35: Missing ID returns NOT_FOUND before validation or update" as TC35
+    usecase "TC-36: Merge partial changes with stored values and validate result" as TC36
+    usecase "TC-37: Empty changes preserve values and still update" as TC37
+    usecase "TC-38: Switch metric or filters and normalize null storage" as TC38
+    usecase "TC-39: Return enriched updated row" as TC39
+    usecase "TC-40: Prefetch, validation, update or progress failure propagates" as TC40
+  }
+
+  package "deleteKpiTarget(id)" as Delete {
+    usecase "TC-41: Delete matching ID and return undefined" as TC41
+    usecase "TC-42: No deleted row returns NOT_FOUND" as TC42
+    usecase "TC-43: Delete query rejection propagates" as TC43
+  }
+
+  package "Potential defects - desired regression behavior" as Regressions {
+    usecase "TC-44: Reject impossible calendar dates, including non-leap Feb 29" as TC44
+    usecase "TC-45: Reject or bound date spans that exhaust daily history memory" as TC45
+    usecase "TC-46: Reject blank metricKey without a column lookup" as TC46
+    usecase "TC-47: Average ignores NULL metrics in both sum and denominator" as TC47
+    usecase "TC-48: All-NULL or zero-count average never returns NaN or Infinity" as TC48
+    usecase "TC-49: Empty insert RETURNING produces intentional error" as TC49
+    usecase "TC-50: Empty update RETURNING produces intentional not-found or conflict" as TC50
+    usecase "TC-51: Do not acknowledge failed progress as failed creation after commit" as TC51
+    usecase "TC-52: Concurrent update or delete cannot silently use stale target" as TC52
+    usecase "TC-53: Re-evaluate persisted status when progress changes" as TC53
+    usecase "TC-54: Single-day cumulative goal has defined nonzero target" as TC54
+    usecase "TC-55: Reject or normalize malformed persisted date ranges" as TC55
+  }
+}
+
+Test --> Validation
+Test --> Progress
+Test --> Status
+Test --> Get
+Test --> Create
+Test --> Update
+Test --> Delete
+Test --> Regressions
+
+note right of Progress
+  Service tests verify query predicates, aggregation and helper delegation.
+  Date iteration, leap-day handling and sparse values are also covered
+  by the buildKpiHistory utility tests.
+end note
+
+note right of Regressions
+  TC-44 through TC-55 express desired safe behavior, not claims
+  that the current implementation passes. Keep failing tests visible.
+  TC-51, TC-52 and TC-53 require integration or concurrency checks
+  in addition to isolated mocks.
+end note
+
+legend bottom
+  Freeze time for TC-20 through TC-24. Assert error code and status
+  for expected validation or not-found errors; preserve other failures.
+  Query mocks do not prove PostgreSQL filtering, constraints, rollback
+  or isolation. No service code or test implementation is changed here.
+endlegend
+@enduml

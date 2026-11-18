@@ -1,0 +1,88 @@
+@startmindmap
+* KpiService Unit Test Coverage
+' IDs retain their original numbers; gaps denote integration-only cases.
+' TC-44 through TC-59 include desired regression behavior, not necessarily current behavior.
+' Mock database responses and freeze time where needed; do not claim to verify PostgreSQL execution.
+
+** Input validation (create and update)
+*** Required data
+**** TC-01: Reject missing input and missing or wrong-type required fields
+**** TC-02: Reject blank title, category or unit; trim accepted values
+**** TC-03: Reject zero, negative, fractional, unsafe or nonnumeric goal
+*** Dates and aggregation
+**** TC-04: Reject malformed dates and end before start; accept same day
+**** TC-05: Reject unsupported aggregation
+**** TC-06: Require count for submissions and sum or average for columns
+*** Metric column lookup
+**** TC-07: Accept active numeric and integer columns
+**** TC-08: Reject missing, inactive or nonnumeric column before mutation
+**** TC-09: Propagate column lookup rejection before mutation
+*** Optional filters
+**** TC-10: Accept empty or supported disposal method; reject invalid method
+
+** Progress query and result
+*** Query predicates
+**** TC-11: Build approved and inclusive date predicates for observation query
+**** TC-12: Include collection area and disposal method predicates only when set
+*** Aggregation
+**** TC-13: Select count or sum expression and accumulate mocked daily results
+**** TC-14: Compute cumulative average weighted by row count
+**** TC-15: Missing observations yield zero current value
+**** TC-57: Handle numeric strings and NULL daily sums without corrupting cumulative progress
+*** History and output
+**** TC-16: Fill daily target history; omit value on unobserved dates
+**** TC-17: Keep average target constant; ramp sum and count target
+**** TC-18: Normalize nullable fields and stringify returned ID
+**** TC-19: Propagate observation query failure
+
+** Live status (freeze clock)
+*** TC-20: Value at or above goal is Achieved
+*** TC-21: Below-goal average is Behind
+*** TC-22: Sum or count before start uses zero elapsed
+*** TC-23: Sum or count during period compares elapsed goal
+*** TC-24: Sum or count after end compares full goal
+*** TC-58: At exact start and end instants and exact elapsed-goal threshold, use defined boundary status
+
+** getKpiTargets()
+*** TC-25: Read targets ordered by ID and enrich each in order
+*** TC-26: Empty target list returns empty array without observation queries
+*** TC-27: Target fetch failure propagates
+*** TC-28: One progress failure rejects whole list
+*** TC-59: Keep target order when mocked progress queries finish out of order
+
+** createKpiTarget(input)
+*** TC-29: Validate before insert; store trimmed fields and initial status
+*** TC-30: Store submissions and empty optional filters as null
+*** TC-31: Store selected column and nonempty filters
+*** TC-32: Return enriched created row, not initial stored status
+*** TC-33: Insert rejection propagates, including a mocked uniqueness error
+*** TC-34: Progress failure propagates after successful insert
+
+** updateKpiTarget(id, changes)
+*** TC-35: Missing ID returns NOT_FOUND before validation or update
+*** TC-36: Merge partial changes with stored values and validate result
+*** TC-37: Empty changes preserve values and still update
+*** TC-38: Switch metric or filters and normalize null storage
+*** TC-39: Return enriched updated row
+*** TC-40: Separately assert prefetch, validation, update and post-update progress failures propagate
+*** TC-56: Set, clear and switch each optional filter; verify normalized update values
+
+** deleteKpiTarget(id)
+*** TC-41: Delete matching ID and return undefined
+*** TC-42: No deleted row returns NOT_FOUND
+*** TC-43: Delete query rejection propagates
+
+** Potential defects - desired regression behavior
+*** Input and date safety
+**** TC-44: Reject impossible calendar dates, including non-leap Feb 29
+**** TC-45: Reject date spans over a proposed ten-year maximum before building daily history
+**** TC-46: Reject blank metricKey without a column lookup
+**** TC-54: Single-day cumulative goal has defined nonzero target
+**** TC-55: Reject or normalize malformed persisted date ranges
+*** Numeric safety
+**** TC-48: All-NULL or zero-count average never returns NaN or Infinity
+*** Mutation results and consistency
+**** TC-49: Empty insert RETURNING produces intentional error
+**** TC-50: Empty update RETURNING produces intentional not-found or conflict
+**** TC-53: Re-evaluate returned live status when mocked progress changes
+@endmindmap

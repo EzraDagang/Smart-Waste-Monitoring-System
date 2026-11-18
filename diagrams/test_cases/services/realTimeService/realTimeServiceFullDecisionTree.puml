@@ -1,0 +1,14 @@
+@startmindmap
+* RealtimeService Test Coverage
+** init
+*** TC-01: Each registry entry creates a channel and wildcard public-table listener
+*** TC-06: Empty registry registers nothing
+*** TC-07: Repeated init does not register duplicate listeners
+*** TC-08: Channel/on/subscribe setup errors are caught and logged
+** On database event
+*** TC-02: getTopic and extractData determine SSE topic, event and payload
+*** TC-05: Exceptions in getTopic, extractData or broadcast are logged, not rethrown
+** On channel status
+*** TC-03: SUBSCRIBED logs info; CHANNEL_ERROR logs error; TIMED_OUT and CLOSED log warnings
+*** TC-04: CHANNEL_ERROR without error object uses fallback message
+@endmindmap

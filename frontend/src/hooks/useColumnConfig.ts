@@ -21,6 +21,7 @@ export function useColumnConfig() {
         eventName: 'column_config_updated',
         idField: 'id',
         mapRow,
+        includeRow: row => row.isActive === true,
         sorter
     });
 

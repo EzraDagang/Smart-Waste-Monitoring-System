@@ -6,8 +6,9 @@ import AIService from "./AIService.js";
 import {LogLevels, logService} from "../utils/logger.js";
 import submissionAnomalyService from "./submissionAnomalyService.js";
 import {applyFilters, type Filter} from "../utils/filter.js";
-import {applyPagination, type PaginatedData} from "../utils/pagination.js";
+import type {PaginatedData} from "../utils/pagination.js";
 import {ApplicationError} from "../utils/applicationError.js";
+import {normalizeMainDisposalMethod} from "../utils/normalizeMainDisposalMethod.js";
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
     logService("SubmissionServices", method, level, message, data)
@@ -23,6 +24,9 @@ class SubmissionService {
 
         const processedData = dataArray.map((item) => ({
             ...item,
+            ...('main_disposal_method' in item
+                ? { main_disposal_method: normalizeMainDisposalMethod(item.main_disposal_method) }
+                : {}),
             date: item.date || new Date().toISOString().split('T')[0],
             status: 'Pending',
             reviewed_by: null,
@@ -132,7 +136,7 @@ class SubmissionService {
             await AuditService.logAction({
                 performed_by: performedBy,
                 action_type: 'UPDATE',
-                record_id: id,
+                record_id: targetData.batch_id || id,
                 old_data: { Status: targetData?.status },
                 new_data: { Status: status, "Reviewed By": performedBy}
             }, tx);
@@ -159,8 +163,6 @@ class SubmissionService {
     }
 
     async getAllSubmissions(
-        page?: number,
-        pageSize?: number,
         filters?: Filter[],
         submittedBy?: string
     ): Promise<PaginatedData<SubmissionDisplayItem>> {
@@ -176,22 +178,26 @@ class SubmissionService {
             query = query.eq('submitted_by', submittedBy);
         }
 
-        // 2. Apply Filters & Pagination
+        // Apply filters before reading bounded chunks so results beyond the
+        // database's per-request limit are included in batch counts.
         query = applyFilters(query, filters, {
             exactFields: ['data_resource', 'status']
         });
 
-        query = applyPagination(query, page, pageSize);
-
-        // 3. Execute Query
-        const { data, error, count } = await query;
-
-        if (error) {
-            log('getAllSubmissions', LogLevels.ERROR, 'Error fetching submissions', error);
-            throw error;
+        const chunkSize = 1000;
+        const records: WasteSubmission[] = [];
+        let rawTotal: number | null = null;
+        for (let offset = 0; ; offset += chunkSize) {
+            const { data, error, count } = await query.range(offset, offset + chunkSize - 1);
+            if (error) {
+                log('getAllSubmissions', LogLevels.ERROR, 'Error fetching submissions', error);
+                throw error;
+            }
+            const chunk = (data as WasteSubmission[] | null) || [];
+            records.push(...chunk);
+            if (rawTotal === null && count != null) rawTotal = count;
+            if (chunk.length === 0 || (rawTotal !== null && records.length >= rawTotal) || chunk.length < chunkSize) break;
         }
-
-        const records = (data as WasteSubmission[]) || [];
 
         // 4. Pre-calculate batch counts O(N) to avoid nested filtering inside loop
         const batchCounts = new Map<string, number>();
@@ -225,7 +231,7 @@ class SubmissionService {
 
         log('getAllSubmissions', LogLevels.DEBUG, 'Successfully fetched and grouped submissions', {
             count: grouped.length,
-            total: count
+            total: grouped.length
         });
         const totalCount = grouped.length;
         return {
@@ -247,17 +253,18 @@ class SubmissionService {
             throw error;
         }
 
+        const records = data ?? [];
         const grouped: any[] = [];
         const seenBatches = new Set();
 
-        data.forEach(item => {
+        records.forEach(item => {
             if (item.batch_id) {
                 if (!seenBatches.has(item.batch_id)) {
                     seenBatches.add(item.batch_id);
                     grouped.push({
                         ...item,
                         is_batch: true,
-                        record_count: data.filter(r => r.batch_id === item.batch_id).length
+                        record_count: records.filter(r => r.batch_id === item.batch_id).length
                     });
                 }
             } else {

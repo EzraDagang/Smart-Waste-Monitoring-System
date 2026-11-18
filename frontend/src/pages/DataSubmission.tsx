@@ -5,6 +5,10 @@ import { useAuth } from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
 import { type FieldConfig } from "../types/FieldConfig.ts";
 import { useColumnConfig } from "../hooks/useColumnConfig.ts";
+import { useSessionStorageState } from '../hooks/useSessionStorageState';
+
+const FILTERS_STORAGE_KEY = 'dataSubmission.filters';
+type SubmissionFilter = { field: string; operator: string; value: string };
 
 export const DataSubmission = () => {
     type FormFieldValue = string | number | boolean;
@@ -21,7 +25,7 @@ export const DataSubmission = () => {
     const [formData, setFormData] = useState<Record<string, FormFieldValue>>({});
 
     // Filter state for Previous Submissions
-    const [filters, setFilters] = useState<{ field: string; operator: string; value: string }[]>([]);
+    const [filters, setFilters] = useSessionStorageState<SubmissionFilter[]>(FILTERS_STORAGE_KEY, []);
 
     useEffect(() => {
         const params = new URLSearchParams(location.search);
@@ -296,16 +300,12 @@ export const DataSubmission = () => {
         transition: 'all 0.2s ease'
     });
 
-    const getStatusStyles = (status: string): React.CSSProperties => {
+    const getStatusClass = (status: string): string => {
         switch (status) {
-            case 'Pending':
-                return { backgroundColor: '#fef9c3', color: '#854d0e' };
-            case 'Approved':
-                return { backgroundColor: '#dcfce7', color: '#166534' };
-            case 'Rejected':
-                return { backgroundColor: '#fee2e2', color: '#991b1b' };
-            default:
-                return { backgroundColor: 'transparent', color: 'inherit' };
+            case 'Pending': return 'status-badge--warning';
+            case 'Approved': return 'status-badge--success';
+            case 'Rejected': return 'status-badge--danger';
+            default: return 'status-badge--neutral';
         }
     };
 
@@ -664,13 +664,7 @@ export const DataSubmission = () => {
                                 </td>
                                 <td>{item.date}</td>
                                 <td>
-                                        <span style={{
-                                            padding: '0.25rem 0.5rem',
-                                            borderRadius: '0.25rem',
-                                            fontWeight: 500,
-                                            fontSize: '0.875rem',
-                                            ...getStatusStyles(item.status)
-                                        }}>
+                                        <span className={`status-badge ${getStatusClass(item.status)}`}>
                                             {item.status}
                                         </span>
                                 </td>

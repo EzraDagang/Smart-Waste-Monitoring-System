@@ -1,0 +1,37 @@
+@startuml SSEServiceTestCases
+title SSEService - Unit Test Coverage
+skinparam backgroundColor #FEFEFE
+actor "Test Suite" as Test
+rectangle "SSEService" {
+  usecase "TC-01: Singleton instance" as Singleton
+  usecase "TC-02: Streaming headers, unique ID and handshake" as Connect
+  usecase "TC-03: Header/flush failures propagate" as SetupErrors
+  usecase "TC-04: Topic routing, removal, unknown removal" as Routing
+  usecase "TC-05: Failed broadcast write removes client" as BroadcastErrors
+  usecase "TC-06: Heartbeat and failed-client removal" as Heartbeat
+  usecase "TC-07: Failed handshake propagates without registering client" as Handshake
+  usecase "TC-08: Interval fires after 30 seconds" as Interval
+  usecase "TC-09: Invalid payload logs error and skips broadcast" as Serialize
+  usecase "TC-10: Singleton starts one interval" as OneInterval
+  usecase "TC-11: Failed handshake does not leak a client" as NoLeak
+  usecase "TC-12: Disconnect cleans up client" as Disconnect
+  usecase "TC-13: Invalid payload is logged safely" as SafeSerialize
+}
+Test --> Singleton
+Test --> Connect
+Test --> SetupErrors
+Test --> Routing
+Test --> BroadcastErrors
+Test --> Heartbeat
+Test --> Handshake
+Test --> Interval
+Test --> Serialize
+Test --> OneInterval
+Test --> NoLeak
+Test --> Disconnect
+Test --> SafeSerialize
+note right of Handshake
+  Client is registered only after handshake succeeds.
+  Invalid broadcast payloads are logged without throwing.
+end note
+@enduml
