@@ -21,4 +21,18 @@ describe('collection point mock service', () => {
         expect(collectionService.list().some(item => item.id === point.id)).toBe(false);
         expect(() => collectionService.remove(point.id)).toThrow('not found');
     });
+
+    it('resets a ready point after collection and rejects invalid repeats', () => {
+        const point = collectionService.create({ name: 'Collection test', ptj: 'Test PTJ', location: 'Campus', ownerEmail: 'test@um.edu.my', capacityLitres: 660, thresholdPercent: 75, fillLevel: 87 });
+        try {
+            const collected = collectionService.markCollected(point.id);
+            expect(collected).toMatchObject({ fillLevel: 0, status: 'Low', readyForCollection: true, notReadyReason: null });
+            expect(() => collectionService.markCollected(point.id)).toThrow('already been collected');
+            collectionService.updateLevel(point.id, { fillLevel: 60, readyForCollection: false, notReadyReason: 'Blocked' });
+            expect(() => collectionService.markCollected(point.id)).toThrow('not ready');
+        } finally {
+            collectionService.remove(point.id);
+        }
+        expect(() => collectionService.markCollected(point.id)).toThrow('not found');
+    });
 });

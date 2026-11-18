@@ -29,3 +29,5 @@ export const deleteCollectionPoint = (id: string): Promise<null> =>
     apiFetch(`/collection-points/${encodeURIComponent(id)}`, { method: 'DELETE' });
 export const updateCollectionLevel = (id: string, input: { fillLevel: number; readyForCollection: boolean; notReadyReason: string | null }): Promise<CollectionPoint> =>
     apiFetch(`/collection-points/${encodeURIComponent(id)}/level`, { method: 'PATCH', body: JSON.stringify(input) });
+export const markCollectionPointCollected = (id: string): Promise<CollectionPoint> =>
+    apiFetch(`/collection-points/${encodeURIComponent(id)}/collected`, { method: 'PATCH' });

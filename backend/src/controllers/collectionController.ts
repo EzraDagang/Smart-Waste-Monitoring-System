@@ -51,3 +51,8 @@ export const updateLevel = (req: Request, res: Response, next: NextFunction) => 
         }));
     } catch (error) { next(error); }
 };
+
+export const markCollected = (req: Request, res: Response, next: NextFunction) => {
+    try { res.json(collectionService.markCollected(String(req.params.id))); }
+    catch (error) { next(error); }
+};

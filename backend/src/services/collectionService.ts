@@ -84,6 +84,23 @@ class CollectionService {
         log('updateLevel', `Updated collection point ${id}`);
         return point;
     }
+
+    markCollected(id: string) {
+        const point = points.find(item => item.id === id);
+        if (!point) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
+        if (!point.readyForCollection || point.fillLevel === 0) {
+            throw new ApplicationError('VALIDATION_ERROR', 'Collection point is not ready or has already been collected.', 400);
+        }
+        Object.assign(point, {
+            fillLevel: 0,
+            status: statusFor(0),
+            readyForCollection: true,
+            notReadyReason: null,
+            updatedAt: timestamp(),
+        });
+        log('markCollected', `Collected collection point ${id}`);
+        return point;
+    }
 }
 
 export default new CollectionService();

@@ -23,5 +23,6 @@ router.get('/mine', authenticate, controller.mine);
 router.post('/', isAdmin, controller.create);
 router.delete('/:id', isStaff, controller.remove);
 router.patch('/:id/level',isStaff, controller.updateLevel);
+router.patch('/:id/collected', isStaff, controller.markCollected);
 
 export default router;
