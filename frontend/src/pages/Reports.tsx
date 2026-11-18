@@ -2,7 +2,8 @@ import '../styles/reports.css';
 import {useRef, useState} from 'react';
 
 import type {ReportsState} from '../types/report';
-import useMockReports from '../hooks/useMockReports';
+import useReports from '../hooks/useReports';
+import createMockReportServices from '../services/mockReportService';
 import ReportTemplateUpload from '../components/reports/ReportTemplateUpload';
 import GraphCaptionEditor from '../components/reports/GraphCaptionEditor';
 
@@ -46,7 +47,8 @@ function validateReportForm(
 
 // A01: mock data only until real report services are implemented.
 export default function Reports() {
-    const reports = useMockReports();
+    const [reportServices] = useState(createMockReportServices);
+    const reports = useReports(reportServices);
     const [file, setFile] = useState<File | null>(null);
     const [name, setName] = useState('');
     const [uploadError, setUploadError] = useState('');

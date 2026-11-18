@@ -9,8 +9,10 @@ MOCK UI IMPLEMENTATION NOTE
 A10 is implemented in frontend/src/components/reports/ReportTemplateUpload.tsx.
 A11 is implemented in frontend/src/components/reports/GraphCaptionEditor.tsx.
 Reports.tsx imports both components directly; shared frontend contracts live in frontend/src/types/report.ts.
-A01-A09 call frontend/src/hooks/useMockReports.ts directly; real upload/generation/download are not connected.
-useMockReports supplies session-only sample metadata; it does not implement A12-A15.
+Reports calls frontend/src/hooks/useReports.ts directly with a mock service adapter; real upload/generation/download are not connected.
+A12-A15 are implemented in frontend/src/hooks/useReports.ts using an injected ReportServices contract.
+frontend/src/services/mockReportService.ts supplies session-only sample metadata; B01-B04 remain unimplemented.
+The hook exposes selected metadata and separate query/load/upload/generation pending and error states.
 J02/J03 mount /reports in the existing layout and navigation.
 J04 is partial: Reports is appended locally for admin/super_admin after permission loading.
 No remote permissions, backend endpoints, storage, calculations or DOCX generation were added.
@@ -80,12 +82,12 @@ Location: frontend/src/components/reports/GraphCaptionEditor.tsx
     by the selected template, with length guidance and parent change callback.
 
 Location for A12-A15: frontend/src/hooks/useReports.ts
-[ ] A12 useReports(): own template queries/mutations and loading/error states.
+[x] A12 useReports(): own template queries/mutations and loading/error states.
     Calls listReportTemplates() initially; exposes actions below.
-[ ] A13 loadTemplate(id): invoke getReportTemplate(id); set selected metadata.
-[ ] A14 uploadTemplate(file, name): invoke uploadReportTemplate(); invalidate
+[x] A13 loadTemplate(id): invoke getReportTemplate(id); set selected metadata.
+[x] A14 uploadTemplate(file, name): invoke uploadReportTemplate(); invalidate
     template list after successful upload.
-[ ] A15 generateReport(input): invoke generateReportDocument(); manage pending
+[x] A15 generateReport(input): invoke generateReportDocument(); manage pending
     state and return download payload. Does not calculate reporting metrics.
 
 B. FRONTEND HTTP AND DOWNLOAD FUNCTIONS (NEW)
