@@ -527,7 +527,7 @@ const DataManagement = () => {
                     id={`insert-${field.key}`}
                     value={displayValue}
                     onChange={(e) => onChange(e.target.value)}
-                    style={{ width: '100%', padding: '0.5rem' }}
+                    className="form-input"
                 >
                     {mainDisposalAreaOptions()}
                 </select>
@@ -540,7 +540,7 @@ const DataManagement = () => {
                     id={`insert-${field.key}`}
                     value={displayValue}
                     onChange={(e) => onChange(e.target.value)}
-                    style={{ width: '100%', padding: '0.5rem' }}
+                    className="form-input"
                 >
                     {mainCollectionAreaOptions()}
                 </select>
@@ -553,7 +553,7 @@ const DataManagement = () => {
                     id={`insert-${field.key}`}
                     value={displayValue}
                     onChange={(e) => onChange(e.target.value)}
-                    style={{ width: '100%', padding: '0.5rem' }}
+                    className="form-input"
                 >
                     <option value="true">True</option>
                     <option value="false">False</option>
@@ -574,7 +574,7 @@ const DataManagement = () => {
                         onChange(e.target.value);
                     }
                 }}
-                style={{ width: '100%', padding: '0.5rem' }}
+                className="form-input"
             />
         );
     };
@@ -598,8 +598,8 @@ const DataManagement = () => {
                         {fieldConfigs
                             .filter((c) => c.isPublic)
                             .map((field) => (
-                                <div key={field.key} style={{ marginBottom: '1rem' }}>
-                                    <label htmlFor={`insert-${field.key}`} style={{ display: 'block' }}>
+                                <div key={field.key} className="form-group">
+                                    <label htmlFor={`insert-${field.key}`} className="form-label" style={{ color: '#000000' }}>
                                         {field.label}
                                     </label>
                                     {renderInsertFormField(
