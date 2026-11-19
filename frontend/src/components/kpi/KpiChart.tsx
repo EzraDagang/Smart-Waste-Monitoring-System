@@ -1,9 +1,17 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
 import { saveAs } from 'file-saver';
-import { CartesianGrid, Legend, Line, LineChart, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, CartesianGrid, Legend, Line, LineChart, Tooltip, XAxis, YAxis } from 'recharts';
 import ActionButton from '../ActionButton';
-import type { KpiTarget } from '../../types/kpi';
+import type { KpiHistoryPoint, KpiTarget } from '../../types/kpi';
+
+function upperAxisBound(points: KpiHistoryPoint[]) {
+  const maximum = Math.max(0, ...points.flatMap(point => [point.target, point.value ?? 0]).filter(Number.isFinite));
+  if (maximum === 0) return 1;
+  const padded = maximum * 1.15;
+  const step = 10 ** Math.floor(Math.log10(padded)) / 2;
+  return Math.ceil(padded / step) * step;
+}
 
 function downloadCsv(target: KpiTarget) {
   const escape = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
@@ -29,6 +37,7 @@ export function KpiChart({ targets, selectedId, onSelect }: {
   const latestObservedIndex = history.findLastIndex(point => point.value !== undefined);
   const chartData = history.slice(0, latestObservedIndex + 1);
   const hasHistory = chartData.length > 0;
+  const yMax = upperAxisBound(chartData);
   const visiblePoints = period === 'all' ? chartData.length : Number(period);
   const chartWidth = Math.max(1, Math.round(period === 'all' ? viewportWidth : Math.max(viewportWidth, viewportWidth * chartData.length / visiblePoints)));
   const pointWidth = period === 'all' ? 0 : viewportWidth / visiblePoints;
@@ -72,9 +81,9 @@ export function KpiChart({ targets, selectedId, onSelect }: {
             </select>
           </div>
           <div>
-             <label htmlFor={`${selectId}-period`} className="kpi-sr-only">Points visible at once</label>
-             <select id={`${selectId}-period`} className="kpi-input" value={period} onChange={event => setPeriod(event.target.value as typeof period)}>
-               <option value="all">All history</option><option value="10">10 points at once</option><option value="50">50 points at once</option><option value="100">100 points at once</option>
+              <label htmlFor={`${selectId}-period`} className="kpi-sr-only">Visible time window</label>
+              <select id={`${selectId}-period`} className="kpi-input" value={period} onChange={event => setPeriod(event.target.value as typeof period)}>
+                <option value="all">All history</option><option value="10">10 days</option><option value="50">50 days</option><option value="100">100 days</option>
             </select>
           </div>
           <div>
@@ -85,14 +94,35 @@ export function KpiChart({ targets, selectedId, onSelect }: {
         {hasHistory ? (
           <div className="kpi-chart-scroll" ref={scrollRef} tabIndex={0} aria-label={`Scrollable progress chart for ${selected.title}`}>
            <div className="kpi-chart-area" style={{ width: chartWidth }} role="img" aria-label={`Actual versus planned ${selected.unit} for ${selected.title}`}>
-               <LineChart width={chartWidth} height={320} data={chartData} margin={{ top: 12, right: 20, left: 12, bottom: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" />
-                 <XAxis dataKey="date" interval={pointWidth ? Math.max(0, Math.ceil(72 / pointWidth) - 1) : 'preserveEnd'} tickFormatter={(date: string) => date.slice(5)} />
-                <YAxis width={60} />
-                <Tooltip isAnimationActive={false} formatter={(value, name) => [`${Number(value).toLocaleString()} ${selected.unit}`, name]} />
-                <Legend />
-                  <Line type="monotone" dataKey="target" name="Target" stroke="#64748b" strokeDasharray="5 5" strokeWidth={1.5} dot={false} activeDot={false} isAnimationActive={false} />
-                  <Line type="monotone" dataKey="value" name="Actual" stroke="#16a34a" strokeWidth={3} connectNulls isAnimationActive={false} />
+                <LineChart width={chartWidth} height={320} data={chartData} margin={{ top: 12, right: 20, left: 12, bottom: 8 }}>
+                 <defs>
+                   <linearGradient id={`${selectId}-actual-fill`} x1="0" y1="0" x2="0" y2="1">
+                     <stop offset="0%" stopColor="#16a34a" stopOpacity={0.18} />
+                     <stop offset="100%" stopColor="#16a34a" stopOpacity={0} />
+                   </linearGradient>
+                 </defs>
+                 <CartesianGrid stroke="#e5e7eb" strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="date" interval={pointWidth ? Math.max(0, Math.ceil(72 / pointWidth) - 1) : 'preserveEnd'} tickFormatter={(date: string) => date.slice(5)} />
+                 <YAxis width={60} domain={[0, yMax]} allowDataOverflow />
+                 <Tooltip isAnimationActive={false} content={({ active, payload }) => {
+                   if (!active || !payload?.length) return null;
+                   const point = payload[0].payload as KpiHistoryPoint;
+                   const format = (value: number) => `${value.toLocaleString()} ${selected.unit}`;
+                   const difference = point.value === undefined ? null : point.value - point.target;
+                   const percentage = difference === null || point.target === 0 ? null : Math.abs(difference / point.target * 100);
+                   return (
+                     <div className="kpi-chart-tooltip">
+                       <strong>{point.date}</strong>
+                       <div>Actual: {point.value === undefined ? 'No observation' : format(point.value)}</div>
+                       <div>Target: {format(point.target)}</div>
+                       <div>Variance: {difference === null ? 'N/A' : `${difference > 0 ? '+' : ''}${format(difference)}${percentage === null ? '' : ` (${percentage.toLocaleString(undefined, { maximumFractionDigits: 1 })}% ${difference >= 0 ? 'above' : 'below'} target)`}`}</div>
+                     </div>
+                   );
+                 }} />
+                 <Legend verticalAlign="top" height={36} />
+                 <Area type="monotone" dataKey="value" legendType="none" tooltipType="none" stroke="none" fill={`url(#${selectId}-actual-fill)`} connectNulls isAnimationActive={false} />
+                 <Line type="monotone" dataKey="value" name="Actual" stroke="#16a34a" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} connectNulls isAnimationActive={false} />
+                 <Line type="monotone" dataKey="target" name="Target" stroke="#d97706" strokeDasharray="6 4" strokeWidth={2.5} dot={false} activeDot={false} isAnimationActive={false} />
               </LineChart>
            </div>
           </div>
