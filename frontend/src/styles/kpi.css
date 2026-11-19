@@ -130,7 +130,7 @@
 .kpi-target-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .kpi-date-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .kpi-field { display: flex; flex-direction: column; gap: .3rem; min-width: 0; }
-.kpi-close { border: 0; background: transparent; color: var(--foreground); font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.kpi-close { border: 0; background: transparent; color: var(--foreground); font-size: 1.6rem; line-height: 1; cursor: pointer; padding: 0; margin: 0; }
 
 @media (max-width: 900px) {
   .kpi-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -1,5 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { toPng } from 'html-to-image';
+import { saveAs } from 'file-saver';
 import { CartesianGrid, Legend, Line, LineChart, Tooltip, XAxis, YAxis } from 'recharts';
+import ActionButton from '../ActionButton';
 import type { KpiTarget } from '../../types/kpi';
 
 function downloadCsv(target: KpiTarget) {
@@ -29,6 +32,18 @@ export function KpiChart({ targets, selectedId, onSelect }: {
   const visiblePoints = period === 'all' ? chartData.length : Number(period);
   const chartWidth = Math.max(1, Math.round(period === 'all' ? viewportWidth : Math.max(viewportWidth, viewportWidth * chartData.length / visiblePoints)));
   const pointWidth = period === 'all' ? 0 : viewportWidth / visiblePoints;
+
+  const downloadPng = async () => {
+    const element = scrollRef.current;
+    if (!element) throw new Error('The chart is not available to export.');
+    const dataUrl = await toPng(element, {
+      backgroundColor: '#ffffff',
+      width: element.clientWidth,
+      height: element.clientHeight,
+      style: { overflow: 'hidden' },
+    });
+    saveAs(dataUrl, `kpi-${selected?.id ?? 'chart'}-chart.png`);
+  };
 
   useEffect(() => {
     const element = scrollRef.current;
@@ -63,7 +78,8 @@ export function KpiChart({ targets, selectedId, onSelect }: {
             </select>
           </div>
           <div>
-             <button type="button" className="btn-action" disabled={!hasHistory} onClick={() => downloadCsv(selected)}>Export Chart</button>
+             <ActionButton disabled={!hasHistory} actionName="Export chart data" action={() => downloadCsv(selected)}>Export Data</ActionButton>
+             <ActionButton disabled={!hasHistory} actionName="Export chart PNG" action={downloadPng}>Export PNG</ActionButton>
           </div>
         </div>
         {hasHistory ? (

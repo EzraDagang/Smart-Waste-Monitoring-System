@@ -21,9 +21,9 @@ export default function ConfirmationDialog({
 
     return (
         <div role="presentation" style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10000 }}>
-            <div role="dialog" aria-modal="true" aria-labelledby="confirmation-title" aria-describedby="confirmation-message" style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '0.5rem', width: 'min(90vw, 400px)' }}>
+            <div role="dialog" aria-modal="true" aria-labelledby="confirmation-title" aria-describedby="confirmation-message" style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '0.5rem', width: 'min(90vw, 400px)', boxSizing: 'border-box', whiteSpace: 'normal' }}>
                 <h3 id="confirmation-title">Confirm Action</h3>
-                <p id="confirmation-message">{message}</p>
+                <p id="confirmation-message" style={{ overflowWrap: 'anywhere' }}>{message}</p>
                 <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
                     <button type="button" className="btn-action btn-approve" onClick={onConfirm} disabled={secondsLeft > 0 || isSubmitting}>
                         {isSubmitting ? 'Processing...' : secondsLeft > 0 ? `Wait (${secondsLeft}s)` : 'Confirm'}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { KpiCard } from '../components/kpi/KpiCard';
 import { KpiChart } from '../components/kpi/KpiChart';
 import { KpiModal } from '../components/kpi/KpiModal';
+import ActionButton from '../components/ActionButton';
 import { kpiService } from '../services/kpiService';
 import { useColumnConfig } from '../hooks/useColumnConfig';
 import type { CreateKpiInput, KpiTarget } from '../types/kpi';
@@ -30,7 +31,6 @@ export default function KpiMonitoring() {
   const [error, setError] = useState<string | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
   const [editing, setEditing] = useState<KpiTarget | null | undefined>(undefined);
-  const [deleting, setDeleting] = useState<KpiTarget | null>(null);
   const { data: columnConfig, isLoading: columnsLoading } = useColumnConfig();
   const numericColumns = columnConfig.filter(column => column.formattedType === 'number' && column.isPublic);
   const categories = [...new Set(targets.map(target => target.category.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -66,27 +66,19 @@ export default function KpiMonitoring() {
       setSelectedId(result.id);
       setEditing(undefined);
       setError(null);
+      return true;
     } catch (cause) {
       setModalError(cause instanceof Error ? cause.message : 'Could not save KPI target.');
+      return false;
     } finally {
       setSaving(false);
     }
   };
 
-  const remove = async () => {
-    if (!deleting) return;
-    setSaving(true);
-    try {
-      await kpiService.deleteKpiTarget(deleting.id);
-      await refresh();
-      setDeleting(null);
-      setError(null);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not delete KPI target.');
-      setDeleting(null);
-    } finally {
-      setSaving(false);
-    }
+  const remove = async (target: KpiTarget) => {
+    await kpiService.deleteKpiTarget(target.id);
+    setError(null);
+    await refresh();
   };
 
   return (
@@ -104,13 +96,13 @@ export default function KpiMonitoring() {
           </select>
         </div>
         <div className="kpi-actions">
-          <button type="button" className="btn-action" disabled={!visibleTargets.length || loading} onClick={() => exportReport(visibleTargets)}>Export Report</button>
-          <button type="button" className="btn-action btn-approve" disabled={columnsLoading} onClick={() => { setModalError(null); setEditing(null); }}>Add New KPI Target</button>
+          <ActionButton disabled={!visibleTargets.length || loading} actionName="Export KPI report" action={() => exportReport(visibleTargets)}>Export Report</ActionButton>
+          <ActionButton actionType="approve" disabled={columnsLoading} action={() => { setModalError(null); setEditing(null); }}>Add New KPI Target</ActionButton>
         </div>
       </header>
       {error && <div role="alert" className="kpi-alert">{error}</div>}
       {loading ? <p role="status">Loading KPI targets…</p> : targets.length === 0 ? (
-        <div className="kpi-panel kpi-empty"><h2>No KPI targets yet</h2><p className="kpi-muted">Add a target to start tracking progress.</p><button type="button" className="btn-action btn-approve" disabled={columnsLoading} onClick={() => { setModalError(null); setEditing(null); }}>Add New KPI Target</button></div>
+        <div className="kpi-panel kpi-empty"><h2>No KPI targets yet</h2><p className="kpi-muted">Add a target to start tracking progress.</p><ActionButton actionType="approve" disabled={columnsLoading} action={() => { setModalError(null); setEditing(null); }}>Add New KPI Target</ActionButton></div>
       ) : <>
         <div className="kpi-card-grid">
           {visibleTargets.map(target => <KpiCard key={target.id} target={target} onSelect={() => setSelectedId(target.id)} />)}
@@ -126,20 +118,13 @@ export default function KpiMonitoring() {
                 <td>{target.currentValue.toLocaleString()} / {target.targetValue.toLocaleString()} {target.unit}<div className="kpi-muted">{target.aggregation === 'count' ? 'Approved submissions' : `${target.aggregation} of ${columnConfig.find(column => column.key === target.metricKey)?.label ?? target.metricKey}`}</div></td>
                 <td>{target.startDate} – {target.endDate}</td>
                 <td><span className={`status-badge ${target.status === 'Behind' ? 'status-badge--warning' : 'status-badge--success'}`}>{target.status}</span></td>
-                <td><div className="kpi-actions"><button type="button" className="btn-action" onClick={() => { setModalError(null); setEditing(target); }} aria-label={`Edit ${target.title}`}>Edit</button><button type="button" className="btn-action btn-reject" onClick={() => setDeleting(target)} aria-label={`Delete ${target.title}`}>Delete</button></div></td>
+                <td><div className="kpi-actions"><ActionButton ariaLabel={`Edit ${target.title}`} action={() => { setModalError(null); setEditing(target); }}>Edit</ActionButton><ActionButton countdownSeconds={3} ariaLabel={`Delete ${target.title}`} actionType="reject" actionName={`Delete ${target.title}`} confirmationMessage={`Delete “${target.title}”? This permanently removes the target and cannot be undone.`} showSuccess action={() => remove(target)}>Delete</ActionButton></div></td>
               </tr>)}</tbody>
             </table>
           </div>
         </section>
       </>}
       {editing !== undefined && <KpiModal key={editing?.id ?? 'new'} target={editing} targets={targets} categories={categories} columns={numericColumns} saving={saving} error={modalError} onClose={() => setEditing(undefined)} onSave={save} />}
-      {deleting && <div className="kpi-modal-layer" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !saving) setDeleting(null); }}>
-        <div className="kpi-modal-dialog"><div className="kpi-modal-content" role="alertdialog" aria-modal="true" aria-labelledby="kpi-delete-title" aria-describedby="kpi-delete-description">
-          <div className="kpi-modal-header"><h2 id="kpi-delete-title">Delete KPI Target?</h2></div>
-          <div className="kpi-modal-body" id="kpi-delete-description">Delete “{deleting.title}”? This permanently removes the target and cannot be undone.</div>
-          <div className="kpi-modal-footer"><button type="button" className="btn-action" disabled={saving} onClick={() => setDeleting(null)}>Cancel</button><button type="button" className="btn-action btn-reject" disabled={saving} onClick={() => void remove()}>{saving ? 'Deleting…' : 'Delete Target'}</button></div>
-        </div></div>
-      </div>}
     </div>
   );
 }

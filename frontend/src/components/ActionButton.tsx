@@ -4,22 +4,24 @@ import { useNotification } from '../context/NotificationContext';
 
 type ActionButtonProps = {
     children: ReactNode;
-    action: () => void | Promise<void>;
+    action: () => void | boolean | Promise<void | boolean>;
+    actionName?: string;
+    showSuccess?: boolean;
     confirmationMessage?: string;
     countdownSeconds?: number;
     size?: 'small' | 'normal';
-    buttonType?: 'default' | 'approve' | 'reject';
+    type?: 'button' | 'submit';
+    actionType?: 'default' | 'approve' | 'reject';
     className?: string;
+    ariaLabel?: string;
     disabled?: boolean;
-    errorTitle: string;
-    defaultErrorMessage: string;
 };
 
 export default function ActionButton({
-    children, action, confirmationMessage, countdownSeconds = 0,
-    className, size = 'normal', buttonType = 'default', disabled = false, errorTitle, defaultErrorMessage,
+    children, action, actionName = 'Action', showSuccess = false, confirmationMessage, countdownSeconds = 0,
+    className, ariaLabel, size = 'normal', type = 'button', actionType = 'default', disabled = false,
 }: Readonly<ActionButtonProps>) {
-    const { showModal } = useNotification();
+    const { showModal, showToast } = useNotification();
     const [confirming, setConfirming] = useState(false);
     const [submitting, setSubmitting] = useState(false);
 
@@ -27,11 +29,12 @@ export default function ActionButton({
         if (submitting || disabled) return;
         setSubmitting(true);
         try {
-            await action();
+            const result = await action();
+            if (result !== false && showSuccess) showToast(`${actionName} completed successfully.`);
             setConfirming(false);
         } catch (error) {
-            const message = error instanceof Error && error.message.trim() ? error.message : defaultErrorMessage;
-            showModal({ title: errorTitle, message, type: 'error' });
+            const message = error instanceof Error && error.message.trim() ? error.message : 'An unexpected error occurred.';
+            showModal({ title: `${actionName} failed`, message, type: 'error' });
         } finally {
             setSubmitting(false);
         }
@@ -40,8 +43,9 @@ export default function ActionButton({
     return (
         <>
             <button
-                type="button"
-                className={['btn-action', buttonType !== 'default' && `btn-${buttonType}`, className].filter(Boolean).join(' ')}
+                type={type}
+                aria-label={ariaLabel}
+                className={['btn-action', actionType !== 'default' && `btn-${actionType}`, className].filter(Boolean).join(' ')}
                 style={size === 'small' ? { fontSize: '0.75rem', padding: '0.25rem 0.5rem' } : undefined}
                 disabled={disabled || submitting}
                 onClick={() => {

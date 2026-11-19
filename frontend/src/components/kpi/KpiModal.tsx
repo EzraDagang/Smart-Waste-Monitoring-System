@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import ActionButton from '../ActionButton';
 import type { CreateKpiInput, KpiTarget } from '../../types/kpi';
 import type { FieldConfig } from '../../types/FieldConfig';
 
@@ -13,7 +14,7 @@ export function KpiModal({ target, targets, categories, columns, onClose, onSave
   categories: string[];
   columns: FieldConfig[];
   onClose: () => void;
-  onSave: (data: CreateKpiInput) => Promise<void>;
+  onSave: (data: CreateKpiInput) => Promise<boolean>;
   saving: boolean;
   error: string | null;
 }) {
@@ -52,10 +53,10 @@ export function KpiModal({ target, targets, categories, columns, onClose, onSave
     }}>
       <div className="kpi-modal-dialog">
         <div className="kpi-modal-content" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}>
-          <form onSubmit={event => { event.preventDefault(); setTouched(true); if (!invalid && !saving) void onSave(form); }} noValidate>
+          <form onSubmit={event => event.preventDefault()} noValidate>
             <div className="kpi-modal-header">
               <h2 id={`${id}-title`}>{target ? 'Edit KPI Target' : 'Create KPI Target'}</h2>
-              <button type="button" className="kpi-close" aria-label="Close" disabled={saving} onClick={onClose}>×</button>
+              <ActionButton className="kpi-close" ariaLabel="Close" disabled={saving} action={onClose}>×</ActionButton>
             </div>
             <div className="kpi-modal-body">
               {error && <div className="kpi-alert" role="alert">{error}</div>}
@@ -137,8 +138,8 @@ export function KpiModal({ target, targets, categories, columns, onClose, onSave
               </div>
             </div>
             <div className="kpi-modal-footer">
-              <button type="button" className="btn-action" disabled={saving} onClick={onClose}>Cancel</button>
-              <button type="submit" className="btn-action btn-approve" disabled={saving}>{saving ? 'Saving…' : target ? 'Save Changes' : 'Create Target'}</button>
+              <ActionButton disabled={saving} action={onClose}>Cancel</ActionButton>
+              <ActionButton type="submit" actionType="approve" disabled={saving} actionName={target ? 'Save KPI target' : 'Create KPI target'} showSuccess action={() => { setTouched(true); return invalid || saving ? false : onSave(form); }}>{saving ? 'Saving…' : target ? 'Save Changes' : 'Create Target'}</ActionButton>
             </div>
           </form>
         </div>
