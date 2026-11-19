@@ -78,6 +78,7 @@
 .kpi-chart-controls h2, .kpi-table-header h2, .kpi-empty h2, .kpi-modal-header h2 { font-size: 1.25rem; font-weight: 600; margin: 0; }
 .kpi-chart-scroll { width: 100%; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
 .kpi-chart-area { width: 100%; height: 320px; }
+.kpi-chart-tooltip { padding: .65rem .8rem; border: 1px solid #e5e7eb; border-radius: .5rem; background: var(--card); color: var(--foreground); box-shadow: 0 4px 12px rgb(0 0 0 / .1); font-size: .875rem; line-height: 1.6; }
 .kpi-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 .kpi-table-header { padding: 1rem 1.25rem; border-bottom: 1px solid var(--border); }
