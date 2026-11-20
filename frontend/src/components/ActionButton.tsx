@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import ConfirmationDialog from './ConfirmationDialog';
 import { useNotification } from '../context/NotificationContext';
 
-const DEFAULT_ERROR_MESSAGE = 'An unexpected error occurred.';
+export const DEFAULT_ERROR_MESSAGE = 'An unexpected error occurred.';
 const MAX_ERROR_MESSAGE_LENGTH = 200;
 
 type ActionButtonProps = {
