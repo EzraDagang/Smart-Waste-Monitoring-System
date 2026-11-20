@@ -2,6 +2,9 @@ import { useState, type ReactNode } from 'react';
 import ConfirmationDialog from './ConfirmationDialog';
 import { useNotification } from '../context/NotificationContext';
 
+const DEFAULT_ERROR_MESSAGE = 'An unexpected error occurred.';
+const MAX_ERROR_MESSAGE_LENGTH = 200;
+
 type ActionButtonProps = {
     children: ReactNode;
     action: () => void | boolean | Promise<void | boolean>;
@@ -33,7 +36,12 @@ export default function ActionButton({
             if (result !== false && showSuccess) showToast(`${actionName} completed successfully.`);
             setConfirming(false);
         } catch (error) {
-            const message = error instanceof Error && error.message.trim() ? error.message : 'An unexpected error occurred.';
+            const errorMessage = error instanceof Error ? error.message.trim() : '';
+            const message = errorMessage
+                && errorMessage.length <= MAX_ERROR_MESSAGE_LENGTH
+                && !/[\r\n]/.test(errorMessage)
+                ? errorMessage
+                : DEFAULT_ERROR_MESSAGE;
             showModal({ title: `${actionName} failed`, message, type: 'error' });
         } finally {
             setSubmitting(false);

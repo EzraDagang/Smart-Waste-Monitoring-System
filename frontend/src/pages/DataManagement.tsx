@@ -26,6 +26,7 @@ const DataManagement = () => {
     const [isInsertModalOpen, setIsInsertModalOpen] = useState(false);
     const [newRowData, setNewRowData] = useState<any>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [pendingFormField, setPendingFormField] = useState<string | null>(null);
     const { data: fieldConfigs = [], isLoading, refetchColumnConfig } = useColumnConfig();
     const [isAddColumnModalOpen, setIsAddColumnModalOpen] = useState(false);
     const [isDeleteColumnModalOpen, setIsDeleteColumnModalOpen] = useState(false);
@@ -178,16 +179,21 @@ const DataManagement = () => {
     };
 
     const toggleField = async (colName: string) => {
+        if (pendingFormField !== null) return;
+        setPendingFormField(colName);
         try {
             await toggleFormConfig(colName);
+            await refetchColumnConfig();
             showToast('Configuration updated successfully!');
         } catch (error) {
             console.error("Error updating config:", error);
             showModal({
                 title: 'Update Failed',
-                message: 'Failed to update configuration. Reverting change.',
+                message: 'Failed to update configuration. Please try again.',
                 type: 'error'
             });
+        } finally {
+            setPendingFormField(null);
         }
     };
 
@@ -753,7 +759,7 @@ const DataManagement = () => {
                         {Object.values(fieldConfigs).filter(d=> d.isPublic).map(c => (
                             <li key={c.key} style={{ padding: '0.5rem 0', borderBottom: '1px solid var(--border)' }}>
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
-                                    <input type="checkbox" checked={c.isInForm} onChange={() => toggleField(c.key)} />
+                                    <input type="checkbox" checked={c.isInForm} disabled={pendingFormField !== null} onChange={() => toggleField(c.key)} />
                                     {c.label}
                                 </label>
                             </li>
