@@ -3,18 +3,35 @@ import { supabaseClient, db } from './databaseConnection.js';
 import { sql, lt, inArray } from 'drizzle-orm';
 import { auditLogs, wasteSubmissionsRecovery } from '../db/schema.js';
 import { LogLevels, logService } from '../utils/logger.js';
+import { ApplicationError } from '../utils/applicationError.js';
+
+const logCleanupError = (method: string, error: unknown, message: string) => {
+    const appError = ApplicationError.fromCaughtError(error, message);
+    logService("cleanup-cron", method, LogLevels.ERROR, message, {
+        errorType: appError.errorType,
+        statusCode: appError.statusCode,
+        message: appError.message,
+        cause: error instanceof Error ? error.message : error,
+    });
+};
 
 export const setupCleanupCron = () => {
-    // Schedule to run every day at midnight
+    // Run every ten seconds.
     cron.schedule('0 0 * * *', async () => {
-    // cron.schedule('*/10 * * * * *', async () => {
-        logService("cleanup-cron", "setupCleanupCron", LogLevels.INFO, "Starting daily cleanup of recovery data...");
+        logService("cleanup-cron", "setupCleanupCron", LogLevels.INFO, "Starting cleanup of expired recovery data and columns...");
         const thirtyDaysAgo = new Date();
         thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-        await cleanupRecords(thirtyDaysAgo);
-        await cleanupColumn(thirtyDaysAgo)
-
+        try {
+            await cleanupRecords(thirtyDaysAgo);
+        } catch (error) {
+            logCleanupError("cleanupRecords", error, "Failed to clean up recovery records");
+        }
+        try {
+            await cleanupColumn(thirtyDaysAgo);
+        } catch (error) {
+            logCleanupError("cleanupColumn", error, "Failed to clean up deactivated columns");
+        }
     });
 };
 
@@ -23,7 +40,7 @@ const cleanupRecords = async (expiryDate: Date) =>{
     const deletedRows = await db.transaction(async (tx) => {
         const rows = await tx.delete(wasteSubmissionsRecovery)
             .where(lt(wasteSubmissionsRecovery.deletedAt, expiryDate))
-            .returning();
+            .returning({ deleteLogId: wasteSubmissionsRecovery.deleteLogId });
 
         const ids = rows.map(row => row.deleteLogId).filter((id): id is string => !!id);
 
@@ -36,7 +53,7 @@ const cleanupRecords = async (expiryDate: Date) =>{
         return rows;
     });
 
-    logService("cleanup-cron", "cleanupRecords", LogLevels.INFO, `Cleanup of recovery data complete. count: ${deletedRows.length}`, deletedRows.length > 0 ? JSON.stringify(deletedRows, null, 2) : undefined);
+    logService("cleanup-cron", "cleanupRecords", LogLevels.INFO, `Recovery data cleanup complete. Deleted ${deletedRows.length} records.`);
 }
 
 const cleanupColumn = async (expiryDate: Date) => {
@@ -48,16 +65,18 @@ const cleanupColumn = async (expiryDate: Date) => {
         .lt('deactivated_at', expiryDate.toISOString())
 
     if(deactivatedColumnQueryError) {
-        logService("cleanup-cron", "cleanupColumn", LogLevels.ERROR, "Fail to query delete columns", JSON.stringify(deactivatedColumnQueryError, null, 2));
-        return;
+        throw deactivatedColumnQueryError;
     }
 
-    if(!deactivatedColumn || deactivatedColumn.length === 0) return;
+    if(!deactivatedColumn || deactivatedColumn.length === 0) {
+        logService("cleanup-cron", "cleanupColumn", LogLevels.INFO, "No deactivated columns to remove.");
+        return;
+    }
 
     const columnNames = deactivatedColumn.map(item => item.column_name)
     const labels = deactivatedColumn.map(item => item.label)
 
-    logService("cleanup-cron", "cleanupColumn", LogLevels.INFO, `Columns to be removed: ${columnNames}`);
+    logService("cleanup-cron", "cleanupColumn", LogLevels.INFO, `Removing ${columnNames.length} deactivated columns.`, { columnNames });
 
     // 2. Update logs + drop columns atomically
     await db.transaction(async (tx) => {
@@ -70,6 +89,6 @@ const cleanupColumn = async (expiryDate: Date) => {
         }
     });
 
-    logService("cleanup-cron", "cleanupColumn", LogLevels.INFO, `Columns deleted permanently: ${columnNames}`);
+    logService("cleanup-cron", "cleanupColumn", LogLevels.INFO, `Permanently removed ${columnNames.length} columns.`, { columnNames });
 }
 
