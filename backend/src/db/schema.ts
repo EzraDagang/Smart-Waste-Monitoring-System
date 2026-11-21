@@ -191,6 +191,7 @@ export const wasteColumns = pgTable(
     deactivatedAt: timestamp('deactivated_at', { withTimezone: true }),
     isEditable: boolean('is_editable').notNull().default(true),
     isPublic: boolean('is_public').notNull().default(true),
+    unit: text('unit').default(""),
   },
   (table) => ({
     columnNameUnique: uniqueIndex('waste_columns_column_name_key').on(table.columnName),

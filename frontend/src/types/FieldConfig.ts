@@ -8,6 +8,7 @@ export interface FieldConfigAPIResponse{
     is_deletable: boolean;
     is_editable: boolean;
     is_public:boolean;
+    unit?: string | null;
 }
 
 export interface FieldConfig {
@@ -21,6 +22,7 @@ export interface FieldConfig {
     isEditable?: boolean;
     isPublic?: boolean;
     isActive?: boolean;
+    unit?: string;
 }
 
 export type ColumnType = 'date' | 'numeric' | 'text' |'integer' | 'boolean'
@@ -40,6 +42,7 @@ export const fieldConfigAPIListTODataList = (config: FieldConfigAPIResponse[]): 
         isEditable: d.is_editable,
         isPublic: d.is_public,
         isActive: d.is_active,
+        unit: d.unit ?? '',
     }));
 };
 

@@ -246,7 +246,11 @@ class DataManagementService {
         return result;
     }
 
-    async addColumn(colLabel: string, colType: string, defaultVal: string, performedBy: string){
+    async addColumn(colLabel: string, colType: string, defaultVal: string, performedBy: string, unit?: unknown){
+        if (unit !== undefined && (typeof unit !== 'string' || unit.trim().length > 20)) {
+            throw new ApplicationError("VALIDATION_ERROR", "Unit must be a string of at most 20 characters", 400);
+        }
+        const normalizedUnit = typeof unit === 'string' ? unit.trim() : '';
         const toSnakeCase = (colLabel: string) => {
             return colLabel
                 .trim()
@@ -283,6 +287,16 @@ class DataManagementService {
                     ${colLabel}::text
                 )
             `);
+
+            // The database function creates the metadata row; set its unit in the same transaction.
+            const updatedColumns = await tx.execute(sql`
+                UPDATE waste_columns SET unit = ${normalizedUnit}
+                WHERE column_name = ${colName}
+                RETURNING column_name
+            `);
+            if (!updatedColumns || (updatedColumns as unknown as unknown[]).length === 0) {
+                throw new ApplicationError("INSERT_FAILED", "Column metadata was not created", 500);
+            }
 
             // 2. Insert audit log within the same transaction
             await AuditService.logAction({

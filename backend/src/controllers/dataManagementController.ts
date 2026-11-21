@@ -46,7 +46,7 @@ export const addColumn = async (req: Request, res: Response, next: NextFunction)
     const performedBy = (req.user?.email) || 'System';
 
     try {
-        await dataManagementServices.addColumn(req.body.colLabel, req.body.colType, req.body.defaultVal, performedBy);
+        await dataManagementServices.addColumn(req.body.colLabel, req.body.colType, req.body.defaultVal, performedBy, req.body.unit);
         res.json(true);
     } catch (error: any) {
         next(error);

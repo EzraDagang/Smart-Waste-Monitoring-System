@@ -453,12 +453,39 @@ describe('DataManagementService', () => {
                 expect(condition.params).toEqual([label, false]);
                 expect(mutation().text).toContain('SELECT add_waste_data_column(');
                 expect(mutation().params).toEqual([name, 'numeric', expectedDefault, label]);
+                expect(mutation(1).text).toContain('UPDATE waste_columns SET unit =');
+                expect(mutation(1).params).toEqual(['', name]);
                 expectAudit('ADD COLUMN', ACTOR);
                 expect(audit).toHaveBeenCalledWith(expect.objectContaining({ record_id: label }), tx);
-                expect(events).toEqual(['begin', 'mutation', 'audit', 'transaction resolved']);
+                expect(events).toEqual(['begin', 'mutation', 'mutation', 'audit', 'transaction resolved']);
                 expect(dbMock.execute).not.toHaveBeenCalled();
             },
         );
+
+        it('saves a trimmed unit in column metadata', async () => {
+            await service.addColumn('Food Waste', 'numeric', '', ACTOR, ' kg ');
+            expect(mutation(1).params).toEqual(['kg', 'food_waste']);
+            expectAudit('ADD COLUMN', ACTOR);
+        });
+
+        it('rejects invalid units before creating a column', async () => {
+            await expect(service.addColumn('Food Waste', 'numeric', '', ACTOR, 42)).rejects.toMatchObject({
+                errorType: 'VALIDATION_ERROR', statusCode: 400,
+            });
+            await expect(service.addColumn('Food Waste', 'numeric', '', ACTOR, 'x'.repeat(21))).rejects.toMatchObject({
+                errorType: 'VALIDATION_ERROR', statusCode: 400,
+            });
+            expectNoTransaction();
+        });
+
+        it('rolls back if column metadata is missing after the database function runs', async () => {
+            tx.execute.mockResolvedValueOnce([row]).mockResolvedValueOnce([]);
+            await expect(service.addColumn('Food Waste', 'numeric', '', ACTOR, 'kg')).rejects.toMatchObject({
+                errorType: 'INSERT_FAILED', statusCode: 500,
+            });
+            expect(audit).not.toHaveBeenCalled();
+            expect(events.at(-1)).toBe('transaction rejected');
+        });
 
         it('TC-34: Inactive column precheck rejects recoverable column before transaction', async () => {
             selectChain.limit.mockResolvedValue([{ label: 'Food Waste', isActive: false }]);

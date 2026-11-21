@@ -69,7 +69,12 @@ export function KpiModal({ target, targets, categories, columns, onClose, onSave
                 <label htmlFor={`${id}-metric`}>Submission metric</label>
                 <select id={`${id}-metric`} className={`kpi-input ${touched && !validMetric ? 'kpi-invalid' : ''}`} value={form.metricKey} onChange={event => {
                   const metricKey = event.target.value;
-                  setForm(previous => ({ ...previous, metricKey, aggregation: metricKey === 'submissions' ? 'count' : 'sum', unit: metricKey === 'submissions' ? 'count' : 'kg' }));
+                   setForm(previous => ({
+                     ...previous,
+                     metricKey,
+                     aggregation: metricKey === 'submissions' ? 'count' : 'sum',
+                     unit: metricKey === 'submissions' ? 'count' : (columns.find(column => column.key === metricKey)?.unit || 'kg'),
+                   }));
                 }}>
                   <option value="">Select a metric</option>
                   <option value="submissions">Number of approved submissions</option>

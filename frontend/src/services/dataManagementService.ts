@@ -43,13 +43,14 @@ export const deleteMultipleData = async (ids: string[]) => {
     });
 };
 
-export const addColumn = async (label: string, type: ColumnType, defaultValue: string | null) => {
+export const addColumn = async (label: string, type: ColumnType, defaultValue: string | null, unit = '') => {
     return apiFetch('/data-management/column', {
         method: 'POST',
         body: JSON.stringify({
             colLabel: label,
             colType: type,
-            defaultVal: defaultValue
+            defaultVal: defaultValue,
+            unit
         }),
     });
 };

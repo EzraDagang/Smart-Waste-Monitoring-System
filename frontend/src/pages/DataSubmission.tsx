@@ -431,13 +431,13 @@ export const DataSubmission = () => {
             {activeTab === 'submit' && (
                 <div className="form-grid">
                     <div className="form-box">
-                        {config.map(({ key, label, type, formattedType, isInForm }) => {
+                        {config.map(({ key, label, type, formattedType, isInForm, unit }) => {
                             if (!isInForm) return null;
                             const value = formData[key];
                             return (
                                 <div key={key} className="form-group">
                                     <label className="form-label" style={{ color: '#000000' }}>
-                                        {label}
+                                         {label}{unit ? ` (${unit})` : ''}
                                     </label>
                                     {renderFormField(key, type ?? '', formattedType ?? '', value, handleChange, formData)}
                                 </div>

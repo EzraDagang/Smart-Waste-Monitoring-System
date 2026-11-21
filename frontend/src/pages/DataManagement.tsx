@@ -30,7 +30,7 @@ const DataManagement = () => {
     const { data: fieldConfigs = [], isLoading, refetchColumnConfig } = useColumnConfig();
     const [isAddColumnModalOpen, setIsAddColumnModalOpen] = useState(false);
     const [isDeleteColumnModalOpen, setIsDeleteColumnModalOpen] = useState(false);
-    const [newColumnConfig, setNewColumnConfig] = useState({colLabel: '', colType: 'text' as ColumnType , defaultValue: ""});
+    const [newColumnConfig, setNewColumnConfig] = useState({colLabel: '', colType: 'text' as ColumnType , defaultValue: "", unit: ""});
     const [selectedColumnToDelete, setSelectedColumnToDelete] = useState('');
     // Pagination State
     const [currentPage, setCurrentPage] = useState(1);
@@ -53,7 +53,7 @@ const DataManagement = () => {
     };
 
     const openAddColumnModal = () => {
-        setNewColumnConfig({colLabel: '', colType: 'text', defaultValue: ""});
+        setNewColumnConfig({colLabel: '', colType: 'text', defaultValue: "", unit: ""});
         setIsAddColumnModalOpen(true);
     };
 
@@ -69,12 +69,12 @@ const DataManagement = () => {
             if (!newColumnConfig.colLabel.trim()){
                 throw new Error("Please fill the column name")
             }
-            await addColumn(newColumnConfig.colLabel, newColumnConfig.colType, newColumnConfig.defaultValue);
+            await addColumn(newColumnConfig.colLabel, newColumnConfig.colType, newColumnConfig.defaultValue, newColumnConfig.unit);
             await refetchColumnConfig();
             await refreshAfterColumnChange();
             setIsAddColumnModalOpen(false);
             showToast(`Successfully added a new column: ${newColumnConfig.colLabel}`);
-            setNewColumnConfig({colLabel: '', colType: "text", defaultValue: ""})
+            setNewColumnConfig({colLabel: '', colType: "text", defaultValue: "", unit: ""})
         }catch(error){
             showModal({
                 title: "Fail to create column",
@@ -606,7 +606,7 @@ const DataManagement = () => {
                             .map((field) => (
                                 <div key={field.key} className="form-group">
                                     <label htmlFor={`insert-${field.key}`} className="form-label" style={{ color: '#000000' }}>
-                                        {field.label}
+                                        {field.label}{field.unit ? ` (${field.unit})` : ''}
                                     </label>
                                     {renderInsertFormField(
                                         field,
@@ -660,6 +660,18 @@ const DataManagement = () => {
                                 <option value="boolean">Boolean</option>
                                 <option value="date">Date</option>
                             </select>
+                        </div>
+                        <div style={{ marginBottom: '1rem' }}>
+                            <label htmlFor="add-column-unit" style={{ display: 'block', marginBottom: '0.25rem' }}>Unit (optional)</label>
+                            <input
+                                id="add-column-unit"
+                                type="text"
+                                maxLength={20}
+                                value={newColumnConfig.unit}
+                                onChange={(e) => setNewColumnConfig(prev => ({ ...prev, unit: e.target.value }))}
+                                placeholder="e.g. kg"
+                                style={{ width: '100%', padding: '0.5rem' }}
+                            />
                         </div>
                         {newColumnConfig.colType && (
                             <div style={{ marginBottom: '1rem' }}>
@@ -760,7 +772,7 @@ const DataManagement = () => {
                             <li key={c.key} style={{ padding: '0.5rem 0', borderBottom: '1px solid var(--border)' }}>
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
                                     <input type="checkbox" checked={c.isInForm} disabled={pendingFormField !== null} onChange={() => toggleField(c.key)} />
-                                    {c.label}
+                                    {c.label}{c.unit ? ` (${c.unit})` : ''}
                                 </label>
                             </li>
                         ))}
@@ -894,7 +906,7 @@ const DataManagement = () => {
                                     <th style={{ width: '50px' }}><input type="checkbox" onChange={toggleSelectAll} checked={selectedIds.length === filteredData.length && filteredData.length > 0} /></th>
                                     {getAllFields().map(column => (
                                         <th key={column.key} style={{ width: columnWidths[column.key] || '150px' }}>
-                                            {column.label}
+                                             {column.label}{column.unit ? ` (${column.unit})` : ''}
                                             <div onMouseDown={(e) => startResizing(e, column.key)} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: '5px', cursor: 'col-resize', background: 'transparent' }} />
                                         </th>
                                     ))}
