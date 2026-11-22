@@ -1,9 +1,10 @@
 import {useCallback, useId, useRef, useState} from 'react';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import type {GenerateInput, ReportServices, Template} from '../types/report';
+import {reportServices} from '../services/reportService';
 
-// A12: services are injected until the B01-B04 HTTP layer is implemented.
-export default function useReports(services: ReportServices) {
+// A12: default to HTTP services; the mock page supplies its own adapter.
+export default function useReports(services: ReportServices = reportServices) {
     const queryClient = useQueryClient();
     const instanceId = useId();
     const templatesKey = ['reports', instanceId, 'templates'];
@@ -45,6 +46,11 @@ export default function useReports(services: ReportServices) {
         mutationFn: (input: GenerateInput) => services.generateReportDocument(input),
     });
 
+    // A17: download the original template without generating a report.
+    const downloadMutation = useMutation({
+        mutationFn: (id: string) => services.downloadReportTemplate(id),
+    });
+
     return {
         templates: templatesQuery.data ?? [],
         selectedTemplate,
@@ -52,12 +58,15 @@ export default function useReports(services: ReportServices) {
         isLoadingTemplate: templateMutation.isPending,
         isUploading: uploadMutation.isPending,
         isGenerating: generationMutation.isPending,
+        isDownloadingTemplate: downloadMutation.isPending,
         error: templatesQuery.error?.message ?? null,
         templateError: templateMutation.error?.message ?? null,
         uploadError: uploadMutation.error?.message ?? null,
         generationError: generationMutation.error?.message ?? null,
+        downloadError: downloadMutation.error?.message ?? null,
         loadTemplate,
         uploadTemplate,
         generateReport: generationMutation.mutateAsync,
+        downloadTemplate: downloadMutation.mutateAsync,
     };
 }

@@ -1,6 +1,6 @@
 REPORT MODULE - FUNCTION INVENTORY AND CALL FLOW
 ================================================
-Status: A01-A09 page logic implemented; mock UI integrated at /reports. Backend and real report services remain unimplemented.
+Status: A01-A17 and B01-B08 frontend implemented; /reports retains the mock adapter. Backend remains unimplemented.
 Source of scope: instruction.txt (graph captions only; no photographs).
 All paths below are relative to the project root.
 
@@ -9,9 +9,16 @@ MOCK UI IMPLEMENTATION NOTE
 A10 is implemented in frontend/src/components/reports/ReportTemplateUpload.tsx.
 A11 is implemented in frontend/src/components/reports/GraphCaptionEditor.tsx.
 Reports.tsx imports both components directly; shared frontend contracts live in frontend/src/types/report.ts.
-Reports calls frontend/src/hooks/useReports.ts directly with a mock service adapter; real upload/generation/download are not connected.
+Reports calls useReports with a mock adapter: one current Annual Report revision, automatic loading, and original DOCX download.
+Mock uploads retain original files in memory and replace the default revision. Reload restores the bundled sample.
+frontend/public/report-templates/annual-report.docx is an illustrative mock document, not an approved generator contract.
+Real backend upload, template persistence/download endpoints and generation remain unimplemented.
 A12-A15 are implemented in frontend/src/hooks/useReports.ts using an injected ReportServices contract.
-frontend/src/services/mockReportService.ts supplies session-only sample metadata; B01-B04 remain unimplemented.
+frontend/src/services/mockReportService.ts still supplies session-only sample metadata to the page.
+B01-B04 are implemented in frontend/src/services/reportService.ts and are the default useReports services.
+B05/B06 are implemented in apiFetch.ts; B07 is implemented in frontend/src/utils/reportDownload.ts.
+Reports calls B07 after a successful generation payload; the current mock adapter still rejects generation.
+Verification: frontend build, targeted lint, and node --test frontend/tests/reportHttp.test.mjs (nine tests).
 The hook exposes selected metadata and separate query/load/upload/generation pending and error states.
 J02/J03 mount /reports in the existing layout and navigation.
 J04 is partial: Reports is appended locally for admin/super_admin after permission loading.
@@ -32,7 +39,7 @@ BASELINE DESIGN ASSUMPTIONS
 ---------------------------
 1. Staff means admin and super_admin, matching existing isStaff middleware.
 2. Private Supabase Storage holds immutable uploaded template versions.
-   Uploading a revision creates a new template ID; existing versions are retained.
+   Only one logical template exists: Annual Report. Uploading a revision creates a new ID and atomically makes it the default after validation/persistence succeed. Existing versions remain immutable and retained; failed uploads preserve the previous default.
 3. Reports are generated synchronously and downloaded immediately as DOCX.
    Store generation metadata, not generated report files, in the baseline.
 4. A template catalogue lists approved scalar fields, repeating table fields,
@@ -53,15 +60,15 @@ A. FRONTEND PAGE AND USER ACTIONS (NEW)
 ---------------------------------------
 Location for A01-A09: frontend/src/pages/Reports.tsx
 
-[x] A01 Reports(): render template selector, year filter, graph caption inputs,
+[x] A01 Reports(): render the current Annual Report template, year filter, graph caption inputs,
     upload controls, validation feedback, generation state and download action.
     Calls useReports(); renders ReportTemplateUpload and GraphCaptionEditor.
 [x] A02 handleTemplateFileChange(file): keep selected DOCX; clear old errors.
     Calls validateTemplateFileClientSide().
-[x] A03 handleUploadTemplate(): submit selected file/name; show validation errors.
-    Calls useReports.uploadTemplate(); refreshes template list on success.
-[x] A04 handleTemplateChange(templateId): select immutable version and load its
-    supported graph/caption fields; discard incompatible caption input.
+[x] A03 handleUploadTemplate(): submit selected file with the fixed name Annual Report; show validation errors.
+    Calls useReports.uploadTemplate(); refreshes the current revision on success; it becomes the default.
+[x] A04 current-template synchronization: automatically load the default revision on open/upload;
+    load its graph/caption fields and discard captions belonging to an older revision.
     Calls useReports.loadTemplate().
 [x] A05 handleYearChange(year): update reporting-year input.
 [x] A06 handleCaptionChange(graphId, text): update captions keyed by graph ID.
@@ -74,7 +81,7 @@ Location for A01-A09: frontend/src/pages/Reports.tsx
     This is usability validation, not the security boundary.
 
 Location: frontend/src/components/reports/ReportTemplateUpload.tsx
-[x] A10 ReportTemplateUpload(props): render file/name input and upload feedback;
+[x] A10 ReportTemplateUpload(props): render revision file input and upload feedback;
     invoke parent callbacks. No independent network calls.
 
 Location: frontend/src/components/reports/GraphCaptionEditor.tsx
@@ -90,28 +97,40 @@ Location for A12-A15: frontend/src/hooks/useReports.ts
 [x] A15 generateReport(input): invoke generateReportDocument(); manage pending
     state and return download payload. Does not calculate reporting metrics.
 
+Location: frontend/src/pages/Reports.tsx
+[x] A16 handleDownloadTemplate(): require the loaded current revision; prevent duplicate
+    downloads; call useReports.downloadTemplate() -> saveReportDownload(); show feedback.
+    Does not require a reporting year/captions and does not generate a report.
+Location: frontend/src/hooks/useReports.ts
+[x] A17 downloadTemplate(id): invoke downloadReportTemplate(id); expose separate pending
+    and error states; return the original DOCX download payload without altering metadata.
+
 B. FRONTEND HTTP AND DOWNLOAD FUNCTIONS (NEW)
 --------------------------------------------
 Location for B01-B04: frontend/src/services/reportService.ts
-[ ] B01 listReportTemplates(): GET /reports/templates -> metadata array.
-[ ] B02 getReportTemplate(id): GET /reports/templates/:templateId -> metadata,
+[x] B01 listReportTemplates(): GET /reports/templates -> array containing only the current Annual Report revision (or empty before first upload).
+[x] B02 getReportTemplate(id): GET /reports/templates/:templateId -> metadata,
     placeholder manifest and supported graphs/captions (not public storage URL).
-[ ] B03 uploadReportTemplate(file, name): multipart POST /reports/templates.
+[x] B03 uploadReportTemplate(file, name): multipart POST /reports/templates.
     Uses apiFetchMultipart(); browser sets multipart Content-Type boundary.
-[ ] B04 generateReportDocument(input): JSON POST /reports/generate -> DOCX blob
+[x] B04 generateReportDocument(input): JSON POST /reports/generate -> DOCX blob
     plus server-provided filename. Uses apiFetchBlob().
 
 Location: frontend/src/services/apiFetch.ts (MODIFY EXISTING FILE)
-[ ] B05 apiFetchMultipart(endpoint, formData): attach session bearer token;
+[x] B05 apiFetchMultipart(endpoint, formData): attach session bearer token;
     do not set JSON Content-Type; parse JSON success and existing error format.
-[ ] B06 apiFetchBlob(endpoint, options): attach session token, send JSON input,
+[x] B06 apiFetchBlob(endpoint, options): attach session token, send JSON input,
     parse error responses before reading Blob; return Blob and filename from
     Content-Disposition. Existing apiFetch() remains the JSON helper.
     Reuse existing handleResponseError() for B05 and B06.
 
 Location: frontend/src/utils/reportDownload.ts
-[ ] B07 saveReportDownload(blob, filename): sanitize suggested filename and
+[x] B07 saveReportDownload(blob, filename): sanitize suggested filename and
     trigger download using existing file-saver dependency.
+
+Location: frontend/src/services/reportService.ts
+[x] B08 downloadReportTemplate(id): authenticated GET /reports/templates/:templateId/download
+    -> original DOCX Blob and server filename. Reuse apiFetchBlob() and B07 for saving.
 
 C. BACKEND ROUTES, AUTHORIZATION AND CONTROLLERS
 -----------------------------------------------
@@ -119,6 +138,7 @@ Location: backend/src/routes/reportRouter.ts (NEW)
 [ ] C01 reportRouter: Express router registration (not a standalone function).
     GET  /templates             -> isStaff -> listTemplates controller
     GET  /templates/:templateId -> isStaff -> getTemplate controller
+    GET  /templates/:templateId/download -> isStaff -> downloadTemplate controller
     POST /templates             -> isStaff -> reportUpload middleware
                                 -> uploadTemplate controller
     POST /generate              -> isStaff -> reportGenerationGuard
@@ -130,7 +150,7 @@ Location for C02-C05: backend/src/controllers/reportController.ts (NEW)
 [ ] C02 listTemplates(req,res,next): call templateService.listTemplates(); JSON.
 [ ] C03 getTemplate(req,res,next): validate ID; call templateService.getTemplate().
 [ ] C04 uploadTemplate(req,res,next): obtain authenticated actor and uploaded
-    bytes; validate display name; call templateService.uploadTemplate(); 201 JSON.
+    bytes; enforce the fixed logical name Annual Report; call templateService.uploadTemplate(); 201 JSON.
 [ ] C05 generateReport(req,res,next): validate request; obtain actor; call
     reportService.generateReport(); send DOCX MIME type, safe Content-Disposition
     attachment filename and Cache-Control: no-store. Forward errors to next().
@@ -151,6 +171,12 @@ Location: backend/src/middleware/reportGenerationGuard.ts (NEW)
     reject overload and release reservation on completion/disconnect/failure.
     Multi-instance deployment needs shared coordination rather than only memory.
 
+Location: backend/src/controllers/reportController.ts (PLANNED ONLY)
+[ ] C12 downloadTemplate(req,res,next): validate version ID, obtain staff actor, call
+    templateService.downloadOriginalTemplate(); send DOCX attachment with safe filename,
+    Cache-Control: no-store and exposed Content-Disposition for cross-origin clients.
+    Never return a public storage URL or regenerate/patch the original document.
+
 EXISTING FUNCTIONS TO REUSE
 [ ] C09 isStaff(req,res,next), backend/src/middleware/authMiddleware.ts:
     authenticate token, allow admin/super_admin and populate req.user.
@@ -162,7 +188,7 @@ EXISTING FUNCTIONS TO REUSE
 D. TEMPLATE SERVICE, STORAGE AND METADATA (NEW)
 -----------------------------------------------
 Location for D01-D04: backend/src/services/reportTemplateService.ts
-[ ] D01 listTemplates(actor): repository.listTemplates(); return staff-visible
+[ ] D01 listTemplates(actor): repository.listTemplates(); return only the current Annual Report revision with staff-visible
     metadata only, excluding internal storage credentials/paths.
 [ ] D02 getTemplate(id,actor): validateReportTemplateId(); repository.getTemplate();
     authorizeTemplateAccess(); return usable template metadata/manifest.
@@ -173,6 +199,11 @@ Location for D01-D04: backend/src/services/reportTemplateService.ts
 [ ] D04 loadTemplateForGeneration(id,actor): getTemplate() ->
     storage.downloadTemplate() -> verify stored hash, limits and contract version;
     return immutable bytes and manifest. Reject incompatible/corrupt versions.
+
+Location: backend/src/services/reportTemplateService.ts (PLANNED ONLY)
+[ ] D13 downloadOriginalTemplate(id,actor): authorize staff access to the immutable version;
+    retrieve private original bytes with storage.downloadTemplate(); enforce size/integrity
+    checks and return the original DOCX with a safe filename. Never accept an object path.
 
 Location: backend/src/services/reportAccessService.ts
 [ ] D05 authorizeTemplateAccess(actor,template): enforce shared-staff access
@@ -187,10 +218,10 @@ Location for D06-D08: backend/src/services/reportStorageService.ts
     not a public template-delete feature.
 
 Location for D09-D11: backend/src/repositories/reportTemplateRepository.ts
-[ ] D09 listTemplates(): query report_templates metadata in deterministic order.
+[ ] D09 listTemplates(): query the single current Annual Report revision; retained old versions are excluded from the UI list.
 [ ] D10 getTemplate(id): fetch one active/usable metadata row or throw 404.
 [ ] D11 insertTemplate(metadata): persist ID, name, object key, hash, creator,
-    created time, manifest, contract version and pinned generator compatibility.
+    created time, manifest, contract version and pinned generator compatibility. Insert the immutable revision and promote it as the sole default in one transaction; rollback leaves the previous default intact.
 
 Location: backend/src/utils/reportTemplateHash.ts
 [ ] D12 hashTemplate(buffer): SHA-256 integrity hash; compare again on generation.
@@ -199,7 +230,7 @@ E. REQUEST, ZIP/OOXML AND PLACEHOLDER VALIDATION (NEW)
 ----------------------------------------------------
 Location for E01-E03: backend/src/validators/reportRequestValidator.ts
 [ ] E01 validateReportTemplateId(value): accept valid application UUID only.
-[ ] E02 validateTemplateUploadMetadata(input): bounded plain-text display name;
+[ ] E02 validateTemplateUploadMetadata(input): fixed display name Annual Report;
     reject unexpected multipart fields. Do not use display name as object key.
 [ ] E03 validateGenerateReportRequest(body): strict object schema; validate UUID,
     year range, captions map, plain-text lengths and unknown fields. Return typed
@@ -374,7 +405,7 @@ NEW TYPES, CONFIGURATION AND DATABASE ASSETS (NO RUNTIME FUNCTIONS)
     definitions, table groups, graph presets, caption keys, locations and requirements.
 [ ] backend/db/migrations/<timestamp>_report_module.sql (proposed new migration
     directory; confirm deployment convention): report_templates and report_generations
-    tables, indexes, constraints and access policies; private bucket setup/policies.
+    tables, indexes, constraints and access policies; private bucket setup/policies. Add a singleton Annual Report default pointer/constraint and a transactional revision-insert/default-promotion mechanism, preserving old versions.
     No custom SQL function is required for the baseline paginated data retrieval.
 [ ] backend/package.json and lockfile: pin docx; add free/open-source multipart,
     bounded ZIP/XML validation, chart and canvas dependencies after license/platform
@@ -387,13 +418,13 @@ NEW TYPES, CONFIGURATION AND DATABASE ASSETS (NO RUNTIME FUNCTIONS)
 
 K. END-TO-END FUNCTION CALL FLOWS
 --------------------------------
-FLOW 1 - OPEN REPORTS / SELECT TEMPLATE
+FLOW 1 - OPEN REPORTS / AUTOMATICALLY LOAD CURRENT ANNUAL REPORT
 AppRoutes -> ProtectedRoute(requiredPermission='Reports') -> Reports()
   -> useReports() -> listReportTemplates() -> existing apiFetch()
   -> GET /api/reports/templates -> isStaff -> controller.listTemplates()
   -> templateService.listTemplates() -> repository.listTemplates() -> Supabase DB
-  -> metadata JSON -> selector
-handleTemplateChange(id) -> loadTemplate(id) -> getReportTemplate(id)
+  -> current revision metadata -> automatic current-template synchronization
+loadTemplate(currentId) -> getReportTemplate(currentId)
   -> GET /api/reports/templates/:id -> isStaff -> controller.getTemplate()
   -> validateReportTemplateId() -> templateService.getTemplate()
   -> repository.getTemplate() -> authorizeTemplateAccess()
@@ -412,8 +443,18 @@ handleUploadTemplate() -> useReports.uploadTemplate() -> uploadReportTemplate()
      -> inspectTemplatePlaceholders() -> validateTemplateManifest()
      -> hashTemplate() -> storage.uploadTemplate() -> repository.insertTemplate()
      -> on metadata failure: storage.removeTemplateObject()
-  -> 201 metadata -> invalidate list query -> show available template version
+  -> atomically persist revision/promote default (previous default survives any failure)
+  -> 201 metadata -> invalidate list query -> automatically load new default and clear old captions
   -> response finish/close -> release upload/request reservation
+
+FLOW 2A - DOWNLOAD ORIGINAL ANNUAL REPORT TEMPLATE
+handleDownloadTemplate() -> useReports.downloadTemplate(currentId)
+  -> downloadReportTemplate(id) -> apiFetchBlob(GET /reports/templates/:id/download)
+  -> isStaff -> controller.downloadTemplate() -> templateService.downloadOriginalTemplate()
+  -> authorizeTemplateAccess() -> storage.downloadTemplate() -> bounded integrity-checked original bytes
+  -> DOCX attachment -> saveReportDownload(blob,filename). No generation, year or captions.
+Mock mode: initial version reads the bundled sample DOCX; uploaded versions return their
+original File bytes from memory. Reload restores the sample; no backend is implemented here.
 
 FLOW 3 - GENERATE AND DOWNLOAD
 handleYearChange() / handleCaptionChange() -> update form state
@@ -478,7 +519,7 @@ Tests below are planned verification cases, not additional production API functi
 [ ] Manual Word acceptance: open/save/reopen representative staff templates;
     verify table widths/borders/colours, typography, sections, graph sizing and
     editable captions; review multi-page flow and long caption behaviour.
-[ ] Browser acceptance: upload, select template/year, enter graph captions,
+[ ] Browser acceptance: download current template, upload replacement (automatically default), choose year, enter graph captions,
     download Word document and display actionable validation errors.
 [ ] Existing checks: backend npm run build; frontend npm run build and npm run lint.
     Add a test runner/script when implementing these tests; none is currently

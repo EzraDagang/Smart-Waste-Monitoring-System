@@ -1,8 +1,7 @@
 import React, { useMemo, useEffect, useState, useRef } from 'react';
 import '../styles/App.css';
 import { getSummaryByYear, getAllData } from '../services/dataManagementService.ts';
-import {BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
-} from 'recharts';
+import {BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer} from 'recharts';
 import { toPng } from 'html-to-image';
 import { saveAs } from 'file-saver';
 import { useNotification } from '../context/NotificationContext';

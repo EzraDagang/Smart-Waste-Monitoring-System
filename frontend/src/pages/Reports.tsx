@@ -1,9 +1,10 @@
 import '../styles/reports.css';
-import {useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 import type {ReportsState} from '../types/report';
 import useReports from '../hooks/useReports';
 import createMockReportServices from '../services/mockReportService';
+import {saveReportDownload} from '../utils/reportDownload';
 import ReportTemplateUpload from '../components/reports/ReportTemplateUpload';
 import GraphCaptionEditor from '../components/reports/GraphCaptionEditor';
 
@@ -29,7 +30,7 @@ function validateReportForm(
 ): string[] {
     const errors: string[] = [];
 
-    if (!values.templateId || template?.id !== values.templateId) errors.push('Select a loaded template version.');
+    if (!values.templateId || template?.id !== values.templateId) errors.push('The current Annual Report template must finish loading.');
 
     const year = Number(values.year);
     if (!/^\d{4}$/.test(values.year) || !Number.isInteger(year) || year < limits.minYear || year > limits.maxYear) {
@@ -50,20 +51,51 @@ export default function Reports() {
     const [reportServices] = useState(createMockReportServices);
     const reports = useReports(reportServices);
     const [file, setFile] = useState<File | null>(null);
-    const [name, setName] = useState('');
+
     const [uploadError, setUploadError] = useState('');
     const [uploading, setUploading] = useState(false);
-    const [templateId, setTemplateId] = useState('');
-    const [template, setTemplate] = useState<Template | null>(null);
-    const [loadingTemplate, setLoadingTemplate] = useState(false);
+    const templateId = reports.templates[0]?.id ?? '';
+    const [loaded, setLoaded] = useState<{id: string; template: Template | null; error: string}>({id: '', template: null, error: ''});
+    const template = loaded.id === templateId ? loaded.template : null;
+    const loadingTemplate = Boolean(templateId && loaded.id !== templateId);
     const [year, setYear] = useState('');
-    const [captions, setCaptions] = useState<Record<string, string>>({});
+    const [captionInput, setCaptionInput] = useState<{id: string; values: Record<string, string>}>({id: '', values: {}});
+    const captions = captionInput.id === templateId ? captionInput.values : {};
     const [errors, setErrors] = useState<string[]>([]);
     const [success, setSuccess] = useState('');
     const [generating, setGenerating] = useState(false);
     const uploadLock = useRef(false);
     const generationLock = useRef(false);
-    const selectionVersion = useRef(0);
+    const downloadLock = useRef(false);
+    const {loadTemplate} = reports;
+
+    // A04: automatically load the current Annual Report revision, including after upload.
+    useEffect(() => {
+        if (!templateId) return;
+        let active = true;
+        void loadTemplate(templateId).then(
+            metadata => {if (active) setLoaded({id: templateId, template: metadata, error: ''});},
+            error => {if (active) setLoaded({id: templateId, template: null, error: error instanceof Error ? error.message : 'Unable to load the template.'});},
+        );
+        return () => {active = false;};
+    }, [templateId, loadTemplate]);
+
+    // A16: no year or captions are needed to download the original template.
+    async function handleDownloadTemplate() {
+        if (!template || uploadLock.current || generationLock.current || downloadLock.current) return;
+        downloadLock.current = true;
+        setErrors([]);
+        setSuccess('');
+        try {
+            const result = await reports.downloadTemplate(template.id);
+            saveReportDownload(result.blob, result.filename);
+            setSuccess('Annual Report template download requested.');
+        } catch (error) {
+            setErrors([error instanceof Error ? error.message : 'Unable to download the template.']);
+        } finally {
+            downloadLock.current = false;
+        }
+    }
 
     // A02
     function handleTemplateFileChange(nextFile: File | null) {
@@ -74,46 +106,25 @@ export default function Reports() {
 
     // A03
     async function handleUploadTemplate() {
-        if (uploadLock.current) return;
+        if (uploadLock.current || generationLock.current || downloadLock.current) return;
         const error = validateTemplateFileClientSide(file, limits.maxTemplateBytes);
-        if (error || !file || !name.trim()) {
-            setUploadError(error ?? 'Enter a template name.');
+        if (error || !file) {
+            setUploadError(error ?? 'Select a DOCX template.');
             return;
         }
         uploadLock.current = true;
         setUploading(true);
         setUploadError('');
+        setErrors([]);
         setSuccess('');
         try {
-            await reports.uploadTemplate(file, name.trim());
-            setSuccess('Template version uploaded.');
+            await reports.uploadTemplate(file, 'Annual Report');
+            setSuccess('New Annual Report version is now the default.');
         } catch (error) {
             setUploadError(error instanceof Error ? error.message : 'Unable to upload the template.');
         } finally {
             uploadLock.current = false;
             setUploading(false);
-        }
-    }
-
-    // A04: invalidate old metadata immediately; ignore out-of-order responses.
-    async function handleTemplateChange(id: string) {
-        const version = ++selectionVersion.current;
-        setTemplateId(id);
-        setTemplate(null);
-        setCaptions({});
-        setErrors([]);
-        setSuccess('');
-        setLoadingTemplate(Boolean(id));
-        if (!id) return;
-        try {
-            const loaded = await reports.loadTemplate(id);
-            if (version !== selectionVersion.current) return;
-            if (loaded.id !== id) throw new Error('The loaded template does not match the selected version.');
-            setTemplate(loaded);
-        } catch (error) {
-            if (version === selectionVersion.current) setErrors([error instanceof Error ? error.message : 'Unable to load the template.']);
-        } finally {
-            if (version === selectionVersion.current) setLoadingTemplate(false);
         }
     }
 
@@ -127,14 +138,14 @@ export default function Reports() {
     // A06
     function handleCaptionChange(graphId: string, text: string) {
         if (!template?.graphs?.some(graph => graph.id === graphId)) return;
-        setCaptions(previous => ({...previous, [graphId]: text}));
+        setCaptionInput({id: templateId, values: {...captions, [graphId]: text}});
         setErrors([]);
         setSuccess('');
     }
 
     // A07: a ref also prevents duplicate calls before React rerenders.
     async function handleGenerateReport() {
-        if (generationLock.current || loadingTemplate) return;
+        if (generationLock.current || uploadLock.current || downloadLock.current || loadingTemplate) return;
         const validation = validateReportForm({templateId, year, captions}, template, limits);
         setErrors(validation);
         setSuccess('');
@@ -143,7 +154,7 @@ export default function Reports() {
         setGenerating(true);
         try {
             const result = await reports.generateReport({templateId, year: Number(year), captions: {...captions}});
-            void result; // Mock generation rejects before returning a download.
+            saveReportDownload(result.blob, result.filename);
             setSuccess('Report generated. Download requested.');
         } catch (error) {
             setErrors([error instanceof Error ? error.message : 'Unable to generate or download the report.']);
@@ -155,11 +166,11 @@ export default function Reports() {
 
     return (
         <div className="reports-page">
-        <p className="reports-mock-notice" role="note">Sample data — templates and uploads are simulated. Report generation is not connected.</p>
-            <p className="reports-description">Choose a template and reporting year, then add captions for your report graphs.</p>
+        <p className="reports-mock-notice" role="note">Mock mode — one Annual Report template. Uploaded revisions become the default in this session; reload restores the sample. Report generation is not connected.</p>
+            <p className="reports-description">Download the current Annual Report template, upload a revised version, or enter a reporting year and graph captions.</p>
 
-            <ReportTemplateUpload file={file} name={name} error={uploadError} pending={uploading}
-                                  onFileChange={handleTemplateFileChange} onNameChange={setName}
+            <ReportTemplateUpload file={file} error={uploadError} pending={uploading || generating || reports.isDownloadingTemplate}
+                                  onFileChange={handleTemplateFileChange}
                                   onUpload={handleUploadTemplate}/>
 
             {reports.error && <p className="reports-feedback reports-error" role="alert">{reports.error}</p>}
@@ -169,16 +180,15 @@ export default function Reports() {
             }}>
                 <fieldset disabled={generating} className="reports-fields">
                     <legend className="reports-section-title">Generate a Word report</legend>
-                    <label className="form-group reports-field">Template version
-                        <select className="form-input" value={templateId} disabled={reports.isLoading}
-                                onChange={event => {
-                                    void handleTemplateChange(event.target.value);
-                                }}>
-                            <option value="">Select a template</option>
-                            {reports.templates.map(item => <option key={item.id}
-                                                                   value={item.id}>{item.name} ({item.id})</option>)}
-                        </select>
-                    </label>
+                    <div className="reports-field">
+                        <p>Current template: <strong>{template?.name ?? 'Annual Report'}</strong></p>
+                        <button className="btn-action reports-primary" type="button"
+                            disabled={!template || loadingTemplate || uploading || reports.isDownloadingTemplate}
+                            onClick={() => {void handleDownloadTemplate();}}>
+                            {reports.isDownloadingTemplate ? 'Downloading…' : 'Download report template'}
+                        </button>
+                    </div>
+                    {loaded.id === templateId && loaded.error && <p className="reports-feedback reports-error" role="alert">{loaded.error}</p>}
                     {reports.isLoading && <p role="status">Loading templates…</p>}
                     {loadingTemplate && <p role="status">Loading template fields…</p>}
                     <label className="form-group reports-field">Reporting year
@@ -190,7 +200,7 @@ export default function Reports() {
                                         maxLength={limits.maxCaptionLength} disabled={loadingTemplate || generating}
                                         onCaptionChange={handleCaptionChange}/>
                     <button className="btn-action btn-approve reports-primary" type="submit"
-                            disabled={reports.isLoading || loadingTemplate || !template}>
+                            disabled={reports.isLoading || loadingTemplate || uploading || reports.isDownloadingTemplate || !template}>
                         {generating ? 'Generating…' : 'Generate and download DOCX'}
                     </button>
                 </fieldset>

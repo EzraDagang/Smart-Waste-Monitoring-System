@@ -8,41 +8,77 @@ Yes. I found several inconsistencies in the code, including double counting in t
    [dashboard categories](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/Dashboard.tsx:35).
 
 2. **“Total Weight” excludes separately recorded recycling, textiles, and cooking oil.**  
-   Its formula is only `waste_composted + waste_to_landfill`. For example, a record containing 10 kg of textiles and zero in those two fields contributes **0 kg** to the card. In the seed data, this formula equals wet waste + dry waste, leaving textiles and oil outside the total. [Total formula](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/Dashboard.tsx:140).
+   Its formula is only `waste_composted + waste_to_landfill`. For example, a record containing 10 kg of textiles and zero
+    in those two fields contributes **0 kg** to the card. In the seed data, this formula equals wet waste + dry waste, leaving
+    textiles and oil outside the total.
+    [Total formula](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/Dashboard.tsx:140).
 
 3. **Untreated landscape waste is included as diverted green waste.**  
-   The diversion summary calculates `greenWaste = green_waste_compost_open_air + dry_waste_landscape`. The seed generator treats green compost as a subset of dry landscape waste, so this counts the composted portion twice—and includes the remaining landscape waste even though some goes to landfill. [Summary formula](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/backend/src/services/dataManagementService.ts:448), [seed relationships](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/backend/db/seed/mockData.ts:67).
+   The diversion summary calculates `greenWaste = green_waste_compost_open_air + dry_waste_landscape`. The seed generator
+   treats green compost as a subset of dry landscape waste, so this counts the composted portion twice—and includes the
+   remaining landscape waste even though some goes to landfill.
+   [Summary formula](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/backend/src/services/dataManagementService.ts:448),
+   [seed relationships](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/backend/db/seed/mockData.ts:67).
 
 4. **Used cooking oil is omitted from every dashboard breakdown.**  
-   It is stored but never aggregated into the monthly summary. `aerobic_composting` and `anaerobic_composting` are also omitted, although the seed data treats these as overlapping subtotals, so adding them indiscriminately would introduce more double counting. [Monthly aggregation](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/backend/src/services/dataManagementService.ts:445).
+   It is stored but never aggregated into the monthly summary. `aerobic_composting` and `anaerobic_composting` are also
+   omitted, although the seed data treats these as overlapping subtotals, so adding them indiscriminately would introduce
+   more double counting.
+   [Monthly aggregation](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/backend/src/services/dataManagementService.ts:445).
 
 5. **The total card and charts cover different periods.**  
-   Charts use the selected year; the total card loads approved records across all years. Changing the year therefore changes the charts but leaves the total unchanged. [Data loading](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/Dashboard.tsx:74).
+   Charts use the selected year; the total card loads approved records across all years. Changing the year therefore
+   changes the charts but leaves the total unchanged.
+   [Data loading](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/Dashboard.tsx:74).
 
-The main underlying issue is that **input weights, treatment weights, and subtotals lack a consistently enforced accounting definition**. Simply summing all numeric fields would worsen the problem.
+The main underlying issue is that **input weights, treatment weights, and subtotals lack a consistently enforced
+accounting definition**. Simply summing all numeric fields would worsen the problem.
 
 These findings come from source inspection; I haven’t checked live records or changed any files.
 
 Yes—beyond the weight-category issues, I found these:
 
-- **Pending Reviews always shows 0.** The dashboard counts pending records from an endpoint that returns only approved records. **Total Submissions** consequently counts only approved rows, too. [Dashboard counts](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/Dashboard.tsx:138), [endpoint filter](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/backend/src/services/dataManagementService.ts:24).
+- **Pending Reviews always shows 0.** The dashboard counts pending records from an endpoint that returns only approved
+records. **Total Submissions** consequently counts only approved rows, too.
+[Dashboard counts](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/Dashboard.tsx:138),
+[endpoint filter](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/backend/src/services/dataManagementService.ts:24).
 
-- **Active PTJs actually counts distinct submitters.** It counts unique `submitted_by` values without checking their roles. An administrator entering data can therefore count as an active PTJ. [Calculation](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/Dashboard.tsx:143).
+- **Active PTJs actually counts distinct submitters.** It counts unique `submitted_by` values without checking their
+roles. An administrator entering data can therefore count as an active PTJ.
+[Calculation](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/Dashboard.tsx:143).
 
-- **Category filtering produces inconsistent table and graph results.** Selecting one category filters the graph, but the table still sums and displays every category—even though its title names the selected category. This affects both dashboards. [Internal table](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/Dashboard.tsx:171), [public table](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/PublicDashboard.tsx:159).
+- **Category filtering produces inconsistent table and graph results.** Selecting one category filters the graph, but
+the table still sums and displays every category—even though its title names the selected category. This affects both
+dashboards. [Internal table](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/Dashboard.tsx:171),
+[public table](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/PublicDashboard.tsx:159).
 
-- **CSV numbers can be silently misread.** `parseFloat()` accepts a numeric prefix: `12abc` becomes `12`, and `1e3kg` becomes `1000`. These pass the current numeric checks and affect subsequent totals. [CSV parsing](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/DataSubmission.tsx:219).
+- **CSV numbers can be silently misread.** `parseFloat()` accepts a numeric prefix: `12abc` becomes `12`, and `1e3kg`
+becomes `1000`. These pass the current numeric checks and affect subsequent totals.
+[CSV parsing](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/DataSubmission.tsx:219).
 
-- **Empty pagination displays an impossible range:** “Showing 1 to 0 of 0 entries.” This is a display calculation error in Data Management and Audit Logs. [Example](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/AuditLogs.tsx:422).
+- **Empty pagination displays an impossible range:** “Showing 1 to 0 of 0 entries.” This is a display calculation error
+in Data Management and Audit Logs.
+[Example](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/AuditLogs.tsx:422).
 
 These are source-level findings. I haven’t verified their impact against live data.
 
 Yes. Beyond the category overlap and omissions, I found these additional weight issues:
 
-- **Displayed weights may not add up to the displayed total.** Values are stored with two decimal places but shown with one. Totals use the unrounded values. For example, `1.24 + 1.24` displays as **1.2 + 1.2 = 2.5 kg**. This is a rounding presentation mismatch, rather than incorrect underlying addition. [Table calculation](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/PublicDashboard.tsx:180).
+- **Displayed weights may not add up to the displayed total.** Values are stored with two decimal places but shown with
+one. Totals use the unrounded values. For example, `1.24 + 1.24` displays as **1.2 + 1.2 = 2.5 kg**. This is a rounding
+presentation mismatch, rather than incorrect underlying addition.
+[Table calculation](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/frontend/src/pages/PublicDashboard.tsx:180).
 
-- **Related weight fields can contradict each other.** The write services store treatment subtotals and `waste_composted` independently, without enforcing reconciliation. A record could contain 10 kg open-air food compost, 5 kg green compost, and only 2 kg total composted. Different dashboard views would then report incompatible weights. [Write service](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/backend/src/services/dataManagementService.ts:44). The seed generator maintains these relationships, but ordinary writes do not.
+- **Related weight fields can contradict each other.** The write services store treatment subtotals and
+`waste_composted` independently, without enforcing reconciliation. A record could contain 10 kg open-air food compost,
+5 kg green compost, and only 2 kg total composted. Different dashboard views would then report incompatible weights.
+[Write service](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/backend/src/services/dataManagementService.ts:44).
+The seed generator maintains these relationships, but ordinary writes do not.
 
-- **New weight categories are silently excluded from summaries.** The application supports adding numeric columns, but monthly aggregation uses a fixed list of original fields. Adding a new waste-weight column and recording values will not make those weights appear in dashboard calculations. [Fixed aggregation](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/backend/src/services/dataManagementService.ts:445).
+- **New weight categories are silently excluded from summaries.** The application supports adding numeric columns, but
+monthly aggregation uses a fixed list of original fields. Adding a new waste-weight column and recording values will not
+make those weights appear in dashboard calculations.
+[Fixed aggregation](C:/Users/Ezra/WebstormProjects/Smart-Waste-Monitoring-System/backend/src/services/dataManagementService.ts:445).
 
-I haven’t found another definite arithmetic error in the additions themselves. The larger problems are **which weights get added, whether their definitions overlap, and whether independently entered totals reconcile**.
+I haven’t found another definite arithmetic error in the additions themselves. The larger problems are **which weights
+get added, whether their definitions overlap, and whether independently entered totals reconcile**.

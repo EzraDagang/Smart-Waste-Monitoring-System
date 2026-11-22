@@ -1,11 +1,14 @@
 type Graph = { id: string; label: string };
-export type Template = { id: string; name: string; graphs: readonly Graph[] };
+export type Template = {
+    id: string; name: string; graphs: readonly Graph[];
+    // Opaque until the backend placeholder catalogue is implemented.
+    manifest?: Readonly<Record<string, unknown>>;
+};
 export type GenerateInput = { templateId: string; year: number; captions: Record<string, string> };
 export type Download = { blob: Blob; filename: string };
 export type UploadProps = {
-    file: File | null; name: string; error: string; pending: boolean;
+    file: File | null; error: string; pending: boolean;
     onFileChange: (file: File | null) => void;
-    onNameChange: (name: string) => void;
     onUpload: () => void;
 };
 export type CaptionProps = {
@@ -18,12 +21,14 @@ export type ReportsState = {
     // A14 owns refreshing the template list after a successful upload.
     uploadTemplate: (file: File, name: string) => Promise<unknown>;
     generateReport: (input: GenerateInput) => Promise<Download>;
+    downloadTemplate: (id: string) => Promise<Download>;
 };
 
-// Service boundary for B01-B04; implementations are supplied separately.
+// Shared service boundary for the HTTP implementation and mock adapter.
 export type ReportServices = {
     listReportTemplates: () => Promise<readonly Pick<Template, 'id' | 'name'>[]>;
     getReportTemplate: (id: string) => Promise<Template>;
     uploadReportTemplate: (file: File, name: string) => Promise<Template>;
     generateReportDocument: (input: GenerateInput) => Promise<Download>;
+    downloadReportTemplate: (id: string) => Promise<Download>;
 };

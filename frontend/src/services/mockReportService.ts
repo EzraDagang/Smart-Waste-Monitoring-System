@@ -1,29 +1,36 @@
-import type {ReportServices} from '../types/report';
+import type {ReportServices, Template} from '../types/report';
 
-const samples = [
-    {id: 'sample-annual', name: 'Annual Waste Summary', graphs: [{id: 'monthly-waste', label: 'Monthly waste'}]},
-    {id: 'sample-recycling', name: 'Recycling Summary', graphs: [{id: 'recycling', label: 'Recycling'}, {id: 'composition', label: 'Waste composition'}]},
-];
+const annualTemplate: Template = {
+    id: 'sample-annual', name: 'Annual Report',
+    graphs: [{id: 'monthly-waste', label: 'Monthly waste'}],
+};
 
 export default function createMockReportServices(): ReportServices {
-        let templates = [...samples];
-        return {
-            async listReportTemplates() {
-                return [...templates];
-            },
-            async getReportTemplate(id) {
-                const template = templates.find(item => item.id === id);
-                if (!template) throw new Error('Sample template not found.');
-                return template;
-            },
-            async uploadReportTemplate(_file, name) {
-                const template = {id: crypto.randomUUID(), name, graphs: samples[0].graphs};
-                templates = [...templates, template];
-                return template;
-            },
-            async generateReportDocument() {
-                throw new Error('Report generation is not connected yet. No file was created.');
-            },
-        };
+    let current = annualTemplate;
+    // Keep immutable originals in memory only; reload restores the bundled sample.
+    const originals = new Map<string, File>();
+    return {
+        async listReportTemplates() {return [current];},
+        async getReportTemplate(id) {
+            if (current.id !== id) throw new Error('The current Annual Report template has changed. Please try again.');
+            return current;
+        },
+        async uploadReportTemplate(file) {
+            const revision = {...annualTemplate, id: crypto.randomUUID()};
+            originals.set(revision.id, file);
+            current = revision;
+            return revision;
+        },
+        async downloadReportTemplate(id) {
+            const uploaded = originals.get(id);
+            if (uploaded) return {blob: uploaded, filename: uploaded.name};
+            if (id !== annualTemplate.id) throw new Error('Annual Report template not found.');
+            const response = await fetch(`${import.meta.env.BASE_URL}report-templates/annual-report.docx`);
+            if (!response.ok) throw new Error('Unable to download the sample Annual Report template.');
+            return {blob: await response.blob(), filename: 'annual-report.docx'};
+        },
+        async generateReportDocument() {
+            throw new Error('Report generation is not connected yet. No file was created.');
+        },
+    };
 }
-
