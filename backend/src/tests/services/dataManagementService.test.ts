@@ -82,8 +82,9 @@ function mutation(index = 0) {
 function rootQuery(index = 0) {
     return compile(dbMock.execute.mock.calls[index]![0] as SQL);
 }
-function prepareUpdate(labels: unknown[] = [{ column_name: 'wet_waste_mix', label: 'Wet Waste' }]) {
-    dbMock.execute.mockResolvedValueOnce([row] as never).mockResolvedValueOnce(labels as never);
+function prepareUpdate(labels: unknown[] = [{ columnName: 'wet_waste_mix', label: 'Wet Waste' }]) {
+    dbMock.execute.mockResolvedValueOnce([row] as never);
+    selectChain.where.mockResolvedValueOnce(labels);
     tx.execute.mockImplementation(async () => {
         events.push('mutation');
         return [{ ...row, wet_waste_mix: 20, updated_at: NOW.toISOString() }];
@@ -351,6 +352,55 @@ describe('DataManagementService', () => {
     });
 
     describe('updateData', () => {
+        it('ignores equivalent numeric representations using live column metadata', async () => {
+            const stored = { ...row, wet_waste_mix: '7.00', custom_metric: '7.00' };
+            dbMock.execute.mockResolvedValueOnce([stored] as never);
+            selectChain.where.mockResolvedValueOnce([
+                { columnName: 'wet_waste_mix', label: 'Wet Waste', type: 'numeric' },
+                { columnName: 'custom_metric', label: 'Custom Metric', type: 'numeric' },
+                { columnName: 'waste_to_landfill', label: 'Landfill', type: 'numeric' },
+            ]);
+
+            await service.updateData(ID, {
+                ...row, wet_waste_mix: 7, custom_metric: '7', waste_to_landfill: 9,
+            } as WasteSubmission, ACTOR);
+
+            expect(selectChain.from).toHaveBeenCalledWith(wasteColumns);
+            expect(compile(selectChain.where.mock.calls[0]![0] as SQL).params)
+                .toEqual(['wet_waste_mix', 'waste_to_landfill', 'custom_metric']);
+            expect(mutation().params).toEqual([NOW.toISOString(), 9, ID]);
+            expect(audit).toHaveBeenCalledWith(expect.objectContaining({
+                old_data: { Landfill: 4 }, new_data: { Landfill: 9 },
+            }), tx);
+        });
+
+        it('rejects invalid numeric input before writing or auditing', async () => {
+            dbMock.execute.mockResolvedValueOnce([{ ...row, custom_metric: '7.00' }] as never);
+            selectChain.where.mockResolvedValueOnce([{ columnName: 'custom_metric', label: 'Custom Metric', type: 'numeric' }]);
+            await expect(service.updateData(ID, { custom_metric: 'bad' } as Partial<WasteSubmission>))
+                .rejects.toMatchObject({ errorType: 'VALIDATION_ERROR', statusCode: 400 });
+            expectNoTransaction();
+        });
+
+        it('rejects fractional values for integer columns', async () => {
+            dbMock.execute.mockResolvedValueOnce([{ ...row, custom_count: '7' }] as never);
+            selectChain.where.mockResolvedValueOnce([
+                { columnName: 'custom_count', label: 'Custom Count', type: 'integer' },
+            ]);
+            await expect(service.updateData(ID, { custom_count: 7.5 } as Partial<WasteSubmission>))
+                .rejects.toMatchObject({ errorType: 'VALIDATION_ERROR', statusCode: 400 });
+            expectNoTransaction();
+        });
+
+        it('keeps numeric-looking text distinct', async () => {
+            dbMock.execute.mockResolvedValueOnce([{ ...row, batch_id: '7.00' }] as never);
+            selectChain.where.mockResolvedValueOnce([{ columnName: 'batch_id', label: 'Batch ID', type: 'text' }]);
+            await service.updateData(ID, { batch_id: '7' });
+            expect(audit).toHaveBeenCalledWith(expect.objectContaining({
+                old_data: { 'Batch ID': '7.00' }, new_data: { 'Batch ID': '7' },
+            }), tx);
+        });
+
         it('normalizes blank disposal methods to null when editing', async () => {
             prepareUpdate([]);
             const input = { main_disposal_method: '' };
@@ -370,8 +420,9 @@ describe('DataManagementService', () => {
             }, ACTOR);
             expect(rootQuery().text).toBe('SELECT * FROM waste_submissions WHERE id = $1 LIMIT 1');
             expect(rootQuery().params).toEqual([ID]);
-            expect(rootQuery(1).text).toContain('FROM waste_columns WHERE column_name IN ($1, $2)');
-            expect(rootQuery(1).params).toEqual(['wet_waste_mix', 'dry_waste_landscape']);
+            expect(selectChain.from).toHaveBeenCalledWith(wasteColumns);
+            expect(compile(selectChain.where.mock.calls[0]![0] as SQL).params)
+                .toEqual(['wet_waste_mix', 'dry_waste_landscape']);
             expect(mutation().text).toContain('UPDATE waste_submissions SET "updated_at" = $1');
             expect(mutation().params).toEqual([NOW.toISOString(), 20, 4, ID]);
             expect(result).toMatchObject({ id: ID, wet_waste_mix: 20, updated_at: NOW.toISOString() });
@@ -403,8 +454,10 @@ describe('DataManagementService', () => {
         });
 
         it.each([[28, 0], [29, 1]])('TC-%s: Read failure at query %s prevents transaction', async (_id, stage) => {
-            if (stage) dbMock.execute.mockResolvedValueOnce([row] as never);
-            dbMock.execute.mockRejectedValueOnce(failure);
+            if (stage) {
+                dbMock.execute.mockResolvedValueOnce([row] as never);
+                selectChain.where.mockRejectedValueOnce(failure);
+            } else dbMock.execute.mockRejectedValueOnce(failure);
             await expect(service.updateData(ID, { wet_waste_mix: 20 })).rejects.toBe(failure);
             expectNoTransaction();
         });
@@ -814,8 +867,8 @@ describe('DataManagementService', () => {
             it.each([
                 [0, false], [false, 0], [null, 0], ['7', 7], [0, ''], [false, 'false'],
             ])('TC-99: Does not suppress a change from %j to %j', async (previous, next) => {
-                dbMock.execute.mockResolvedValueOnce([{ ...row, wet_waste_mix: previous }] as never)
-                    .mockResolvedValueOnce([] as never);
+                dbMock.execute.mockResolvedValueOnce([{ ...row, wet_waste_mix: previous }] as never);
+                selectChain.where.mockResolvedValueOnce([]);
                 await service.updateData(ID, { wet_waste_mix: next } as unknown as Partial<WasteSubmission>);
                 expectAudit('UPDATE');
                 expect(mutation().params).toEqual([NOW.toISOString(), next, ID]);

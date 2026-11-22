@@ -1,11 +1,12 @@
-import {supabaseClient, db} from "../config/databaseConnection.js";
-import { and, eq, getTableColumns, sql } from "drizzle-orm";
-import { wasteColumns, wasteSubmissions } from "../db/schema.js";
+import {db, supabaseClient} from "../config/databaseConnection.js";
+import {and, eq, getTableColumns, inArray, sql} from "drizzle-orm";
+import {wasteColumns, wasteSubmissions} from "../db/schema.js";
 import AuditService from "./auditService.js";
 import type {WasteSubmission} from "../types/wasteSubmission.js";
 import {LogLevels, logService} from "../utils/logger.js";
 import AIService from "./AIService.js";
 import {ApplicationError} from "../utils/applicationError.js";
+import {NumberUtils} from "../utils/numberUtils.js";
 import {normalizeMainDisposalMethod} from "../utils/normalizeMainDisposalMethod.js";
 import submissionAnomalyService from "./submissionAnomalyService.js";
 import {applyFilters, type Filter} from "../utils/filter.js";
@@ -165,19 +166,47 @@ class DataManagementService {
             throw new ApplicationError("NOT_FOUND", "Record not found", 404);
         }
 
-        // Build updatePayload & sanitize values
         const updatePayload: any = { updated_at: new Date().toISOString() };
-        const changedKeys: string[] = [];
+        const candidates: { key: string; value: unknown }[] = [];
 
-        for (const key in updatedData) {
+        for (const key of Object.keys(updatedData)) {
             if (key === 'id' || key === 'created_at' || key === 'updated_at') continue;
             const value = key === 'main_disposal_method'
                 ? normalizeMainDisposalMethod(updatedData.main_disposal_method)
                 : (updatedData as any)[key];
             if (oldData[key] !== value) {
-                updatePayload[key] = value;
-                changedKeys.push(key);
+                candidates.push({ key, value });
             }
+        }
+
+        if (candidates.length === 0) {
+            log('updateData', LogLevels.DEBUG, `No changes detected for id: ${id}, skipping update`);
+            return oldData;
+        }
+
+
+        const columnRows = await db.select({
+            columnName: wasteColumns.columnName,
+            label: wasteColumns.label,
+            type: wasteColumns.type,
+        }).from(wasteColumns).where(
+            inArray(wasteColumns.columnName, candidates.map(({ key }) => key))
+        );
+
+        const columnMap = new Map(columnRows.map(row => [row.columnName, row]));
+        const changedKeys: string[] = [];
+
+        for (const { key, value } of candidates) {
+            const type = columnMap.get(key)?.type;
+            if (type === 'numeric' || type === 'integer') {
+                if (type === 'integer' && !Number.isSafeInteger(NumberUtils.toNumber(value))) {
+                    throw new ApplicationError('VALIDATION_ERROR', `Invalid integer value for ${key}`, 400);
+                }
+                if (NumberUtils.equalsNotTypeSensitive(oldData[key], value)) continue;
+            }
+            log("updateData", LogLevels.DEBUG, `These value is not the same ${typeof oldData[key]} ${oldData[key]}, ${typeof value} ${value}`)
+            updatePayload[key] = value;
+            changedKeys.push(key);
         }
 
         if (changedKeys.length === 0) {
@@ -185,22 +214,12 @@ class DataManagementService {
             return oldData;
         }
 
-
-        const labelsResult = await db.execute(sql`
-            SELECT column_name, label 
-            FROM waste_columns 
-            WHERE column_name IN ${changedKeys}
-        `);
-
-        const labelRows = (labelsResult as unknown as Record<string, any>[]) || [];
-        const labelMap = new Map(labelRows.map(row => [row.column_name, row.label]));
-
         // 3. Construct audit data objects containing ONLY changed fields
         const oldDataForAudit: Record<string, any> = {};
         const newDataForAudit: Record<string, any> = {};
 
         for (const key of changedKeys) {
-            const label = labelMap.get(key) || key;
+            const label = columnMap.get(key)?.label || key;
             oldDataForAudit[label] = oldData[key] ?? null;
             newDataForAudit[label] = updatePayload[key] ?? null;
         }
