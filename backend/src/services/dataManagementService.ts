@@ -167,43 +167,38 @@ class DataManagementService {
         }
 
         const updatePayload: any = { updated_at: new Date().toISOString() };
-        const candidates: { key: string; value: unknown }[] = [];
-
-        for (const key of Object.keys(updatedData)) {
-            if (key === 'id' || key === 'created_at' || key === 'updated_at') continue;
-            const value = key === 'main_disposal_method'
-                ? normalizeMainDisposalMethod(updatedData.main_disposal_method)
-                : (updatedData as any)[key];
-            if (oldData[key] !== value) {
-                candidates.push({ key, value });
-            }
-        }
-
-        if (candidates.length === 0) {
+        const fieldKeys = Object.keys(updatedData).filter(key =>
+            key !== 'id' && key !== 'created_at' && key !== 'updated_at'
+        );
+        if (fieldKeys.length === 0) {
             log('updateData', LogLevels.DEBUG, `No changes detected for id: ${id}, skipping update`);
             return oldData;
         }
-
 
         const columnRows = await db.select({
             columnName: wasteColumns.columnName,
             label: wasteColumns.label,
             type: wasteColumns.type,
         }).from(wasteColumns).where(
-            inArray(wasteColumns.columnName, candidates.map(({ key }) => key))
+            inArray(wasteColumns.columnName, fieldKeys)
         );
 
         const columnMap = new Map(columnRows.map(row => [row.columnName, row]));
         const changedKeys: string[] = [];
 
-        for (const { key, value } of candidates) {
+        for (const key of fieldKeys) {
+            const value = key === 'main_disposal_method'
+                ? normalizeMainDisposalMethod(updatedData.main_disposal_method)
+                : (updatedData as Record<string, unknown>)[key];
             const type = columnMap.get(key)?.type;
-            if (type === 'numeric' || type === 'integer') {
+            let same = oldData[key] === value;
+            if (!same && (type === 'numeric' || type === 'integer')) {
                 if (type === 'integer' && !Number.isSafeInteger(NumberUtils.toNumber(value))) {
                     throw new ApplicationError('VALIDATION_ERROR', `Invalid integer value for ${key}`, 400);
                 }
-                if (NumberUtils.equalsNotTypeSensitive(oldData[key], value)) continue;
+                same = NumberUtils.equalsNotTypeSensitive(oldData[key], value);
             }
+            if (same) continue;
             log("updateData", LogLevels.DEBUG, `These value is not the same ${typeof oldData[key]} ${oldData[key]}, ${typeof value} ${value}`)
             updatePayload[key] = value;
             changedKeys.push(key);

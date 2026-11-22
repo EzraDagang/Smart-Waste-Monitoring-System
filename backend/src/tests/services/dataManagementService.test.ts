@@ -367,7 +367,7 @@ describe('DataManagementService', () => {
 
             expect(selectChain.from).toHaveBeenCalledWith(wasteColumns);
             expect(compile(selectChain.where.mock.calls[0]![0] as SQL).params)
-                .toEqual(['wet_waste_mix', 'waste_to_landfill', 'custom_metric']);
+                .toEqual(Object.keys(row).filter(key => !['id', 'updated_at'].includes(key)).concat('custom_metric'));
             expect(mutation().params).toEqual([NOW.toISOString(), 9, ID]);
             expect(audit).toHaveBeenCalledWith(expect.objectContaining({
                 old_data: { Landfill: 4 }, new_data: { Landfill: 9 },
@@ -422,7 +422,7 @@ describe('DataManagementService', () => {
             expect(rootQuery().params).toEqual([ID]);
             expect(selectChain.from).toHaveBeenCalledWith(wasteColumns);
             expect(compile(selectChain.where.mock.calls[0]![0] as SQL).params)
-                .toEqual(['wet_waste_mix', 'dry_waste_landscape']);
+                .toEqual(['wet_waste_mix', 'dry_waste_landscape', 'status']);
             expect(mutation().text).toContain('UPDATE waste_submissions SET "updated_at" = $1');
             expect(mutation().params).toEqual([NOW.toISOString(), 20, 4, ID]);
             expect(result).toMatchObject({ id: ID, wet_waste_mix: 20, updated_at: NOW.toISOString() });
@@ -438,6 +438,7 @@ describe('DataManagementService', () => {
         it.each([{}, { wet_waste_mix: 7 }, { id: ID2, created_at: 'changed', updated_at: NOW }])(
             'TC-26/27: Skips unchanged or protected-only payload %j', async payload => {
                 dbMock.execute.mockResolvedValueOnce([row] as never);
+                selectChain.where.mockResolvedValueOnce([]);
                 expect(await service.updateData(ID, payload)).toBe(row);
                 expect(dbMock.execute).toHaveBeenCalledTimes(1);
                 expectNoTransaction();
