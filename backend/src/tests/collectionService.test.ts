@@ -1,38 +1,93 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import collectionService from '../services/collectionService.js';
+import collectionRepository from '../repository/collectionRepository.js';
 
-describe('collection point mock service', () => {
-    it('filters collection points by status and PTJ', () => {
-        expect(collectionService.list(undefined, 'High', 'Engineering').map(point => point.id)).toEqual(['cp-001']);
-        expect(collectionService.list('library').map(point => point.id)).toEqual(['cp-004']);
+vi.mock('../repository/collectionRepository.js', () => ({
+    default: {
+        getAll: vi.fn(),
+        create: vi.fn(),
+        remove: vi.fn(),
+        updateData: vi.fn(),
+        updateLevel: vi.fn(),
+        markCollected: vi.fn(),
+        findById: vi.fn(),
+    },
+}));
+
+const row = (overrides: Record<string, unknown> = {}) => ({
+    id: 1,
+    createdAt: new Date(),
+    name: 'Engineering Bay',
+    capacityLitres: '660',
+    fillLevel: '82',
+    readyForCollection: false,
+    notReadyReason: null,
+    ...overrides,
+});
+
+describe('collection service with repository', () => {
+    beforeEach(() => vi.resetAllMocks());
+
+    it('filters calculated statuses and names', async () => {
+        vi.mocked(collectionRepository.getAll).mockResolvedValue([
+            row(), row({ id: 2, name: 'Library', fillLevel: '22' }),
+        ]);
+        expect((await collectionService.getAll('engineering', 'High')).map(point => point.id)).toEqual(['1']);
+        expect((await collectionService.getAll('library')).map(point => point.id)).toEqual(['2']);
     });
 
-    it('creates, updates and deletes an in-memory collection point', () => {
-        const point = collectionService.create({ name: 'Test bay', ptj: 'Test PTJ', location: 'Campus', ownerEmail: 'Ptj@um.edu.my', capacityLitres: 660, thresholdPercent: 75, fillLevel: 10 });
-        try {
-            expect(collectionService.forOwner('ptj@um.edu.my').some(item => item.id === point.id)).toBe(true);
-            expect(collectionService.updateLevel(point.id, { fillLevel: 80, readyForCollection: true, notReadyReason: null }).status).toBe('High');
-            const updated = collectionService.updateLevel(point.id, { fillLevel: 95, readyForCollection: false, notReadyReason: 'Blocked' });
-            expect(updated).toMatchObject({ status: 'Full', readyForCollection: false, notReadyReason: 'Blocked' });
-            expect(collectionService.list().find(item => item.id === point.id)?.fillLevel).toBe(95);
-        } finally {
-            collectionService.remove(point.id);
-        }
-        expect(collectionService.list().some(item => item.id === point.id)).toBe(false);
-        expect(() => collectionService.remove(point.id)).toThrow('not found');
+    it('creates points with database generated IDs and false readiness', async () => {
+        vi.mocked(collectionRepository.create).mockResolvedValue(row());
+        const result = await collectionService.create({ name: 'Engineering Bay', capacityLitres: 660, fillLevel: 82 });
+        expect(collectionRepository.create).toHaveBeenCalledWith({ name: 'Engineering Bay', capacityLitres: 660, fillLevel: 82 });
+        expect(result).toMatchObject({ id: '1', status: 'High', readyForCollection: false, fillLevel: 82 });
     });
 
-    it('resets a ready point after collection and rejects invalid repeats', () => {
-        const point = collectionService.create({ name: 'Collection test', ptj: 'Test PTJ', location: 'Campus', ownerEmail: 'test@um.edu.my', capacityLitres: 660, thresholdPercent: 75, fillLevel: 87 });
+    it('updates levels and clears reasons for ready points', async () => {
+        vi.mocked(collectionRepository.updateLevel).mockResolvedValue(row({ fillLevel: '95', readyForCollection: true }));
+        const result = await collectionService.updateLevel('1', { fillLevel: 95, readyForCollection: true, notReadyReason: 'Blocked' });
+        expect(collectionRepository.updateLevel).toHaveBeenCalledWith('1', { fillLevel: 95, readyForCollection: true, notReadyReason: null });
+        expect(result.status).toBe('Full');
+    });
+
+    it('updates name and capacity without changing calculated status', async () => {
+        vi.mocked(collectionRepository.updateData).mockResolvedValue(row({ name: 'New bay', capacityLitres: '1100' }));
+        const updated = await collectionService.updateData('1', { name: 'New bay', capacityLitres: 1100 });
+        expect(collectionRepository.updateData).toHaveBeenCalledWith('1', { name: 'New bay', capacityLitres: 1100 });
+        expect(updated).toMatchObject({ name: 'New bay', capacityLitres: 1100, status: 'High' });
+    });
+
+    it('returns not found when updating a missing point', async () => {
+        vi.mocked(collectionRepository.updateData).mockResolvedValue(undefined);
+        await expect(collectionService.updateData('999', { name: 'Missing' })).rejects.toThrow('not found');
+    });
+
+    it('rejects missing points and points not ready for collection', async () => {
+        vi.mocked(collectionRepository.remove).mockResolvedValue([]);
+        await expect(collectionService.remove('1')).rejects.toThrow('not found');
+        vi.mocked(collectionRepository.markCollected).mockResolvedValue(undefined);
+        vi.mocked(collectionRepository.findById).mockResolvedValue(row());
+        await expect(collectionService.markCollected('1')).rejects.toThrow('not ready');
+        vi.mocked(collectionRepository.findById).mockResolvedValue(undefined);
+        await expect(collectionService.markCollected('1')).rejects.toThrow('not found');
+    });
+
+    it('resets a ready point after collection', async () => {
+        vi.mocked(collectionRepository.markCollected).mockResolvedValue(row({ fillLevel: '0', readyForCollection: true }));
+        expect(await collectionService.markCollected('1')).toMatchObject({ fillLevel: 0, status: 'Low', readyForCollection: true });
+    });
+
+    it('logs unexpected repository failures and rethrows the original error', async () => {
+        const failure = new Error('Database unavailable');
+        const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
         try {
-            const collected = collectionService.markCollected(point.id);
-            expect(collected).toMatchObject({ fillLevel: 0, status: 'Low', readyForCollection: true, notReadyReason: null });
-            expect(() => collectionService.markCollected(point.id)).toThrow('already been collected');
-            collectionService.updateLevel(point.id, { fillLevel: 60, readyForCollection: false, notReadyReason: 'Blocked' });
-            expect(() => collectionService.markCollected(point.id)).toThrow('not ready');
+            vi.mocked(collectionRepository.getAll).mockRejectedValue(failure);
+            await expect(collectionService.getAll()).rejects.toBe(failure);
+            expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('[CollectionService.getAll]'));
+            expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('Database unavailable'));
+            expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('[ERROR]'));
         } finally {
-            collectionService.remove(point.id);
+            consoleSpy.mockRestore();
         }
-        expect(() => collectionService.markCollected(point.id)).toThrow('not found');
     });
 });

@@ -72,14 +72,6 @@ export class ApplicationError extends Error {
             cause: error.cause
         };
 
-        logService(
-            "utils/applicationError",
-            "fromCaughtError",
-            LogLevels.DEBUG,
-            "An error is being converted",
-            JSON.stringify(logDetails, null, 2)
-        );
-
         let errorType = "INTERNAL_ERROR";
         let message = error.details || error.message || defaultMsg;
         let statusCode;
@@ -152,8 +144,6 @@ export class ApplicationError extends Error {
                 break;
         }
 
-        const applicationError = new ApplicationError(errorType, message, statusCode, error);
-        logService("utils/applicationError", "fromCaughtError", LogLevels.DEBUG, "An error has been converted", applicationError);
-        return applicationError;
+        return new ApplicationError(errorType, message, statusCode, error);
     }
 }

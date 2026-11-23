@@ -18,9 +18,10 @@ const authenticate = async (req: Request, _res: Response, next: NextFunction) =>
     } catch (error) { next(error); }
 };
 
-router.get('/', isStaff, controller.list);
+router.get('/', isStaff, controller.getAll);
 router.get('/mine', authenticate, controller.mine);
 router.post('/', isAdmin, controller.create);
+router.patch('/:id', isAdmin, controller.updateData);
 router.delete('/:id', isStaff, controller.remove);
 router.patch('/:id/level',isStaff, controller.updateLevel);
 router.patch('/:id/collected', isStaff, controller.markCollected);

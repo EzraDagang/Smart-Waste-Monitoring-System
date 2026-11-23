@@ -231,3 +231,13 @@ export const auditLogs = pgTable('audit_logs', {
   newData: jsonb('new_data'),
   status: auditLogStatusEnum('status').notNull().default('INFO LOG'),
 });
+
+export const collectionPoint = pgTable('collection_point', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  name: text('name').notNull(),
+  capacityLitres: numeric('capacity_litres'),
+  fillLevel: numeric('fill_level').default('0'),
+  readyForCollection: boolean('ready_for_collection').notNull().default(false),
+  notReadyReason: text('not_ready_reason'),
+});

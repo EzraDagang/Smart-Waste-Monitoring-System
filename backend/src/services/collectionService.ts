@@ -1,3 +1,4 @@
+import collectionRepository from '../repository/collectionRepository.js';
 import { ApplicationError } from '../utils/applicationError.js';
 import { LogLevels, logService } from '../utils/logger.js';
 
@@ -5,101 +6,123 @@ export type FillStatus = 'Low' | 'Moderate' | 'High' | 'Full';
 export type CollectionPoint = {
     id: string;
     name: string;
-    ptj: string;
-    location: string;
-    ownerEmail: string;
-    capacityLitres: number;
-    thresholdPercent: number;
+    capacityLitres: number | null;
     fillLevel: number;
     status: FillStatus;
     readyForCollection: boolean;
     notReadyReason: string | null;
-    updatedAt: string;
 };
 
-export type NewPoint = Pick<CollectionPoint, 'name' | 'ptj' | 'location' | 'ownerEmail' | 'capacityLitres' | 'thresholdPercent' | 'fillLevel'>;
+export type NewPoint = { name: string; capacityLitres: number; fillLevel: number };
+export type DataUpdate = Partial<Pick<NewPoint, 'name' | 'capacityLitres'>>;
 export type LevelUpdate = Pick<CollectionPoint, 'fillLevel' | 'readyForCollection' | 'notReadyReason'>;
 
 const statusFor = (level: number): FillStatus => level >= 95 ? 'Full' : level >= 75 ? 'High' : level >= 40 ? 'Moderate' : 'Low';
-const timestamp = () => new Date().toISOString();
-
-// Demo-only state: mutations persist until the backend process restarts.
-const points: CollectionPoint[] = [
-    { id: 'cp-001', name: 'Engineering Main Entrance', ptj: 'Faculty of Engineering', location: 'Block A, ground floor', ownerEmail: 'engineering@um.edu.my', capacityLitres: 1100, thresholdPercent: 75, fillLevel: 82, status: 'High', readyForCollection: true, notReadyReason: null, updatedAt: timestamp() },
-    { id: 'cp-002', name: 'FCSIT Recycling Bay', ptj: 'Faculty of Computer Science and Information Technology', location: 'Near cafeteria loading area', ownerEmail: 'fcsit@um.edu.my', capacityLitres: 660, thresholdPercent: 75, fillLevel: 54, status: 'Moderate', readyForCollection: false, notReadyReason: 'Access blocked by maintenance', updatedAt: timestamp() },
-    { id: 'cp-003', name: 'Dayasari Residential Bins', ptj: '5th Residential College', location: 'Beside residential hall entrance', ownerEmail: 'dayasari@um.edu.my', capacityLitres: 1100, thresholdPercent: 80, fillLevel: 97, status: 'Full', readyForCollection: true, notReadyReason: null, updatedAt: timestamp() },
-    { id: 'cp-004', name: 'Main Library West', ptj: 'Main Library', location: 'West service entrance', ownerEmail: 'library@um.edu.my', capacityLitres: 660, thresholdPercent: 75, fillLevel: 22, status: 'Low', readyForCollection: true, notReadyReason: null, updatedAt: timestamp() },
-];
-
+type Row = Awaited<ReturnType<typeof collectionRepository.findById>>;
+const toPoint = (row: NonNullable<Row>): CollectionPoint => {
+    const fillLevel = Number(row.fillLevel ?? 0);
+    return {
+        id: String(row.id),
+        name: row.name,
+        capacityLitres: row.capacityLitres === null ? null : Number(row.capacityLitres),
+        fillLevel,
+        status: statusFor(fillLevel),
+        readyForCollection: row.readyForCollection,
+        notReadyReason: row.notReadyReason,
+    };
+};
 const log = (method: string, message: string) => logService('CollectionService', method, LogLevels.INFO, message);
+const logFailure = (method: string, error: unknown, id?: string) => {
+    const expected = error instanceof ApplicationError && error.statusCode < 500;
+    const level = expected ? LogLevels.WARN : LogLevels.ERROR;
+    const message = error instanceof Error ? error.message : String(error);
+    logService('CollectionService', method, level, `Failed to ${method}${id ? ` collection point ${id}` : ' collection points'}: ${message}`,
+        !expected && error instanceof Error ? { stack: error.stack } : undefined);
+};
 
 class CollectionService {
-    list(search?: string, status?: string, ptj?: string) {
-        log('list', 'Listing collection points');
-        const text = search?.trim().toLowerCase();
-        return points.filter(point =>
-            (!text || [point.name, point.ptj, point.location].some(value => value.toLowerCase().includes(text))) &&
-            (!status || point.status.toLowerCase() === status.toLowerCase()) &&
-            (!ptj || point.ptj.toLowerCase().includes(ptj.toLowerCase()))
-        );
-    }
-
-    forOwner(email: string) {
-        log('forOwner', 'Listing assigned collection points');
-        return points.filter(point => point.ownerEmail.toLowerCase() === email.toLowerCase());
-    }
-
-    create(input: NewPoint) {
-        const point: CollectionPoint = {
-            ...input,
-            id: `cp-${crypto.randomUUID()}`,
-            ownerEmail: input.ownerEmail.toLowerCase(),
-            status: statusFor(input.fillLevel),
-            readyForCollection: true,
-            notReadyReason: null,
-            updatedAt: timestamp(),
-        };
-        points.push(point);
-        log('create', `Created collection point ${point.id}`);
-        return point;
-    }
-
-    remove(id: string) {
-        const index = points.findIndex(point => point.id === id);
-        if (index < 0) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
-        points.splice(index, 1);
-        log('remove', `Deleted collection point ${id}`);
-    }
-
-    updateLevel(id: string, input: LevelUpdate) {
-        const point = points.find(item => item.id === id);
-        if (!point) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
-        Object.assign(point, {
-            fillLevel: input.fillLevel,
-            status: statusFor(input.fillLevel),
-            readyForCollection: input.readyForCollection,
-            notReadyReason: input.readyForCollection ? null : input.notReadyReason?.trim() || null,
-            updatedAt: timestamp(),
-        });
-        log('updateLevel', `Updated collection point ${id}`);
-        return point;
-    }
-
-    markCollected(id: string) {
-        const point = points.find(item => item.id === id);
-        if (!point) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
-        if (!point.readyForCollection || point.fillLevel === 0) {
-            throw new ApplicationError('VALIDATION_ERROR', 'Collection point is not ready or has already been collected.', 400);
+    async getAll(search?: string, status?: string) {
+        try {
+            const text = search?.trim().toLowerCase();
+            const points = (await collectionRepository.getAll()).map(toPoint);
+            const result = points.filter(point =>
+                (!text || point.name.toLowerCase().includes(text)) &&
+                (!status || point.status.toLowerCase() === status.toLowerCase())
+            );
+            log('getAll', `Listed ${result.length} collection points`);
+            return result;
+        } catch (error) {
+            logFailure('getAll', error);
+            throw error;
         }
-        Object.assign(point, {
-            fillLevel: 0,
-            status: statusFor(0),
-            readyForCollection: true,
-            notReadyReason: null,
-            updatedAt: timestamp(),
-        });
-        log('markCollected', `Collected collection point ${id}`);
-        return point;
+    }
+
+    async create(input: NewPoint) {
+        try {
+            const point = toPoint(await collectionRepository.create(input));
+            log('create', `Created collection point ${point.id}`);
+            return point;
+        } catch (error) {
+            logFailure('create', error);
+            throw error;
+        }
+    }
+
+    async remove(id: string) {
+        try {
+            const removed = await collectionRepository.remove(id);
+            if (!removed.length) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
+            log('remove', `Deleted collection point ${id}`);
+        } catch (error) {
+            logFailure('remove', error, id);
+            throw error;
+        }
+    }
+
+    async updateData(id: string, input: DataUpdate) {
+        try {
+            const row = await collectionRepository.updateData(id, input);
+            if (!row) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
+            const point = toPoint(row);
+            log('updateData', `Updated collection point ${id}`);
+            return point;
+        } catch (error) {
+            logFailure('updateData', error, id);
+            throw error;
+        }
+    }
+
+    async updateLevel(id: string, input: LevelUpdate) {
+        try {
+            const row = await collectionRepository.updateLevel(id, {
+                fillLevel: input.fillLevel,
+                readyForCollection: input.readyForCollection,
+                notReadyReason: input.readyForCollection ? null : input.notReadyReason?.trim() || null,
+            });
+            if (!row) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
+            const point = toPoint(row);
+            log('updateLevel', `Updated collection point ${id}`);
+            return point;
+        } catch (error) {
+            logFailure('updateLevel', error, id);
+            throw error;
+        }
+    }
+
+    async markCollected(id: string) {
+        try {
+            const row = await collectionRepository.markCollected(id);
+            if (!row) {
+                if (!await collectionRepository.findById(id)) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
+                throw new ApplicationError('VALIDATION_ERROR', 'Collection point is not ready or has already been collected.', 400);
+            }
+            const point = toPoint(row);
+            log('markCollected', `Collected collection point ${id}`);
+            return point;
+        } catch (error) {
+            logFailure('markCollected', error, id);
+            throw error;
+        }
     }
 }
 

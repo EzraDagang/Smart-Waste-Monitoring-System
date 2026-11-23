@@ -8,51 +8,64 @@ const text = (value: unknown, label: string): string =>
 const percentage = (value: unknown, label: string): number =>
     typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100 ? value : invalid(`${label} must be between 0 and 100.`);
 
-export const list = (req: Request, res: Response, next: NextFunction) => {
+export const getAll = async (req: Request, res: Response, next: NextFunction) => {
     try {
-        const { search, status, ptj } = req.query;
-        if ([search, status, ptj].some(value => value !== undefined && typeof value !== 'string')) invalid('Invalid filter.');
+        const { search, status } = req.query;
+        if ([search, status].some(value => value !== undefined && typeof value !== 'string')) invalid('Invalid filter.');
         if (status && !['Low', 'Moderate', 'High', 'Full'].includes(status as string)) invalid('Invalid status filter.');
-        res.json(collectionService.list(search as string | undefined, status as string | undefined, ptj as string | undefined));
+        res.json(await collectionService.getAll(search as string | undefined, status as string | undefined));
     } catch (error) { next(error); }
 };
 
-export const mine = (req: Request, res: Response, next: NextFunction) => {
-    try { res.json(collectionService.forOwner(req.user?.email ?? '')); } catch (error) { next(error); }
+export const mine = async (_req: Request, res: Response, next: NextFunction) => {
+    try { res.json(await collectionService.getAll()); } catch (error) { next(error); }
 };
 
-export const create = (req: Request, res: Response, next: NextFunction) => {
+export const create = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const body = req.body ?? {};
         const capacity = body.capacityLitres;
         if (typeof capacity !== 'number' || !Number.isFinite(capacity) || capacity <= 0) invalid('Capacity must be greater than zero.');
-        const ownerEmail = text(body.ownerEmail, 'PTJ email');
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) invalid('A valid PTJ email is required.');
-        res.status(201).json(collectionService.create({
-            name: text(body.name, 'Name'), ptj: text(body.ptj, 'PTJ'), location: text(body.location, 'Location'),
-            ownerEmail, capacityLitres: capacity, thresholdPercent: percentage(body.thresholdPercent, 'Threshold'),
+        res.status(201).json(await collectionService.create({
+            name: text(body.name, 'Name'), capacityLitres: capacity,
             fillLevel: percentage(body.fillLevel, 'Initial fill level'),
         }));
     } catch (error) { next(error); }
 };
 
-export const remove = (req: Request, res: Response, next: NextFunction) => {
-    try { collectionService.remove(String(req.params.id)); res.status(204).send(); } catch (error) { next(error); }
+export const remove = async (req: Request, res: Response, next: NextFunction) => {
+    try { await collectionService.remove(String(req.params.id)); res.status(204).send(); } catch (error) { next(error); }
 };
 
-export const updateLevel = (req: Request, res: Response, next: NextFunction) => {
+export const updateData = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const body = req.body ?? {};
+        if (typeof body !== 'object' || Array.isArray(body)) invalid('Invalid collection point data.');
+        const keys = Object.keys(body);
+        if (!keys.length || keys.some(key => !['name', 'capacityLitres'].includes(key))) invalid('Only name and capacityLitres can be updated.');
+        const name = body.name === undefined ? undefined : text(body.name, 'Name');
+        const capacity = body.capacityLitres;
+        if (capacity !== undefined && (typeof capacity !== 'number' || !Number.isFinite(capacity) || capacity <= 0)) invalid('Capacity must be greater than zero.');
+        res.json(await collectionService.updateData(String(req.params.id), {
+            ...(name !== undefined && { name }),
+            ...(capacity !== undefined && { capacityLitres: capacity }),
+        }));
+    } catch (error) { next(error); }
+};
+
+export const updateLevel = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const body = req.body ?? {};
         if (typeof body.readyForCollection !== 'boolean') invalid('Collection readiness is required.');
         if (body.notReadyReason != null && typeof body.notReadyReason !== 'string') invalid('Invalid readiness reason.');
-        res.json(collectionService.updateLevel(String(req.params.id), {
+        res.json(await collectionService.updateLevel(String(req.params.id), {
             fillLevel: percentage(body.fillLevel, 'Fill level'), readyForCollection: body.readyForCollection,
             notReadyReason: body.notReadyReason ?? null,
         }));
     } catch (error) { next(error); }
 };
 
-export const markCollected = (req: Request, res: Response, next: NextFunction) => {
-    try { res.json(collectionService.markCollected(String(req.params.id))); }
+export const markCollected = async (req: Request, res: Response, next: NextFunction) => {
+    try { res.json(await collectionService.markCollected(String(req.params.id))); }
     catch (error) { next(error); }
 };
