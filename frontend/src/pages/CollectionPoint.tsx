@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import ActionButton from '../components/ActionButton';
-import FormInput from '../components/FormInput';
-import FormModal from '../components/FormModal';
+import FormInput from '../components/form/FormInput.tsx';
+import FormModal from '../components/form/FormModal.tsx';
 import { createCollectionPoint, deleteCollectionPoint, getCollectionPoints, markCollectionPointCollected, type CollectionPoint, type NewCollectionPoint } from '../services/collectionService';
 
 const initialForm: NewCollectionPoint = { name: '', capacityLitres: 660, fillLevel: 0 };

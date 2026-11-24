@@ -1,4 +1,7 @@
 import {useCallback, useEffect, useState} from 'react';
+import FormInput from '../components/form/FormInput.tsx';
+import FormDropdown from '../components/form/FormDropdown.tsx';
+import FormModal from '../components/form/FormModal.tsx';
 import {addData, deleteData, deleteMultipleData, getAllData, updateData, addColumn, deleteColumn} from '../services/dataManagementService.ts';
 import {toggleFormConfig} from '../services/configService.ts';
 import {useNotification} from '../context/NotificationContext';
@@ -81,6 +84,7 @@ const DataManagement = () => {
                 message: (error as Error).message,
                 type: "error"
             })
+            return false;
         }
 
     };
@@ -173,6 +177,7 @@ const DataManagement = () => {
                 message: 'Failed to insert data. Please try again.',
                 type: 'error'
             });
+            return false;
         } finally {
             setIsSubmitting(false);
         }
@@ -568,8 +573,9 @@ const DataManagement = () => {
         }
 
         return (
-            <input
+            <FormInput
                 id={`insert-${field.key}`}
+                label={`${field.label}${field.unit ? ` (${field.unit})` : ''}`}
                 type={field.type}
                 value={displayValue}
                 onChange={(e) => {
@@ -580,7 +586,6 @@ const DataManagement = () => {
                         onChange(e.target.value);
                     }
                 }}
-                className="form-input"
             />
         );
     };
@@ -598,13 +603,20 @@ const DataManagement = () => {
     return (
         <div className="dashboard-card" style={{ maxWidth: '100%', minWidth: 0 }}>
             {isInsertModalOpen && (
-                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-                    <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '0.5rem', minWidth: '400px', maxHeight: '80vh', overflowY: 'auto' }}>
-                        <h3>Insert New Row</h3>
+                <FormModal
+                    title="Insert New Row"
+                    busy={isSubmitting}
+                    onCancel={() => setIsInsertModalOpen(false)}
+                    onSubmit={handleInsert}
+                    submitLabel="Insert"
+                    submitActionName="Insert row"
+                    showSuccess={false}
+                >
                         {fieldConfigs
                             .filter((c) => c.isPublic)
                             .map((field) => (
-                                <div key={field.key} className="form-group">
+                                field.key === 'main_disposal_method' || field.key === 'main_collection_area' || field.type === 'boolean'
+                                ? <div key={field.key} className="form-group">
                                     <label htmlFor={`insert-${field.key}`} className="form-label" style={{ color: '#000000' }}>
                                         {field.label}{field.unit ? ` (${field.unit})` : ''}
                                     </label>
@@ -618,66 +630,66 @@ const DataManagement = () => {
                                             }))
                                     )}
                                 </div>
+                                : <div key={field.key}>{renderInsertFormField(
+                                    field,
+                                    newRowData[field.key],
+                                    (updatedValue) => setNewRowData((prev: Record<string, unknown>) => ({
+                                        ...prev,
+                                        [field.key]: updatedValue,
+                                    }))
+                                )}</div>
                             ))
                         }
-                        <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
-                            <button onClick={() => setIsInsertModalOpen(false)} className="btn-action">Cancel</button>
-                            <button onClick={handleInsert} className="btn-action btn-approve">Insert</button>
-                        </div>
-                    </div>
-                </div>
+                </FormModal>
             )}
             {/* Add Column Popup Modal */}
             {isAddColumnModalOpen && (
-                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-                    <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '0.5rem', minWidth: '400px', maxHeight: '80vh', overflowY: 'auto' }}>
-                        <h3 style={{ marginTop: 0, marginBottom: '1.5rem' }}>Add New Column</h3>
+                <FormModal
+                    title="Add New Column"
+                    busy={isSubmitting}
+                    onCancel={() => setIsAddColumnModalOpen(false)}
+                    onSubmit={handleAddColumn}
+                    submitLabel="Add"
+                    submitActionName="Add column"
+                    showSuccess={false}
+                >
+                        <FormInput
+                            id="add-column-label"
+                            label="Column Name"
+                            type="text"
+                            required
+                            value={newColumnConfig.colLabel}
+                            onChange={(e) => setNewColumnConfig(prev => ({ ...prev, colLabel: e.target.value }))}
+                            placeholder="e.g. Dry Waste Landscape"
+                        />
 
-                        <div style={{ marginBottom: '1rem' }}>
-                            <label htmlFor="add-column-label" style={{ display: 'block', marginBottom: '0.25rem' }}>
-                                Column Name
-                            </label>
-                            <input
-                                id="add-column-label"
-                                type="text"
-                                value={newColumnConfig.colLabel}
-                                onChange={(e) => setNewColumnConfig(prev => ({ ...prev, colLabel: e.target.value }))}
-                                placeholder="e.g. Dry Waste Landscape"
-                                style={{ width: '100%', padding: '0.5rem' }}
-                            />
-                        </div>
-
-                        <div style={{ marginBottom: '1rem' }}>
-                            <label htmlFor= "select-column-type" style={{ display: 'block', marginBottom: '0.25rem' }}>Data Type:</label>
-                            <select
-                                id = "select-column-type"
-                                value={newColumnConfig.colType}
-                                onChange={(e) => setNewColumnConfig(prev => ({ ...prev, colType: e.target.value as ColumnType}))}
-                                style={{ width: '100%', padding: '0.5rem' }}
-                            >
-                                <option value="text">Text</option>
-                                <option value="numeric">Number</option>
-                                <option value="boolean">Boolean</option>
-                                <option value="date">Date</option>
-                            </select>
-                        </div>
-                        <div style={{ marginBottom: '1rem' }}>
-                            <label htmlFor="add-column-unit" style={{ display: 'block', marginBottom: '0.25rem' }}>Unit (optional)</label>
-                            <input
-                                id="add-column-unit"
-                                type="text"
-                                maxLength={20}
-                                value={newColumnConfig.unit}
-                                onChange={(e) => setNewColumnConfig(prev => ({ ...prev, unit: e.target.value }))}
-                                placeholder="e.g. kg"
-                                style={{ width: '100%', padding: '0.5rem' }}
-                            />
-                        </div>
+                        <FormDropdown
+                            id="select-column-type"
+                            label="Data Type"
+                            value={newColumnConfig.colType}
+                            onChange={(e) => setNewColumnConfig(prev => ({ ...prev, colType: e.target.value as ColumnType }))}
+                            options={[
+                                { value: 'text', label: 'Text' },
+                                { value: 'numeric', label: 'Number' },
+                                { value: 'boolean', label: 'Boolean' },
+                                { value: 'date', label: 'Date' },
+                            ]}
+                        />
+                        <FormInput
+                            id="add-column-unit"
+                            label="Unit (optional)"
+                            type="text"
+                            maxLength={20}
+                            value={newColumnConfig.unit}
+                            onChange={(e) => setNewColumnConfig(prev => ({ ...prev, unit: e.target.value }))}
+                            placeholder="e.g. kg"
+                        />
                         {newColumnConfig.colType && (
-                            <div style={{ marginBottom: '1rem' }}>
-                                <label htmlFor = "column-default-value" style={{ display: 'block', marginBottom: '0.25rem' }}>Default Value</label>
-                                { newColumnConfig.colType == "boolean" ? (
-                                        <select
+                             <div style={{ marginBottom: '1rem' }}>
+                                 { newColumnConfig.colType == "boolean" ? (
+                                         <>
+                                         <label htmlFor="column-default-value" className="form-label">Default Value</label>
+                                         <select
                                             id = "column-default-value"
                                             value={newColumnConfig.defaultValue}
                                             onChange={(e) => setNewColumnConfig(prev => ({ ...prev, defaultValue: e.target.value }))}
@@ -685,27 +697,23 @@ const DataManagement = () => {
                                         >
                                             <option value="">Select Value</option>
                                             <option value="true">True</option>
-                                            <option value="false">False</option>
-                                        </select>
-                                    ) : (
-                                        <input
-                                            id = "column-default-value"
-                                            type={formatFieldType(newColumnConfig.colType)}
-                                            value={newColumnConfig.defaultValue}
-                                            onChange={(e) => setNewColumnConfig(prev => ({ ...prev, defaultValue: e.target.value }))}
-                                            style={{ width: '100%', padding: '0.5rem' }}
-                                        />
+                                             <option value="false">False</option>
+                                         </select>
+                                         </>
+                                     ) : (
+                                         <FormInput
+                                             id="column-default-value"
+                                             label="Default Value"
+                                             type={formatFieldType(newColumnConfig.colType)}
+                                             value={newColumnConfig.defaultValue}
+                                             onChange={(e) => setNewColumnConfig(prev => ({ ...prev, defaultValue: e.target.value }))}
+                                         />
                                     )
                                 }
                             </div>
                         )}
 
-                        <div style={{ display: 'flex', gap: '1rem', marginTop: '1.5rem' }}>
-                            <button onClick={handleAddColumn} className="btn-action btn-approve">Add</button>
-                            <button onClick={() => setIsAddColumnModalOpen(false)} className="btn-action">Cancel</button>
-                        </div>
-                    </div>
-                </div>
+                </FormModal>
             )}
 
             {/* Delete Column Popup Modal */}
