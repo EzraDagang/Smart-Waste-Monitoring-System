@@ -13,7 +13,7 @@ export const Sidebar = () => {
         { name: 'Submission Review', path: '/approve', permission: 'Submission Review' },
         { name: 'Data Management', path: '/data', permission: 'Data Management' },
         { name: 'KPI Monitoring', path: '/kpi', permission: 'Dashboard' },
-        { name: 'Collection Point Status', path: '/collection', permission: 'Collection' },
+        { name: 'Collection Point', path: '/collection', permission: 'Collection' },
         { name: 'Update Collection Point', path: '/collection/update', permission: 'Collection' },
         { name: 'Public Transparency', path: '/transparency', permission: 'Public Transparency' },
         { name: 'Account Settings', path: '/settings', permission: 'Accounts & Roles' },

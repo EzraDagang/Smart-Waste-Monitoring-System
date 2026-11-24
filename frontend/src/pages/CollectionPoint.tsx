@@ -5,7 +5,7 @@ import { createCollectionPoint, deleteCollectionPoint, getCollectionPoints, mark
 
 const initialForm: NewCollectionPoint = { name: '', capacityLitres: 660, fillLevel: 0 };
 
-export default function CollectionStatus() {
+export default function CollectionPoint() {
     const { role } = useAuth();
     const isAdmin = role === 'admin' || role === 'super_admin';
     const canCreate = role === 'super_admin';
@@ -50,7 +50,7 @@ export default function CollectionStatus() {
     };
 
     return <div className="dashboard-card" style={{ maxWidth: '100%', minWidth: 0 }}>
-        <h2 className="green-header">Collection Point Status</h2>
+        <h2 className="green-header">Collection Point</h2>
         {canCreate && <div style={{ marginBottom: '1rem' }}><ActionButton actionType="approve" actionName="Open collection point form" action={() => setCreating(true)}>Add Collection Point</ActionButton></div>}
         {error && <p role="alert">{error} <ActionButton actionName="Refresh collection points" action={refresh}>Retry</ActionButton></p>}
         {loading ? <p>Loading collection points...</p> : !error && (points.length ? <div style={{ overflowX: 'auto' }}><table className="data-table" style={{ width: '100%' }}>
@@ -61,8 +61,8 @@ export default function CollectionStatus() {
             </div></td></tr>)}</tbody>
         </table></div> : <p>No collection points available.</p>)}
         {canCreate && creating && <div role="dialog" aria-modal="true" aria-label="Add collection point" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', display: 'grid', placeItems: 'center', zIndex: 1000 }}>
-            <form ref={formRef} onSubmit={event => event.preventDefault()} className="dashboard-card" style={{ background: 'white', padding: '2rem', width: 'min(90vw, 480px)', maxHeight: '85vh', overflowY: 'auto' }}>
-                <h3>Add Collection Point</h3>
+            <form ref={formRef} onSubmit={event => event.preventDefault()} className="dashboard-card collection-point-form" style={{ background: 'white', padding: '2rem', width: 'min(90vw, 480px)', maxHeight: '85vh', overflowY: 'auto' }}>
+                <h3 style={{ marginBottom: '0.75rem' }}>Add Collection Point</h3>
                 <div className="form-group"><label className="form-label" htmlFor="collection-name" style={{ color: '#000000' }}>Collection Point Name</label><input id="collection-name" className="form-input" required type="text" value={form.name} onChange={e => setForm(prev => ({ ...prev, name: e.target.value }))} /></div>
                 {([['capacityLitres', 'Capacity (litres)'], ['fillLevel', 'Initial fill level (%)']] as const).map(([key, label]) => <div key={key} className="form-group"><label className="form-label" htmlFor={`collection-${key}`} style={{ color: '#000000' }}>{label}</label><input id={`collection-${key}`} className="form-input" required type="number" min={key === 'capacityLitres' ? 1 : 0} max={key === 'capacityLitres' ? undefined : 100} value={form[key]} onChange={e => setForm(prev => ({ ...prev, [key]: Number(e.target.value) }))} /></div>)}
                 <div style={{ display: 'flex', gap: '.5rem' }}><ActionButton type="submit" actionType="approve" disabled={busy} actionName="Create collection point" showSuccess action={() => formRef.current?.reportValidity() ? create() : false}>Create</ActionButton><ActionButton disabled={busy} actionName="Close collection point form" action={() => setCreating(false)}>Cancel</ActionButton></div>
