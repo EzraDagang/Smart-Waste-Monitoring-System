@@ -2,6 +2,8 @@ import { useEffect, useId, useState } from 'react';
 import FormInput from '../form/FormInput.tsx';
 import FormDropdown from '../form/FormDropdown.tsx';
 import FormModal from '../form/FormModal.tsx';
+import FormGroup from '../form/FormGroup.tsx';
+import FormInputRow from '../form/FormInputRow.tsx';
 import type { CreateKpiInput, KpiTarget } from '../../types/kpi';
 import type { FieldConfig } from '../../types/FieldConfig';
 
@@ -57,7 +59,7 @@ export function KpiTargetForm({ target, targets, categories, columns, onClose, o
       submitActionName={target ? 'Save KPI target' : 'Create KPI target'}
       submitLabel={saving ? 'Saving…' : target ? 'Save Changes' : 'Create Target'}
     >
-              <div className="form-group">
+              <FormGroup>
                 <FormInput
                   id={`${id}-name`}
                   label="Title"
@@ -70,8 +72,8 @@ export function KpiTargetForm({ target, targets, categories, columns, onClose, o
                   maxLength={120}
                 />
                 {touched && (!form.title.trim() || duplicateTitle) && <span id={`${id}-name-error`} className="kpi-error" role="alert">{duplicateTitle ? 'A KPI target with this title already exists. Choose a different title.' : 'Enter a title.'}</span>}
-              </div>
-              <div>
+              </FormGroup>
+              <FormGroup>
                 <FormDropdown
                   id={`${id}-metric`}
                   label="Submission metric"
@@ -93,7 +95,7 @@ export function KpiTargetForm({ target, targets, categories, columns, onClose, o
                   ]}
                 />
                 {touched && !validMetric && <span className="kpi-error">Select an available metric.</span>}
-              </div>
+              </FormGroup>
               <FormDropdown
                 id={`${id}-aggregation`}
                 label="Aggregation rule"
@@ -103,8 +105,8 @@ export function KpiTargetForm({ target, targets, categories, columns, onClose, o
                   ? [{ value: 'count', label: 'Count submissions' }]
                   : [{ value: 'sum', label: 'Sum values' }, { value: 'average', label: 'Average value' }]}
               />
-              <div className="kpi-field-row kpi-target-row">
-                <div className="form-group">
+              <FormInputRow columns="2:1">
+                <FormGroup>
                   <FormInput
                     id={`${id}-target`}
                     label="Target value"
@@ -116,7 +118,7 @@ export function KpiTargetForm({ target, targets, categories, columns, onClose, o
                     required
                   />
                   {touched && (!Number.isSafeInteger(form.targetValue) || form.targetValue <= 0) && <span className="kpi-error">Enter a positive whole number.</span>}
-                </div>
+                </FormGroup>
                 <FormInput
                   id={`${id}-unit`}
                   label="Unit"
@@ -125,8 +127,8 @@ export function KpiTargetForm({ target, targets, categories, columns, onClose, o
                   readOnly={form.metricKey === 'submissions'}
                   maxLength={20}
                 />
-              </div>
-              <div>
+              </FormInputRow>
+              <FormGroup>
                 <FormDropdown
                   id={`${id}-category`}
                   label="Category / scope"
@@ -143,7 +145,7 @@ export function KpiTargetForm({ target, targets, categories, columns, onClose, o
                 />
                 {newCategory && <input id={`${id}-new-category`} className={`kpi-input kpi-new-category ${touched && !form.category.trim() ? 'kpi-invalid' : ''}`} value={form.category} onChange={event => set('category', event.target.value)} aria-label="New category name" required maxLength={80} placeholder="New category name" />}
                 {touched && !form.category.trim() && <span className="kpi-error">Enter a category or scope.</span>}
-              </div>
+              </FormGroup>
               <FormInput
                 id={`${id}-area`}
                 label="Collection area (optional)"
@@ -164,8 +166,8 @@ export function KpiTargetForm({ target, targets, categories, columns, onClose, o
                   { value: 'Landfill', label: 'Landfill' },
                 ]}
               />
-              <div className="kpi-field-row kpi-date-row">
-                <div className="form-group">
+              <FormInputRow>
+                <FormGroup>
                   <FormInput
                     id={`${id}-start`}
                     label="Start date"
@@ -175,8 +177,8 @@ export function KpiTargetForm({ target, targets, categories, columns, onClose, o
                     required
                   />
                   {touched && !form.startDate && <span className="kpi-error">Select a start date.</span>}
-                </div>
-                <div className="form-group">
+                </FormGroup>
+                <FormGroup>
                   <FormInput
                     id={`${id}-end`}
                     label="End date"
@@ -187,8 +189,8 @@ export function KpiTargetForm({ target, targets, categories, columns, onClose, o
                     required
                   />
                   {touched && (!form.endDate || form.endDate < form.startDate) && <span className="kpi-error">End date must be on or after start date.</span>}
-                </div>
-              </div>
+                </FormGroup>
+              </FormInputRow>
     </FormModal>
   );
 }
