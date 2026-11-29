@@ -10,7 +10,8 @@ export type CollectionPoint = {
     readyForCollection: boolean;
     notReadyReason: string | null;
 };
-export type NewCollectionPoint = { name: string; capacityLitres: number; fillLevel: number };
+export type NewCollectionPoint = { name: string; capacityLitres: number; fillLevel: number; userIds?: string[] };
+export type AssignableUser = { id: string; email: string };
 
 export const getCollectionPoints = (filters: { search?: string; status?: string } = {}): Promise<CollectionPoint[]> => {
     const params = new URLSearchParams();
@@ -21,7 +22,7 @@ export const getMyCollectionPoints = (): Promise<CollectionPoint[]> => apiFetch(
 
 export const createCollectionPoint = (input: NewCollectionPoint): Promise<CollectionPoint> =>
     apiFetch('/collection-points', { method: 'POST', body: JSON.stringify(input) });
-export const updateCollectionPointData = (id: string, input: Partial<Pick<NewCollectionPoint, 'name' | 'capacityLitres'>>): Promise<CollectionPoint> =>
+export const updateCollectionPointData = (id: string, input: Partial<Pick<NewCollectionPoint, 'name' | 'capacityLitres' | 'userIds'>>): Promise<CollectionPoint> =>
     apiFetch(`/collection-points/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) });
     export const deleteCollectionPoint = (id: string): Promise<null> =>
     apiFetch(`/collection-points/${encodeURIComponent(id)}`, { method: 'DELETE' });
@@ -29,3 +30,11 @@ export const updateCollectionLevel = (id: string, input: { fillLevel: number; re
     apiFetch(`/collection-points/${encodeURIComponent(id)}/level`, { method: 'PATCH', body: JSON.stringify(input) });
 export const markCollectionPointCollected = (id: string): Promise<CollectionPoint> =>
     apiFetch(`/collection-points/${encodeURIComponent(id)}/collected`, { method: 'PATCH' });
+export const searchAssignableUsers = (search: string): Promise<AssignableUser[]> =>
+    apiFetch(`/collection-points/assignable-users?search=${encodeURIComponent(search)}`);
+export const getPointAssignments = (id: string): Promise<AssignableUser[]> =>
+    apiFetch(`/collection-points/${encodeURIComponent(id)}/assignments`);
+export const assignPointUser = (id: string, userId: string): Promise<AssignableUser> =>
+    apiFetch(`/collection-points/${encodeURIComponent(id)}/assignments`, { method: 'POST', body: JSON.stringify({ userId }) });
+export const unassignPointUser = (id: string, userId: string): Promise<null> =>
+    apiFetch(`/collection-points/${encodeURIComponent(id)}/assignments/${encodeURIComponent(userId)}`, { method: 'DELETE' });

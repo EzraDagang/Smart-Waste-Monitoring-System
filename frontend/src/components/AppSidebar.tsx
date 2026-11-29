@@ -13,7 +13,8 @@ export const Sidebar = () => {
         { name: 'Submission Review', path: '/approve', permission: 'Submission Review' },
         { name: 'Data Management', path: '/data', permission: 'Data Management' },
         { name: 'KPI Monitoring', path: '/kpi', permission: 'Dashboard' },
-        { name: 'Collection Point', path: '/collection', permission: 'Collection' },
+        { name: 'Collection Points', path: '/collection', permission: 'Collection' },
+        { name: 'Collection Point Pickup', path: '/collection/pickup', permission: 'Collection' },
         { name: 'Update Collection Point', path: '/collection/update', permission: 'Collection' },
         { name: 'Public Transparency', path: '/transparency', permission: 'Public Transparency' },
         { name: 'Account Settings', path: '/settings', permission: 'Accounts & Roles' },
@@ -21,7 +22,8 @@ export const Sidebar = () => {
     ];
 
     const filteredNavItems = navItems.filter(item => {
-        if (item.path === '/collection') return role === 'admin' || role === 'super_admin' || role === 'truck_driver';
+        if (item.path === '/collection') return role === 'super_admin';
+        if (item.path === '/collection/pickup') return role === 'super_admin' || role === 'truck_driver';
         if (item.path === '/collection/update') return role === 'ptj' || role === 'admin' || role === 'super_admin';
         return permissions.includes(item.permission) &&
             (item.path !== '/kpi' || role === 'admin' || role === 'super_admin');

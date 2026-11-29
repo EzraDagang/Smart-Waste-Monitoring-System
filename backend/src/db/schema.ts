@@ -241,3 +241,13 @@ export const collectionPoint = pgTable('collection_point', {
   readyForCollection: boolean('ready_for_collection').notNull().default(false),
   notReadyReason: text('not_ready_reason'),
 });
+
+export const collectionPointUsers = pgTable('user_collection_point', {
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  userId: uuid('user_id').notNull().references(() => userRoles.id),
+  collectionPointId: bigint('collection_point_id', { mode: 'number' })
+    .notNull()
+    .references(() => collectionPoint.id),
+}, (table) => ({
+  pairUnique: uniqueIndex('user_collection_point_user_id_collection_point_id_key').on(table.userId, table.collectionPointId),
+}));

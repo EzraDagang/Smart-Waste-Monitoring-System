@@ -7,6 +7,16 @@ const text = (value: unknown, label: string): string =>
     typeof value === 'string' && value.trim() ? value.trim() : invalid(`${label} is required.`);
 const percentage = (value: unknown, label: string): number =>
     typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100 ? value : invalid(`${label} must be between 0 and 100.`);
+const uuid = (value: unknown): string =>
+    typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+        ? value : invalid('A valid user ID is required.');
+const ptjIds = (value: unknown): string[] | undefined => {
+    if (value === undefined) return undefined;
+    if (!Array.isArray(value) || value.length > 100) invalid('PTJ assignments must be a list of up to 100 user IDs.');
+    const ids = (value as unknown[]).map(uuid);
+    if (new Set(ids).size !== ids.length) invalid('Duplicate PTJ assignments are not allowed.');
+    return ids;
+};
 
 export const getAll = async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -29,6 +39,7 @@ export const create = async (req: Request, res: Response, next: NextFunction) =>
         res.status(201).json(await collectionService.create({
             name: text(body.name, 'Name'), capacityLitres: capacity,
             fillLevel: percentage(body.fillLevel, 'Initial fill level'),
+            ...(body.userIds !== undefined && { userIds: ptjIds(body.userIds)! }),
         }));
     } catch (error) { next(error); }
 };
@@ -42,13 +53,14 @@ export const updateData = async (req: Request, res: Response, next: NextFunction
         const body = req.body ?? {};
         if (typeof body !== 'object' || Array.isArray(body)) invalid('Invalid collection point data.');
         const keys = Object.keys(body);
-        if (!keys.length || keys.some(key => !['name', 'capacityLitres'].includes(key))) invalid('Only name and capacityLitres can be updated.');
+        if (!keys.length || keys.some(key => !['name', 'capacityLitres', 'userIds'].includes(key))) invalid('Only name, capacityLitres and userIds can be updated.');
         const name = body.name === undefined ? undefined : text(body.name, 'Name');
         const capacity = body.capacityLitres;
         if (capacity !== undefined && (typeof capacity !== 'number' || !Number.isFinite(capacity) || capacity <= 0)) invalid('Capacity must be greater than zero.');
         res.json(await collectionService.updateData(String(req.params.id), {
             ...(name !== undefined && { name }),
             ...(capacity !== undefined && { capacityLitres: capacity }),
+            ...(body.userIds !== undefined && { userIds: ptjIds(body.userIds)! }),
         }));
     } catch (error) { next(error); }
 };
@@ -67,5 +79,28 @@ export const updateLevel = async (req: Request, res: Response, next: NextFunctio
 
 export const markCollected = async (req: Request, res: Response, next: NextFunction) => {
     try { res.json(await collectionService.markCollected(String(req.params.id))); }
+    catch (error) { next(error); }
+};
+
+export const searchAssignableUsers = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const query = req.query.search;
+        if (typeof query !== 'string' || query.trim().length < 2 || query.length > 100) invalid('Search must contain 2 to 100 characters.');
+        res.json(await collectionService.searchAssignableUsers(query as string));
+    } catch (error) { next(error); }
+};
+
+export const getAssignments = async (req: Request, res: Response, next: NextFunction) => {
+    try { res.json(await collectionService.getAssignments(String(req.params.id))); }
+    catch (error) { next(error); }
+};
+
+export const assignUser = async (req: Request, res: Response, next: NextFunction) => {
+    try { res.status(201).json(await collectionService.assignUser(String(req.params.id), uuid(req.body?.userId))); }
+    catch (error) { next(error); }
+};
+
+export const unassignUser = async (req: Request, res: Response, next: NextFunction) => {
+    try { await collectionService.unassignUser(String(req.params.id), uuid(req.params.userId)); res.status(204).send(); }
     catch (error) { next(error); }
 };

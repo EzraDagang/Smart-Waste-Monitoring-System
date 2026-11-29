@@ -400,6 +400,57 @@
   margin-bottom: 0;
 }
 
+.collection-assignment-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, .5);
+}
+
+.collection-assignment-dialog {
+  width: min(90vw, 560px);
+  max-height: 85vh;
+  overflow-y: auto;
+  background: white;
+  padding: 1.5rem;
+}
+
+.collection-assignment-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: .6rem 0;
+  overflow-wrap: anywhere;
+}
+
+.collection-pickup-list {
+  display: grid;
+  gap: 1rem;
+}
+
+.collection-pickup-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+}
+
+.collection-pickup-card h3 { margin: 0 0 .5rem; }
+.collection-pickup-card p { margin: .5rem 0; }
+
+@media (max-width: 640px) {
+  .collection-pickup-card { display: block; }
+  .collection-pickup-card progress { width: 100%; }
+  .collection-pickup-action { margin-top: 1rem; }
+  .collection-pickup-action button { width: 100%; min-height: 48px; }
+}
+
 .form-input {
   width: 100%;
   padding: 0.625rem;

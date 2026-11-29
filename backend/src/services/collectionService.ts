@@ -13,8 +13,8 @@ export type CollectionPoint = {
     notReadyReason: string | null;
 };
 
-export type NewPoint = { name: string; capacityLitres: number; fillLevel: number };
-export type DataUpdate = Partial<Pick<NewPoint, 'name' | 'capacityLitres'>>;
+export type NewPoint = { name: string; capacityLitres: number; fillLevel: number; userIds?: string[] };
+export type DataUpdate = Partial<Pick<NewPoint, 'name' | 'capacityLitres' | 'userIds'>>;
 export type LevelUpdate = Pick<CollectionPoint, 'fillLevel' | 'readyForCollection' | 'notReadyReason'>;
 
 const statusFor = (level: number): FillStatus => level >= 95 ? 'Full' : level >= 75 ? 'High' : level >= 40 ? 'Moderate' : 'Low';
@@ -123,6 +123,30 @@ class CollectionService {
             logFailure('markCollected', error, id);
             throw error;
         }
+    }
+
+    async searchAssignableUsers(query: string) {
+        if (!query.trim()) return [];
+        return collectionRepository.searchPtjUsers(query.trim());
+    }
+
+    async getAssignments(id: string) {
+        if (!await collectionRepository.findById(id)) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
+        return collectionRepository.getAssignments(id);
+    }
+
+    async assignUser(id: string, userId: string) {
+        if (!await collectionRepository.findById(id)) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
+        const result = await collectionRepository.assignUser(id, userId);
+        if (!result) throw new ApplicationError('VALIDATION_ERROR', 'Only existing PTJ users can be assigned.', 400);
+        if (result.duplicate) throw new ApplicationError('CONFLICT', 'User is already assigned to this collection point.', 409);
+        return result.user;
+    }
+
+    async unassignUser(id: string, userId: string) {
+        if (!await collectionRepository.findById(id)) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
+        const removed = await collectionRepository.unassignUser(id, userId);
+        if (!removed.length) throw new ApplicationError('NOT_FOUND', 'Assignment not found.', 404);
     }
 }
 

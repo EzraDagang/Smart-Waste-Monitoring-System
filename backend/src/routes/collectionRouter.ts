@@ -18,12 +18,16 @@ const authenticate = async (req: Request, _res: Response, next: NextFunction) =>
     } catch (error) { next(error); }
 };
 
-router.get('/', isStaff, controller.getAll);
+router.get('/', authenticate, controller.getAll);
 router.get('/mine', authenticate, controller.mine);
+router.get('/assignable-users', isAdmin, controller.searchAssignableUsers);
+router.get('/:id/assignments', isAdmin, controller.getAssignments);
+router.post('/:id/assignments', isAdmin, controller.assignUser);
+router.delete('/:id/assignments/:userId', isAdmin, controller.unassignUser);
 router.post('/', isAdmin, controller.create);
 router.patch('/:id', isAdmin, controller.updateData);
-router.delete('/:id', isStaff, controller.remove);
+router.delete('/:id', isAdmin, controller.remove);
 router.patch('/:id/level',isStaff, controller.updateLevel);
-router.patch('/:id/collected', isStaff, controller.markCollected);
+router.patch('/:id/collected', authenticate, controller.markCollected);
 
 export default router;
