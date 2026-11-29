@@ -21,6 +21,7 @@ const authenticate = async (req: Request, _res: Response, next: NextFunction) =>
 router.get('/', authenticate, controller.getAll);
 router.get('/mine', authenticate, controller.mine);
 router.get('/assignable-users', isAdmin, controller.searchAssignableUsers);
+router.get('/assignments', isAdmin, controller.getAllAssignments);
 router.get('/:id/assignments', isAdmin, controller.getAssignments);
 router.post('/:id/assignments', isAdmin, controller.assignUser);
 router.delete('/:id/assignments/:userId', isAdmin, controller.unassignUser);

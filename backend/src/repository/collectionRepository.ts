@@ -110,13 +110,14 @@ class CollectionRepository {
     }
 
     searchPtjUsers(query: string) {
-        return db.select({ id: userRoles.id, email: userRoles.email })
+        const users = db.select({ id: userRoles.id, email: userRoles.email })
             .from(userRoles)
-            .where(and(eq(userRoles.role, 'ptj'), or(
+            .where(and(eq(userRoles.role, 'ptj'), query ? or(
                 ilike(userRoles.email, `%${query}%`),
                 sql`${userRoles.id}::text ILIKE ${`%${query}%`}`,
-            )))
-            .limit(20);
+            ) : undefined))
+            .orderBy(userRoles.email);
+        return query ? users.limit(20) : users;
     }
 
     getAssignments(pointId: string) {
@@ -124,6 +125,15 @@ class CollectionRepository {
             .from(collectionPointUsers)
             .innerJoin(userRoles, eq(collectionPointUsers.userId, userRoles.id))
             .where(eq(collectionPointUsers.collectionPointId, numericId(pointId)));
+    }
+
+    getAllAssignments() {
+        return db.select({
+            collectionPointId: collectionPointUsers.collectionPointId,
+            id: userRoles.id,
+            email: userRoles.email,
+        }).from(collectionPointUsers)
+            .innerJoin(userRoles, eq(collectionPointUsers.userId, userRoles.id));
     }
 
     async assignUser(pointId: string, userId: string) {

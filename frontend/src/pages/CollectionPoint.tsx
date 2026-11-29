@@ -1,18 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ActionButton from '../components/ActionButton';
 import FormInput from '../components/form/FormInput.tsx';
-import FormDropdown from '../components/form/FormDropdown.tsx';
 import FormModal from '../components/form/FormModal.tsx';
+import FormSearch, { type FormSearchOption } from '../components/form/FormSearch.tsx';
+import SelectedList from '../components/form/SelectedList.tsx';
+import { useAuth } from '../context/AuthContext';
 import {
-    createCollectionPoint, deleteCollectionPoint, getCollectionPoints, getPointAssignments,
-    searchAssignableUsers, updateCollectionPointData,
-    type AssignableUser, type CollectionPoint, type NewCollectionPoint,
+    assignPointUser, createCollectionPoint, deleteCollectionPoint, getAllPointAssignments, getCollectionPoints, getPointAssignments,
+    searchAssignableUsers, unassignPointUser, updateCollectionPointData,
+    type AssignableUser, type CollectionPoint, type NewCollectionPoint, type PointAssignment,
 } from '../services/collectionService';
 
 const initialForm: NewCollectionPoint = { name: '', capacityLitres: 660, fillLevel: 0 };
+const searchPtjUsers = async (query: string): Promise<FormSearchOption[]> =>
+    (await searchAssignableUsers(query)).map(user => ({ id: user.id, label: user.email }));
 
 export default function CollectionPoint() {
+    const { role } = useAuth();
+    const canManageAssignments = role === 'super_admin';
     const [points, setPoints] = useState<CollectionPoint[]>([]);
+    const [assignments, setAssignments] = useState<PointAssignment[]>([]);
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -21,28 +28,34 @@ export default function CollectionPoint() {
     const [creating, setCreating] = useState(false);
     const [form, setForm] = useState<NewCollectionPoint>(initialForm);
     const [selectedUsers, setSelectedUsers] = useState<AssignableUser[]>([]);
-    const [matches, setMatches] = useState<AssignableUser[]>([]);
-    const [query, setQuery] = useState('');
-    const [chosenId, setChosenId] = useState('');
-    const [searching, setSearching] = useState(false);
     const [assignmentsLoaded, setAssignmentsLoaded] = useState(true);
     const formRef = useRef<HTMLFormElement>(null);
 
     const refresh = useCallback(async () => {
         setLoading(true);
-        try { setPoints(await getCollectionPoints()); setError(''); }
+        try {
+            const [allPoints, allAssignments] = await Promise.all([
+                getCollectionPoints(),
+                canManageAssignments ? getAllPointAssignments() : Promise.resolve([]),
+            ]);
+            setPoints(allPoints);
+            setAssignments(allAssignments);
+            setError('');
+        }
         catch (err) { setError((err as Error).message); }
         finally { setLoading(false); }
-    }, []);
-    useEffect(() => { void refresh(); }, [refresh]);
+    }, [canManageAssignments]);
+    useEffect(() => {
+        const doRefresh = () => {
+            void refresh()
+        }
+        doRefresh()
+    }, [refresh]);
 
     const clearModal = () => {
         setEditing(null);
         setCreating(false);
         setSelectedUsers([]);
-        setQuery('');
-        setMatches([]);
-        setChosenId('');
         setModalError('');
         setAssignmentsLoaded(true);
     };
@@ -64,31 +77,15 @@ export default function CollectionPoint() {
         finally { setBusy(false); }
     };
 
-    useEffect(() => {
-        if ((!creating && !editing) || query.trim().length < 2) return;
-        let active = true;
-        setSearching(true);
-        const timer = window.setTimeout(() => {
-            void searchAssignableUsers(query.trim())
-                .then(users => { if (active) { setMatches(users); setChosenId(''); setModalError(''); } })
-                .catch((err: Error) => { if (active) setModalError(err.message); })
-                .finally(() => { if (active) setSearching(false); });
-        }, 300);
-        return () => { active = false; window.clearTimeout(timer); };
-    }, [creating, editing, query]);
-
-    const available = matches.filter(user => !selectedUsers.some(selected => selected.id === user.id));
-
     const save = async () => {
         if (busy || !assignmentsLoaded) return false;
         setBusy(true);
         setModalError('');
         try {
-            const userIds = selectedUsers.map(user => user.id);
             if (editing) {
-                await updateCollectionPointData(editing.id, { name: form.name, capacityLitres: form.capacityLitres, userIds });
+                await updateCollectionPointData(editing.id, { name: form.name, capacityLitres: form.capacityLitres });
             } else {
-                await createCollectionPoint({ ...form, userIds });
+                await createCollectionPoint({ ...form, userIds: selectedUsers.map(user => user.id) });
             }
             clearModal();
             await refresh();
@@ -96,6 +93,19 @@ export default function CollectionPoint() {
             setModalError((err as Error).message);
             return false;
         } finally { setBusy(false); }
+    };
+
+    const changeAssignment = async (userId: string, assign: boolean) => {
+        if (!editing || busy) return;
+        setBusy(true);
+        try {
+            if (assign) await assignPointUser(editing.id, userId);
+            else await unassignPointUser(editing.id, userId);
+            setSelectedUsers(await getPointAssignments(editing.id));
+            await refresh();
+        } finally {
+            setBusy(false);
+        }
     };
 
     const remove = async (point: CollectionPoint) => {
@@ -111,11 +121,13 @@ export default function CollectionPoint() {
         {error && <p role="alert">{error} <ActionButton actionName="Refresh collection points" action={refresh}>Retry</ActionButton></p>}
         {loading ? <p>Loading collection points...</p> : !error && (points.length ? <div style={{ overflowX: 'auto' }}>
             <table className="data-table" style={{ width: '100%' }}>
-                <thead><tr><th>Collection point</th><th>Capacity (litres)</th><th>Fill level</th><th>Status</th><th>Readiness</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Collection point</th><th>Capacity (litres)</th><th>Fill level</th><th>Status</th><th>Readiness</th>{canManageAssignments && <th>Assigned PTJs</th>}<th>Actions</th></tr></thead>
                 <tbody>{points.map(point => <tr key={point.id}>
                     <td>{point.name}</td><td>{point.capacityLitres ?? '—'}</td>
                     <td><progress value={point.fillLevel} max={100} aria-label={`${point.name} fill level`} /> {point.fillLevel}%</td>
                     <td>{point.status}</td><td>{point.readyForCollection ? 'Ready' : point.notReadyReason ? `Not ready — ${point.notReadyReason}` : 'Not ready'}</td>
+                    {canManageAssignments && <td>{assignments.filter(item => String(item.collectionPointId) === point.id)
+                        .map(item => item.email).join(', ') || '—'}</td>}
                     <td><div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
                         <ActionButton size="small" actionName={`Edit ${point.name}`} action={() => openEdit(point)}>Edit</ActionButton>
                         <ActionButton actionType="reject" size="small" disabled={busy} actionName={`Delete ${point.name}`} action={() => remove(point)}
@@ -134,25 +146,17 @@ export default function CollectionPoint() {
                 onChange={event => setForm(previous => ({ ...previous, capacityLitres: Number(event.target.value) }))} />
             {!editing && <FormInput id="collection-fill" label="Initial fill level (%)" required type="number" min={0} max={100} value={form.fillLevel}
                 onChange={event => setForm(previous => ({ ...previous, fillLevel: Number(event.target.value) }))} />}
-            <h4>Assigned PTJ users</h4>
-            {selectedUsers.length ? <ul className="collection-selected-users">{selectedUsers.map(user => <li key={user.id} className="collection-assignment-row">
-                <span>{user.email} <small>({user.id})</small></span>
-                <button type="button" disabled={busy} onClick={() => setSelectedUsers(previous => previous.filter(item => item.id !== user.id))}>Remove</button>
-            </li>)}</ul> : <p>No PTJ users selected.</p>}
-            <FormInput id="ptj-search" label="Search PTJ users by email or ID" type="search" value={query}
-                onChange={event => { setQuery(event.target.value); setMatches([]); setChosenId(''); }}
-                placeholder="Enter at least 2 characters" />
-            {searching && <p>Searching...</p>}
-            {query.trim().length >= 2 && !searching && (available.length ? <>
-                <FormDropdown id="ptj-result" label="Search results" value={chosenId} onChange={event => setChosenId(event.target.value)}
-                    options={[{ value: '', label: 'Select a PTJ user' }, ...available.map(user => ({ value: user.id, label: `${user.email} (${user.id})` }))]} />
-                <button type="button" disabled={busy || !chosenId} onClick={() => {
-                    const user = available.find(item => item.id === chosenId);
-                    if (user) setSelectedUsers(previous => [...previous, user]);
-                    setChosenId('');
-                }}>Add PTJ user</button>
-            </> : <p>No unselected PTJ users found.</p>)}
-            <p>Assignment changes are saved when you {editing ? 'save changes' : 'create the point'}.</p>
+            {(creating || assignmentsLoaded) && <>
+                <FormSearch key={editing?.id ?? 'new'} id="collection-ptj-search" label="Search PTJ" singleOption={false}
+                    selectedOptions={selectedUsers.map(user => ({ id: user.id, label: user.email }))}
+                    searchFunction={searchPtjUsers}
+                    onAdd={option => editing ? changeAssignment(option.id, true) :
+                        setSelectedUsers(previous => [...previous, { id: option.id, email: option.label }])} />
+                <SelectedList id="collection-ptj-selected" label="Assigned PTJ users"
+                    selectedOptions={selectedUsers.map(user => ({ id: user.id, label: user.email }))}
+                    onRemove={option => editing ? changeAssignment(option.id, false) :
+                        setSelectedUsers(previous => previous.filter(user => user.id !== option.id))} />
+            </>}
         </FormModal>}
     </div>;
 }

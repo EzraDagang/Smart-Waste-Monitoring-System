@@ -85,13 +85,21 @@ export const markCollected = async (req: Request, res: Response, next: NextFunct
 export const searchAssignableUsers = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const query = req.query.search;
-        if (typeof query !== 'string' || query.trim().length < 2 || query.length > 100) invalid('Search must contain 2 to 100 characters.');
+        if (typeof query !== 'string' || query.length > 100 ||
+            (query.trim().length > 0 && query.trim().length < 2)) {
+            invalid('Search must be empty or contain 2 to 100 characters.');
+        }
         res.json(await collectionService.searchAssignableUsers(query as string));
     } catch (error) { next(error); }
 };
 
 export const getAssignments = async (req: Request, res: Response, next: NextFunction) => {
     try { res.json(await collectionService.getAssignments(String(req.params.id))); }
+    catch (error) { next(error); }
+};
+
+export const getAllAssignments = async (_req: Request, res: Response, next: NextFunction) => {
+    try { res.json(await collectionService.getAllAssignments()); }
     catch (error) { next(error); }
 };
 

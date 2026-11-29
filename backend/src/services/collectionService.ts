@@ -126,13 +126,16 @@ class CollectionService {
     }
 
     async searchAssignableUsers(query: string) {
-        if (!query.trim()) return [];
         return collectionRepository.searchPtjUsers(query.trim());
     }
 
     async getAssignments(id: string) {
         if (!await collectionRepository.findById(id)) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
         return collectionRepository.getAssignments(id);
+    }
+
+    async getAllAssignments() {
+        return collectionRepository.getAllAssignments();
     }
 
     async assignUser(id: string, userId: string) {

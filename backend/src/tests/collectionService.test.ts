@@ -11,6 +11,8 @@ vi.mock('../repository/collectionRepository.js', () => ({
         updateLevel: vi.fn(),
         markCollected: vi.fn(),
         findById: vi.fn(),
+        getAllAssignments: vi.fn(),
+        searchPtjUsers: vi.fn(),
     },
 }));
 
@@ -41,6 +43,33 @@ describe('collection service with repository', () => {
         const result = await collectionService.create({ name: 'Engineering Bay', capacityLitres: 660, fillLevel: 82 });
         expect(collectionRepository.create).toHaveBeenCalledWith({ name: 'Engineering Bay', capacityLitres: 660, fillLevel: 82 });
         expect(result).toMatchObject({ id: '1', status: 'High', readyForCollection: false, fillLevel: 82 });
+    });
+
+    it('passes PTJ assignments to transactional collection point creation', async () => {
+        vi.mocked(collectionRepository.create).mockResolvedValue(row());
+        await collectionService.create({ name: 'Engineering Bay', capacityLitres: 660, fillLevel: 82, userIds: ['ptj-id'] });
+        expect(collectionRepository.create).toHaveBeenCalledWith({
+            name: 'Engineering Bay', capacityLitres: 660, fillLevel: 82, userIds: ['ptj-id'],
+        });
+    });
+
+    it('lists assigned users for the collection points table', async () => {
+        vi.mocked(collectionRepository.getAllAssignments).mockResolvedValue([
+            { collectionPointId: 1, id: 'ptj-id', email: 'ptj@example.com' },
+        ]);
+        expect(await collectionService.getAllAssignments()).toEqual([
+            { collectionPointId: 1, id: 'ptj-id', email: 'ptj@example.com' },
+        ]);
+    });
+
+    it('requests all PTJs when the search query is empty', async () => {
+        vi.mocked(collectionRepository.searchPtjUsers).mockResolvedValue([
+            { id: 'ptj-id', email: 'ptj@example.com' },
+        ]);
+        expect(await collectionService.searchAssignableUsers('')).toEqual([
+            { id: 'ptj-id', email: 'ptj@example.com' },
+        ]);
+        expect(collectionRepository.searchPtjUsers).toHaveBeenCalledWith('');
     });
 
     it('updates levels and clears reasons for ready points', async () => {

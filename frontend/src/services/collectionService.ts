@@ -12,6 +12,7 @@ export type CollectionPoint = {
 };
 export type NewCollectionPoint = { name: string; capacityLitres: number; fillLevel: number; userIds?: string[] };
 export type AssignableUser = { id: string; email: string };
+export type PointAssignment = AssignableUser & { collectionPointId: number };
 
 export const getCollectionPoints = (filters: { search?: string; status?: string } = {}): Promise<CollectionPoint[]> => {
     const params = new URLSearchParams();
@@ -34,6 +35,8 @@ export const searchAssignableUsers = (search: string): Promise<AssignableUser[]>
     apiFetch(`/collection-points/assignable-users?search=${encodeURIComponent(search)}`);
 export const getPointAssignments = (id: string): Promise<AssignableUser[]> =>
     apiFetch(`/collection-points/${encodeURIComponent(id)}/assignments`);
+export const getAllPointAssignments = (): Promise<PointAssignment[]> =>
+    apiFetch('/collection-points/assignments');
 export const assignPointUser = (id: string, userId: string): Promise<AssignableUser> =>
     apiFetch(`/collection-points/${encodeURIComponent(id)}/assignments`, { method: 'POST', body: JSON.stringify({ userId }) });
 export const unassignPointUser = (id: string, userId: string): Promise<null> =>
