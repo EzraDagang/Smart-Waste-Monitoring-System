@@ -1,4 +1,5 @@
 import collectionRepository from '../repository/collectionRepository.js';
+import userRolesRepository from '../repository/userRolesRepository.js';
 import { ApplicationError } from '../utils/applicationError.js';
 import { LogLevels, logService } from '../utils/logger.js';
 
@@ -126,7 +127,7 @@ class CollectionService {
     }
 
     async searchAssignableUsers(query: string) {
-        return collectionRepository.searchPtjUsers(query.trim());
+        return userRolesRepository.searchPtjUsers(query.trim());
     }
 
     async getAssignments(id: string) {

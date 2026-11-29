@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import collectionService from '../services/collectionService.js';
 import collectionRepository from '../repository/collectionRepository.js';
+import userRolesRepository from '../repository/userRolesRepository.js';
 
 vi.mock('../repository/collectionRepository.js', () => ({
     default: {
@@ -12,8 +13,10 @@ vi.mock('../repository/collectionRepository.js', () => ({
         markCollected: vi.fn(),
         findById: vi.fn(),
         getAllAssignments: vi.fn(),
-        searchPtjUsers: vi.fn(),
     },
+}));
+vi.mock('../repository/userRolesRepository.js', () => ({
+    default: { searchPtjUsers: vi.fn() },
 }));
 
 const row = (overrides: Record<string, unknown> = {}) => ({
@@ -63,13 +66,13 @@ describe('collection service with repository', () => {
     });
 
     it('requests all PTJs when the search query is empty', async () => {
-        vi.mocked(collectionRepository.searchPtjUsers).mockResolvedValue([
+        vi.mocked(userRolesRepository.searchPtjUsers).mockResolvedValue([
             { id: 'ptj-id', email: 'ptj@example.com' },
         ]);
         expect(await collectionService.searchAssignableUsers('')).toEqual([
             { id: 'ptj-id', email: 'ptj@example.com' },
         ]);
-        expect(collectionRepository.searchPtjUsers).toHaveBeenCalledWith('');
+        expect(userRolesRepository.searchPtjUsers).toHaveBeenCalledWith('');
     });
 
     it('updates levels and clears reasons for ready points', async () => {

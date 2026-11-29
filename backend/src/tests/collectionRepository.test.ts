@@ -3,7 +3,7 @@ import { db } from '../config/databaseConnection.js';
 import { collectionPoint, collectionPointUsers } from '../db/schema.js';
 import collectionRepository from '../repository/collectionRepository.js';
 
-vi.mock('../config/databaseConnection.js', () => ({ db: { transaction: vi.fn(), select: vi.fn() } }));
+vi.mock('../config/databaseConnection.js', () => ({ db: { transaction: vi.fn() } }));
 
 const selectWhere = vi.fn();
 const selectFrom = vi.fn(() => ({ where: selectWhere }));
@@ -41,16 +41,4 @@ describe('collection point creation with PTJ users', () => {
         expect(tx.insert).not.toHaveBeenCalled();
     });
 
-    it('lists all PTJs without a 20-user limit for an empty search', async () => {
-        const query = { from: vi.fn(), where: vi.fn(), orderBy: vi.fn(), limit: vi.fn() };
-        query.from.mockReturnValue(query);
-        query.where.mockReturnValue(query);
-        query.orderBy.mockReturnValue(query);
-        vi.mocked(db.select).mockReturnValue(query as never);
-
-        await collectionRepository.searchPtjUsers('');
-        expect(query.limit).not.toHaveBeenCalled();
-        await collectionRepository.searchPtjUsers('ptj');
-        expect(query.limit).toHaveBeenCalledWith(20);
-    });
 });

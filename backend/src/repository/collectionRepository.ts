@@ -1,4 +1,4 @@
-import { and, eq, gt, ilike, inArray, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray } from 'drizzle-orm';
 import { db } from '../config/databaseConnection.js';
 import { collectionPoint, collectionPointUsers, userRoles } from '../db/schema.js';
 import { ApplicationError } from '../utils/applicationError.js';
@@ -107,17 +107,6 @@ class CollectionRepository {
     async findById(id: string) {
         const [point] = await db.select().from(collectionPoint).where(eq(collectionPoint.id, numericId(id)));
         return point;
-    }
-
-    searchPtjUsers(query: string) {
-        const users = db.select({ id: userRoles.id, email: userRoles.email })
-            .from(userRoles)
-            .where(and(eq(userRoles.role, 'ptj'), query ? or(
-                ilike(userRoles.email, `%${query}%`),
-                sql`${userRoles.id}::text ILIKE ${`%${query}%`}`,
-            ) : undefined))
-            .orderBy(userRoles.email);
-        return query ? users.limit(20) : users;
     }
 
     getAssignments(pointId: string) {
