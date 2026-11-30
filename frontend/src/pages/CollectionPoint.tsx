@@ -6,8 +6,8 @@ import FormSearch, { type FormSearchOption } from '../components/form/FormSearch
 import SelectedList from '../components/form/SelectedList.tsx';
 import { useAuth } from '../context/AuthContext';
 import {
-    assignPointUser, createCollectionPoint, deleteCollectionPoint, getAllPointAssignments, getCollectionPoints, getPointAssignments,
-    searchAssignableUsers, unassignPointUser, updateCollectionPointData,
+    createCollectionPoint, deleteCollectionPoint, getAllPointAssignments, getCollectionPoints, getPointAssignments,
+    searchAssignableUsers, updateCollectionPointData,
     type AssignableUser, type CollectionPoint, type NewCollectionPoint, type PointAssignment,
 } from '../services/collectionService';
 
@@ -83,7 +83,7 @@ export default function CollectionPoint() {
         setModalError('');
         try {
             if (editing) {
-                await updateCollectionPointData(editing.id, { name: form.name, capacityLitres: form.capacityLitres });
+                await updateCollectionPointData(editing.id, { name: form.name, capacityLitres: form.capacityLitres, userIds: selectedUsers.map(user => user.id) });
             } else {
                 await createCollectionPoint({ ...form, userIds: selectedUsers.map(user => user.id) });
             }
@@ -93,19 +93,6 @@ export default function CollectionPoint() {
             setModalError((err as Error).message);
             return false;
         } finally { setBusy(false); }
-    };
-
-    const changeAssignment = async (userId: string, assign: boolean) => {
-        if (!editing || busy) return;
-        setBusy(true);
-        try {
-            if (assign) await assignPointUser(editing.id, userId);
-            else await unassignPointUser(editing.id, userId);
-            setSelectedUsers(await getPointAssignments(editing.id));
-            await refresh();
-        } finally {
-            setBusy(false);
-        }
     };
 
     const remove = async (point: CollectionPoint) => {
@@ -146,17 +133,19 @@ export default function CollectionPoint() {
                 onChange={event => setForm(previous => ({ ...previous, capacityLitres: Number(event.target.value) }))} />
             {!editing && <FormInput id="collection-fill" label="Initial fill level (%)" required type="number" min={0} max={100} value={form.fillLevel}
                 onChange={event => setForm(previous => ({ ...previous, fillLevel: Number(event.target.value) }))} />}
-            {(creating || assignmentsLoaded) && <>
-                <FormSearch key={editing?.id ?? 'new'} id="collection-ptj-search" label="Search PTJ" singleOption={false}
-                    selectedOptions={selectedUsers.map(user => ({ id: user.id, label: user.email }))}
-                    searchFunction={searchPtjUsers}
-                    onAdd={option => editing ? changeAssignment(option.id, true) :
-                        setSelectedUsers(previous => [...previous, { id: option.id, email: option.label }])} />
-                <SelectedList id="collection-ptj-selected" label="Assigned PTJ users"
-                    selectedOptions={selectedUsers.map(user => ({ id: user.id, label: user.email }))}
-                    onRemove={option => editing ? changeAssignment(option.id, false) :
-                        setSelectedUsers(previous => previous.filter(user => user.id !== option.id))} />
-            </>}
+            <FormSearch key={editing?.id ?? 'new'} id="collection-ptj-search" label="Search PTJ" singleOption={false}
+                disabled={!assignmentsLoaded || busy}
+                placeholder="Search PTJ users" disabledMessage="Loading assigned PTJ users..."
+                loadingMessage="Loading PTJ users..." emptyMessage="No unselected PTJ users found."
+                addActionName="Add PTJ user"
+                selectedOptions={selectedUsers.map(user => ({ id: user.id, label: user.email }))}
+                searchFunction={searchPtjUsers}
+                onAdd={option => setSelectedUsers(previous => [...previous, { id: option.id, email: option.label }])} />
+            <SelectedList id="collection-ptj-selected" label="Assigned PTJ users"
+                loading={!assignmentsLoaded}
+                loadingMessage="Loading assigned PTJ users..." emptyMessage="No PTJ users selected."
+                selectedOptions={selectedUsers.map(user => ({ id: user.id, label: user.email }))}
+                onRemove={option => setSelectedUsers(previous => previous.filter(user => user.id !== option.id))} />
         </FormModal>}
     </div>;
 }

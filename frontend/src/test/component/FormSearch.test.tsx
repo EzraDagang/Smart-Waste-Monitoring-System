@@ -62,8 +62,19 @@ describe('FormSearch', () => {
         expect(screen.getByRole('heading', { name: 'Assigned PTJ users' })).toBeTruthy();
         expect(document.getElementById('selected-ptj')?.getAttribute('aria-labelledby')).toBe('selected-ptj-label');
         const button = screen.getByRole('button', { name: 'Remove ptj@example.com' });
-        expect(button.className).toContain('collection-remove-option');
+        expect(button.className).toContain('form-remove-option');
         fireEvent.click(button);
         await waitFor(() => expect(onRemove).toHaveBeenCalledWith({ id: '1', label: 'ptj@example.com' }));
+    });
+
+    it('uses generic defaults outside a PTJ context', async () => {
+        render(<NotificationProvider>
+            <FormSearch id="tags" label="Find tags" singleOption={false} selectedOptions={[]}
+                searchFunction={vi.fn().mockResolvedValue([])} onAdd={vi.fn()} />
+            <SelectedList id="tags-selected" label="Selected tags" selectedOptions={[]} onRemove={vi.fn()} />
+        </NotificationProvider>);
+        expect(screen.getByPlaceholderText('Search options')).toBeTruthy();
+        expect(screen.getByText('No options selected.')).toBeTruthy();
+        expect(await screen.findByText('No available options found.')).toBeTruthy();
     });
 });
