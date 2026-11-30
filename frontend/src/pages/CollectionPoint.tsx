@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ActionButton from '../components/ActionButton';
+import DataContainer from '../components/DataContainer';
 import FormInput from '../components/form/FormInput.tsx';
 import FormModal from '../components/form/FormModal.tsx';
 import FormSearch, { type FormSearchOption } from '../components/form/FormSearch.tsx';
@@ -113,8 +114,15 @@ export default function CollectionPoint() {
                     <td>{point.name}</td><td>{point.capacityLitres ?? '—'}</td>
                     <td><progress value={point.fillLevel} max={100} aria-label={`${point.name} fill level`} /> {point.fillLevel}%</td>
                     <td>{point.status}</td><td>{point.readyForCollection ? 'Ready' : point.notReadyReason ? `Not ready — ${point.notReadyReason}` : 'Not ready'}</td>
-                    {canManageAssignments && <td>{assignments.filter(item => String(item.collectionPointId) === point.id)
-                        .map(item => item.email).join(', ') || '—'}</td>}
+                    {canManageAssignments && <td>
+                        {assignments.filter(item => String(item.collectionPointId) === point.id).length ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '.4rem', alignItems: 'flex-start' }}>
+                                {assignments.filter(item => String(item.collectionPointId) === point.id).map(item => (
+                                    <DataContainer key={item.id}>{item.email}</DataContainer>
+                                ))}
+                            </div>
+                        ) : '—'}
+                    </td>}
                     <td><div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
                         <ActionButton size="small" actionName={`Edit ${point.name}`} action={() => openEdit(point)}>Edit</ActionButton>
                         <ActionButton actionType="reject" size="small" disabled={busy} actionName={`Delete ${point.name}`} action={() => remove(point)}
