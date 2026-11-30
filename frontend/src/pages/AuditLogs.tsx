@@ -9,6 +9,7 @@ import {
 } from "../types/AuditLog.ts";
 import type {Filter} from "../types/Filter.ts";
 import { useSessionStorageState } from '../hooks/useSessionStorageState';
+import DataContainer from '../components/DataContainer';
 
 const FILTERS_STORAGE_KEY = 'auditLogs.filters';
 
@@ -373,7 +374,11 @@ export const AuditLogs = () => {
                                             {log.actionType}
                                         </span>
                                     </td>
-                                    <td style={{ width: columnWidths['record_id'] || '200px', wordBreak: 'break-all' }}>{ids.map((id, index) => <div key={index}>{id}</div>)}</td>
+                                    <td style={{ width: columnWidths['record_id'] || '200px', wordBreak: 'break-all' }}>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '.4rem', alignItems: 'flex-start' }}>
+                                            {ids.map((id, index) => <DataContainer key={`${id}-${index}`}>{id}</DataContainer>)}
+                                        </div>
+                                    </td>
                                     <td style={{ width: columnWidths['old_data'] || '200px', wordBreak: 'break-all' }}>{formatData(log.oldData)}</td>
                                     <td style={{ width: columnWidths['new_data'] || '200px', wordBreak: 'break-all' }}>{formatData(log.newData)}</td>
                                     <td style={{ width: columnWidths['status'] || '200px', wordBreak: 'break-all' }}>
