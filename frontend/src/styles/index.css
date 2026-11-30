@@ -5,11 +5,18 @@
 /* --- Integrated Waste Management Dashboard Styles --- */
 .sidebar {
   width: 16rem;
+  flex: 0 0 16rem;
   background-color: var(--sidebar);
   border-right: 1px solid var(--sidebar-border);
   height: 100vh;
   display: flex;
   flex-direction: column;
+  transition: width 0.2s ease, flex-basis 0.2s ease;
+}
+
+.sidebar.sidebar--collapsed {
+  width: 4rem;
+  flex-basis: 4rem;
 }
 
 .sidebar-header {
@@ -21,8 +28,94 @@
   color: #065f46;
 }
 
+.sidebar-toggle {
+  margin-left: auto;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0.35rem;
+}
+
+.sidebar-toggle:hover {
+  background: var(--sidebar-accent, #e2e8f0);
+}
+
+.sidebar--collapsed .sidebar-header {
+  justify-content: center;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 1rem 0;
+}
+
+.sidebar--collapsed .sidebar-toggle {
+  margin: 0;
+}
+
 .sidebar-nav {
   padding: 0 10px;
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.sidebar--collapsed .sidebar-nav {
+  padding: 0 0.35rem;
+}
+
+.sidebar--collapsed .nav-button {
+  justify-content: center;
+  padding: 0.75rem 0;
+}
+
+.sidebar-footer {
+  padding: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.sidebar-user {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  color: var(--foreground);
+  margin-bottom: 0.5rem;
+}
+
+.sidebar-user-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar--collapsed .sidebar-footer {
+  padding: 0.35rem;
+}
+
+.sidebar--collapsed .sidebar-user {
+  justify-content: center;
+  padding: 0.75rem 0;
+}
+
+.sidebar :is(.nav-button, .sidebar-toggle):focus-visible {
+  outline: 2px solid var(--sidebar-primary, #065f46);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .sidebar:not(.sidebar--collapsed) {
+    width: min(16rem, 45vw);
+    flex-basis: min(16rem, 45vw);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
+  }
 }
 
 .nav-button {

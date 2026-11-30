@@ -1,25 +1,53 @@
+import { useState } from 'react';
 import {Link, useLocation, useNavigate} from 'react-router-dom';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import {
+    faBars, faChartLine, faClipboardCheck, faDatabase, faFileLines, faGauge,
+    faGlobe, faList, faRecycle, faRightFromBracket, faTruck, faUser,
+    faUsers, faWrench,
+} from '@fortawesome/free-solid-svg-icons';
 import { supabase } from '../config/supabaseClient';
 import { useAuth } from '../context/AuthContext';
 import {PERMISSIONS} from "../constants/permissions.ts";
+
+const SIDEBAR_STORAGE_KEY = 'sidebar.collapsed';
 
 export const Sidebar = () => {
     const location = useLocation();
     const navigate = useNavigate();
     const { user, permissions } = useAuth();
+    const [collapsed, setCollapsed] = useState(() => {
+        try {
+            return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true';
+        } catch {
+            return false;
+        }
+    });
+
+    const toggleCollapsed = () => {
+        setCollapsed(previous => {
+            const next = !previous;
+            try {
+                window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
+            } catch {
+                // The sidebar remains usable if storage is unavailable.
+            }
+            return next;
+        });
+    };
 
     const navItems = [
-        { name: 'Dashboard', path: '/', permission: PERMISSIONS.DASHBOARD },
-        { name: 'Data Submission', path: '/submit', permission: PERMISSIONS.DATA_SUBMISSION },
-        { name: 'Submission Review', path: '/approve', permission: PERMISSIONS.SUBMISSION_REVIEW },
-        { name: 'Data Management', path: '/data', permission: PERMISSIONS.DATA_MANAGEMENT },
-        { name: 'KPI Monitoring', path: '/kpi', permission: PERMISSIONS.KPI_MONITORING },
-        { name: 'Collection Points', path: '/collection', permission: PERMISSIONS.COLLECTION_POINT_MANAGEMENT },
-        { name: 'Collection Point Pickup', path: '/collection/pickup', permission: PERMISSIONS.COLLECTION_POINT_PICKUP },
-        { name: 'Update Collection Point', path: '/collection/update', permission: PERMISSIONS.UPDATE_COLLECTION_POINT},
-        { name: 'Public Transparency', path: '/transparency', permission: PERMISSIONS.PUBLIC_TRANSPARENCY },
-        { name: 'Account Settings', path: '/settings', permission: PERMISSIONS.ACCOUNTS_AND_ROLES },
-        { name: 'Audit Logs', path: '/audit-logs', permission: PERMISSIONS.AUDIT_LOGS },
+        { name: 'Dashboard', path: '/', permission: PERMISSIONS.DASHBOARD, icon: faGauge },
+        { name: 'Data Submission', path: '/submit', permission: PERMISSIONS.DATA_SUBMISSION, icon: faFileLines },
+        { name: 'Submission Review', path: '/approve', permission: PERMISSIONS.SUBMISSION_REVIEW, icon: faClipboardCheck },
+        { name: 'Data Management', path: '/data', permission: PERMISSIONS.DATA_MANAGEMENT, icon: faDatabase },
+        { name: 'KPI Monitoring', path: '/kpi', permission: PERMISSIONS.KPI_MONITORING, icon: faChartLine },
+        { name: 'Collection Points', path: '/collection', permission: PERMISSIONS.COLLECTION_POINT_MANAGEMENT, icon: faRecycle },
+        { name: 'Collection Point Pickup', path: '/collection/pickup', permission: PERMISSIONS.COLLECTION_POINT_PICKUP, icon: faTruck },
+        { name: 'Update Collection Point', path: '/collection/update', permission: PERMISSIONS.UPDATE_COLLECTION_POINT, icon: faWrench },
+        { name: 'Public Transparency', path: '/transparency', permission: PERMISSIONS.PUBLIC_TRANSPARENCY, icon: faGlobe },
+        { name: 'Account Settings', path: '/settings', permission: PERMISSIONS.ACCOUNTS_AND_ROLES, icon: faUsers },
+        { name: 'Audit Logs', path: '/audit-logs', permission: PERMISSIONS.AUDIT_LOGS, icon: faList },
     ];
 
     const filteredNavItems = navItems.filter(item => permissions.includes(item.permission));
@@ -36,12 +64,18 @@ export const Sidebar = () => {
     const userName = user?.user_metadata?.full_name || user?.email || 'User';
 
     return (
-        <aside className="sidebar">
+        <aside className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}`}>
             <div className="sidebar-header">
-                <span>♻️</span> UMZWC
+                <span aria-hidden="true">♻️</span>
+                {!collapsed && <span>UMZWC</span>}
+                <button type="button" className="sidebar-toggle" onClick={toggleCollapsed}
+                    aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed}
+                    title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+                    <FontAwesomeIcon icon={faBars} aria-hidden="true" />
+                </button>
             </div>
 
-            <nav className="sidebar-nav" style={{ flex: 1 }}>
+            <nav className="sidebar-nav" aria-label="Main navigation">
                 {filteredNavItems.map((item) => {
                     const isActive = location.pathname === item.path;
                     return (
@@ -49,34 +83,32 @@ export const Sidebar = () => {
                             key={item.path}
                             to={item.path}
                             className={`nav-button ${isActive ? 'active' : ''}`}
+                            aria-label={collapsed ? item.name : undefined}
+                            aria-current={isActive ? 'page' : undefined}
+                            title={collapsed ? item.name : undefined}
                         >
-                            {item.name}
+                            <FontAwesomeIcon icon={item.icon} aria-hidden="true" />
+                            {!collapsed && <span>{item.name}</span>}
                         </Link>
                     );
                 })}
             </nav>
 
-            <div style={{ padding: '10px', borderTop: '1px solid var(--border)' }}>
-                <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.75rem',
-                    padding: '0.75rem 1rem',
-                    fontSize: '0.875rem',
-                    color: 'var(--foreground)',
-                    marginBottom: '0.5rem'
-                }}>
-                    <span>👤</span>
-                    <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {userName}
-                    </span>
+            <div className="sidebar-footer">
+                <div className="sidebar-user" title={collapsed ? userName : undefined} aria-label={collapsed ? userName : undefined}>
+                    <FontAwesomeIcon icon={faUser} aria-hidden="true" />
+                    {!collapsed && <span className="sidebar-user-name">{userName}</span>}
                 </div>
                 <button
+                    type="button"
                     onClick={handleLogout}
                     className="nav-button"
-                    style={{ color: '#dc2626', width: '100%', justifyContent: 'flex-start' }}
+                    style={{ color: '#dc2626' }}
+                    aria-label={collapsed ? 'Logout' : undefined}
+                    title={collapsed ? 'Logout' : undefined}
                 >
-                    Logout
+                    <FontAwesomeIcon icon={faRightFromBracket} aria-hidden="true" />
+                    {!collapsed && <span>Logout</span>}
                 </button>
             </div>
         </aside>
