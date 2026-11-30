@@ -1,33 +1,28 @@
 import {Link, useLocation, useNavigate} from 'react-router-dom';
 import { supabase } from '../config/supabaseClient';
 import { useAuth } from '../context/AuthContext';
+import {PERMISSIONS} from "../constants/permissions.ts";
 
 export const Sidebar = () => {
     const location = useLocation();
     const navigate = useNavigate();
-    const { user, role, permissions } = useAuth();
+    const { user, permissions } = useAuth();
 
     const navItems = [
-        { name: 'Dashboard', path: '/', permission: 'Dashboard' },
-        { name: 'Data Submission', path: '/submit', permission: 'Data Submission' },
-        { name: 'Submission Review', path: '/approve', permission: 'Submission Review' },
-        { name: 'Data Management', path: '/data', permission: 'Data Management' },
-        { name: 'KPI Monitoring', path: '/kpi', permission: 'Dashboard' },
-        { name: 'Collection Points', path: '/collection', permission: 'Collection' },
-        { name: 'Collection Point Pickup', path: '/collection/pickup', permission: 'Collection' },
-        { name: 'Update Collection Point', path: '/collection/update', permission: 'Collection' },
-        { name: 'Public Transparency', path: '/transparency', permission: 'Public Transparency' },
-        { name: 'Account Settings', path: '/settings', permission: 'Accounts & Roles' },
-        { name: 'Audit Logs', path: '/audit-logs', permission: 'Audit Logs' },
+        { name: 'Dashboard', path: '/', permission: PERMISSIONS.DASHBOARD },
+        { name: 'Data Submission', path: '/submit', permission: PERMISSIONS.DATA_SUBMISSION },
+        { name: 'Submission Review', path: '/approve', permission: PERMISSIONS.SUBMISSION_REVIEW },
+        { name: 'Data Management', path: '/data', permission: PERMISSIONS.DATA_MANAGEMENT },
+        { name: 'KPI Monitoring', path: '/kpi', permission: PERMISSIONS.KPI_MONITORING },
+        { name: 'Collection Points', path: '/collection', permission: PERMISSIONS.COLLECTION_POINT_MANAGEMENT },
+        { name: 'Collection Point Pickup', path: '/collection/pickup', permission: PERMISSIONS.COLLECTION_POINT_PICKUP },
+        { name: 'Update Collection Point', path: '/collection/update', permission: PERMISSIONS.UPDATE_COLLECTION_POINT},
+        { name: 'Public Transparency', path: '/transparency', permission: PERMISSIONS.PUBLIC_TRANSPARENCY },
+        { name: 'Account Settings', path: '/settings', permission: PERMISSIONS.ACCOUNTS_AND_ROLES },
+        { name: 'Audit Logs', path: '/audit-logs', permission: PERMISSIONS.AUDIT_LOGS },
     ];
 
-    const filteredNavItems = navItems.filter(item => {
-        if (item.path === '/collection') return role === 'super_admin';
-        if (item.path === '/collection/pickup') return role === 'super_admin' || role === 'truck_driver';
-        if (item.path === '/collection/update') return role === 'ptj' || role === 'admin' || role === 'super_admin';
-        return permissions.includes(item.permission) &&
-            (item.path !== '/kpi' || role === 'admin' || role === 'super_admin');
-    });
+    const filteredNavItems = navItems.filter(item => permissions.includes(item.permission));
 
     const handleLogout = async () => {
         const { error } = await supabase.auth.signOut();

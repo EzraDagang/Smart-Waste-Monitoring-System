@@ -1,6 +1,7 @@
 import React, {createContext, useContext, useEffect, useState} from 'react';
 import type {User} from '@supabase/supabase-js';
 import {supabase} from '../config/supabaseClient'; // Ensure your path is correct
+import { DEFAULT_ROLE_PERMISSIONS } from '../constants/permissions.ts';
 
 // Define the shape of our global state
 interface AuthContextType {
@@ -60,12 +61,7 @@ export const AuthProvider= ({children} : AuthProviderProps) => {
             }
 
             // Fallbacks if config fails
-            const fallbacks: Record<string, string[]> = {
-                'super_admin': ['Dashboard', 'Data Submission', 'Submission Review', 'Data Management', 'Audit Logs', 'Public Transparency', 'Accounts & Roles'],
-                'admin': ['Dashboard', 'Submission Review', 'Data Management', 'Audit Logs', 'Public Transparency'],
-                'ptj': ['Data Submission']
-            };
-            return fallbacks[roleValue] || [];
+            return DEFAULT_ROLE_PERMISSIONS[roleValue] || [];
         };
 
         const initializeAuth = async (authUser: User) => {

@@ -10,16 +10,17 @@ import { DataSubmission } from '../pages/DataSubmission.tsx';
 import { SubmissionList } from '../pages/SubmissionList';
 import { SubmissionDetails } from '../pages/SubmissionDetails';
 import { SubmissionView } from '../pages/SubmissionView';
-import DataManagement from '../pages/DataManagement';
 import { AuditLogs } from '../pages/AuditLogs';
 import { ManageAccounts } from '../pages/ManageAccounts';
 import Login from '../pages/Login';
 import ForgotPassword from '../pages/ForgotPassword';
 import ResetPassword from '../pages/ResetPassword';
-import KpiMonitoring from '../pages/KpiMonitoring.tsx';
+import DataManagement from "../pages/DataManagement.tsx";
+import KpiMonitoring from '../pages/KpiMonitoring';
 import CollectionPoint from '../pages/CollectionPoint';
 import CollectionPointPickup from '../pages/CollectionPointPickup';
 import UpdateCollectionLevel from '../pages/UpdateCollectionLevel';
+import { PERMISSIONS } from '../constants/permissions';
 
 const AppRoutes = () => {
     const { user, role, isLoading, requiresPasswordChange } = useAuth();
@@ -83,14 +84,14 @@ const AppRoutes = () => {
 
             {/* Authenticated Layout Wrapper */}
             <Route element={<MainLayout headerTitle={getTitle()} />}>
-                
+
                 {/* DASHBOARD ACCESS */}
-                <Route element={<ProtectedRoute requiredPermission="Dashboard" />}>
-                    <Route path="/" element={<Dashboard />} />
+                <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.DASHBOARD} />}>
+                    {role !== 'ptj' && <Route path="/" element={<Dashboard />} />}
                 </Route>
 
                 {/* DATA SUBMISSION ACCESS */}
-                <Route element={<ProtectedRoute requiredPermission="Data Submission" />}>
+                <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.DATA_SUBMISSION} />}>
                     <Route path="/submit" element={<DataSubmission />} />
                     <Route path="/view/:id" element={<SubmissionView />} />
                     <Route path="/view/batch/:batchId" element={<SubmissionView />} />
@@ -99,39 +100,46 @@ const AppRoutes = () => {
                 </Route>
 
                 {/* SUBMISSION REVIEW ACCESS */}
-                <Route element={<ProtectedRoute requiredPermission="Submission Review" />}>
+                <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.SUBMISSION_REVIEW} />}>
                     <Route path="/approve" element={<SubmissionList />} />
                     <Route path="/approve/:id" element={<SubmissionDetails />} />
                     <Route path="/approve/batch/:batchId" element={<SubmissionDetails />} />
                 </Route>
 
                 {/* DATA MANAGEMENT ACCESS */}
-                <Route element={<ProtectedRoute requiredPermission="Dashboard" />}>
-                    <Route path="/kpi" element={role === 'admin' || role === 'super_admin' ? <KpiMonitoring /> : <Navigate to="/unauthorized" replace />} />
-                </Route>
-
-                <Route element={<ProtectedRoute requiredPermission="Data Management" />}>
+                <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.DATA_MANAGEMENT} />}>
                     <Route path="/data" element={<DataManagement />} />
                 </Route>
 
-                {/* Collection pages use explicit roles because no Collection permission exists yet. */}
-                <Route path="/collection" element={!user ? <Navigate to="/login" replace /> : role === 'super_admin' ? <CollectionPoint /> : <Navigate to="/unauthorized" replace />} />
-                <Route path="/collection/pickup" element={!user ? <Navigate to="/login" replace /> : ['super_admin', 'truck_driver'].includes(role ?? '') ? <CollectionPointPickup /> : <Navigate to="/unauthorized" replace />} />
-                <Route path="/collection/update" element={!user ? <Navigate to="/login" replace /> : ['ptj', 'admin', 'super_admin'].includes(role ?? '') ? <UpdateCollectionLevel /> : <Navigate to="/unauthorized" replace />} />
-
                 {/* AUDIT LOGS ACCESS */}
-                <Route element={<ProtectedRoute requiredPermission="Audit Logs" />}>
+                <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.AUDIT_LOGS} />}>
                     <Route path="/audit-logs" element={<AuditLogs />} />
                 </Route>
 
                 {/* PUBLIC TRANSPARENCY ACCESS */}
-                <Route element={<ProtectedRoute requiredPermission="Public Transparency" />}>
+                <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.PUBLIC_TRANSPARENCY} />}>
                     <Route path="/transparency" element={<PublicTransparency />} />
                 </Route>
 
                 {/* ACCOUNTS & ROLES ACCESS */}
-                <Route element={<ProtectedRoute requiredPermission="Accounts & Roles" />}>
+                <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.ACCOUNTS_AND_ROLES} />}>
                     <Route path="/settings" element={<ManageAccounts />} />
+                </Route>
+
+                <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.KPI_MONITORING} />}>
+                    <Route path="/kpi" element={<KpiMonitoring />} />
+                </Route>
+
+                <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.COLLECTION_POINT_MANAGEMENT} />}>
+                    <Route path="/collection" element={<CollectionPoint />} />
+                </Route>
+
+                <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.COLLECTION_POINT_PICKUP} />}>
+                    <Route path="/collection/pickup" element={<CollectionPointPickup />} />
+                </Route>
+
+                <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.UPDATE_COLLECTION_POINT} />}>
+                    <Route path="/collection/update" element={<UpdateCollectionLevel />} />
                 </Route>
 
                 <Route path="/unauthorized" element={<div>You do not have permission to view this page.</div>} />

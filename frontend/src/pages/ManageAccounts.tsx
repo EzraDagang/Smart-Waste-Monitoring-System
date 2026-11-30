@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import * as userApiService from '../services/userService';
 import * as configService from '../services/configService';
 import { useNotification } from '../context/NotificationContext';
+import { AVAILABLE_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS } from '../constants/permissions.ts';
 
 export const ManageAccounts: React.FC = () => {
     const { showToast, showModal } = useNotification();
@@ -14,9 +15,9 @@ export const ManageAccounts: React.FC = () => {
     // Data State
     const [accounts, setAccounts] = useState<any[]>([]);
     const [rolesData, setRolesData] = useState<any[]>([
-        { name: 'Super Admin', value: 'super_admin', permissions: ['Dashboard', 'Data Submission', 'Submission Review', 'Data Management', 'Audit Logs', 'Public Transparency', 'Accounts & Roles'] },
-        { name: 'Admin', value: 'admin', permissions: ['Dashboard', 'Submission Review', 'Data Management', 'Audit Logs', 'Public Transparency'] },
-        { name: 'PTJ', value: 'ptj', permissions: ['Data Submission'] }
+        { name: 'Super Admin', value: 'super_admin', permissions: [...DEFAULT_ROLE_PERMISSIONS.super_admin] },
+        { name: 'Admin', value: 'admin', permissions: [...DEFAULT_ROLE_PERMISSIONS.admin] },
+        { name: 'PTJ', value: 'ptj', permissions: [...DEFAULT_ROLE_PERMISSIONS.ptj] }
     ]);
 
     // State for Permissions (Roles Tab)
@@ -32,17 +33,6 @@ export const ManageAccounts: React.FC = () => {
     // State for Managing Existing Account
     const [isManageAccountOpen, setIsManageAccountOpen] = useState(false);
     const [selectedAccount, setSelectedAccount] = useState<any>(null);
-
-    // Available permissions to choose from
-    const availablePermissions = [
-        'Dashboard',
-        'Data Submission',
-        'Submission Review',
-        'Data Management',
-        'Audit Logs',
-        'Public Transparency',
-        'Accounts & Roles'
-    ];
 
     const fetchPermissions = useCallback(async () => {
         try {
@@ -463,7 +453,7 @@ export const ManageAccounts: React.FC = () => {
                                 Select the pages and features this role can access:
                             </p>
                             <ul style={{ listStyle: 'none', padding: 0 }}>
-                                {availablePermissions.map(perm => {
+                                {AVAILABLE_PERMISSIONS.map(perm => {
                                     const role = rolesData.find(r => r.name === selectedRoleForPerms);
                                     const isChecked = role?.permissions.includes(perm);
                                     return (
