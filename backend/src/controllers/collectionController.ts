@@ -27,8 +27,14 @@ export const getAll = async (req: Request, res: Response, next: NextFunction) =>
     } catch (error) { next(error); }
 };
 
-export const mine = async (_req: Request, res: Response, next: NextFunction) => {
-    try { res.json(await collectionService.getAll()); } catch (error) { next(error); }
+export const mine = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        if (!req.user || !['ptj', 'super_admin'].includes(req.userRole ?? ''))
+            throw new ApplicationError('PERMISSION_ERROR', 'Permission error occurred.', 403);
+        res.json(req.userRole === 'super_admin'
+            ? await collectionService.getAll()
+            : await collectionService.getAssigned(req.user.id));
+    } catch (error) { next(error); }
 };
 
 export const create = async (req: Request, res: Response, next: NextFunction) => {

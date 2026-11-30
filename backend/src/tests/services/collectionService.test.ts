@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import collectionService from '../services/collectionService.js';
-import collectionRepository from '../repository/collectionRepository.js';
-import userRolesRepository from '../repository/userRolesRepository.js';
+import collectionService from '../../services/collectionService.js';
+import collectionRepository from '../../repository/collectionRepository.js';
+import userRolesRepository from '../../repository/userRolesRepository.js';
+import userCollectionPointRepository from '../../repository/userCollectionPointRepository.js';
 
 vi.mock('../repository/collectionRepository.js', () => ({
     default: {
@@ -17,6 +18,9 @@ vi.mock('../repository/collectionRepository.js', () => ({
 }));
 vi.mock('../repository/userRolesRepository.js', () => ({
     default: { searchPtjUsers: vi.fn() },
+}));
+vi.mock('../repository/userCollectionPointRepository.js', () => ({
+    default: { getAssignedPoints: vi.fn(), getAllAssignments: vi.fn() },
 }));
 
 const row = (overrides: Record<string, unknown> = {}) => ({
@@ -57,12 +61,21 @@ describe('collection service with repository', () => {
     });
 
     it('lists assigned users for the collection points table', async () => {
-        vi.mocked(collectionRepository.getAllAssignments).mockResolvedValue([
+        vi.mocked(userCollectionPointRepository.getAllAssignments).mockResolvedValue([
             { collectionPointId: 1, id: 'ptj-id', email: 'ptj@example.com' },
         ]);
         expect(await collectionService.getAllAssignments()).toEqual([
             { collectionPointId: 1, id: 'ptj-id', email: 'ptj@example.com' },
         ]);
+    });
+
+    it('maps only points assigned to the requesting user', async () => {
+        vi.mocked(userCollectionPointRepository.getAssignedPoints).mockResolvedValue([
+            { collection_point: row() } as never,
+        ]);
+        expect(await collectionService.getAssigned('ptj-id')).toMatchObject([{ id: '1', status: 'High' }]);
+        expect(userCollectionPointRepository.getAssignedPoints).toHaveBeenCalledWith('ptj-id');
+        expect(collectionRepository.getAll).not.toHaveBeenCalled();
     });
 
     it('requests all PTJs when the search query is empty', async () => {

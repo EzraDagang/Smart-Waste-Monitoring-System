@@ -1,7 +1,8 @@
 import { and, eq, gt, inArray } from 'drizzle-orm';
 import { db } from '../config/databaseConnection.js';
-import { collectionPoint, collectionPointUsers, userRoles } from '../db/schema.js';
+import { collectionPoint, userRoles } from '../db/schema.js';
 import { ApplicationError } from '../utils/applicationError.js';
+import userCollectionPointRepository from './userCollectionPointRepository.js';
 
 const numericId = (id: string) => {
     const value = Number(id);
@@ -27,16 +28,14 @@ class CollectionRepository {
             const [point] = await transaction.insert(collectionPoint).values({
                 name: input.name, capacityLitres: String(input.capacityLitres), fillLevel: String(input.fillLevel),
             }).returning();
-            if (input.userIds!.length) await transaction.insert(collectionPointUsers).values(
-                input.userIds!.map(userId => ({ collectionPointId: point!.id, userId })),
-            );
+            await userCollectionPointRepository.insertForPoint(transaction, point!.id, input.userIds!);
             return point!;
         });
     }
 
     async remove(id: string) {
         return db.transaction(async transaction => {
-            await transaction.delete(collectionPointUsers).where(eq(collectionPointUsers.collectionPointId, numericId(id)));
+            await userCollectionPointRepository.removeForPoint(transaction, numericId(id));
             return transaction.delete(collectionPoint).where(eq(collectionPoint.id, numericId(id))).returning();
         });
     }
@@ -50,19 +49,7 @@ class CollectionRepository {
                     ...(input.capacityLitres !== undefined && { capacityLitres: String(input.capacityLitres) }),
                 }).where(eq(collectionPoint.id, numericId(id))).returning();
                 if (!point) return undefined;
-                const existing = await transaction.select({ userId: collectionPointUsers.userId })
-                    .from(collectionPointUsers).where(eq(collectionPointUsers.collectionPointId, point.id));
-                const existingIds = new Set(existing.map(row => row.userId));
-                const desiredIds = new Set(input.userIds!);
-                const removed = existing.filter(row => !desiredIds.has(row.userId)).map(row => row.userId);
-                const added = input.userIds!.filter(userId => !existingIds.has(userId));
-                if (removed.length) await transaction.delete(collectionPointUsers).where(and(
-                    eq(collectionPointUsers.collectionPointId, point.id),
-                    inArray(collectionPointUsers.userId, removed),
-                ));
-                if (added.length) await transaction.insert(collectionPointUsers).values(
-                    added.map(userId => ({ collectionPointId: point.id, userId })),
-                );
+                await userCollectionPointRepository.replaceForPoint(transaction, point.id, input.userIds!);
                 return point;
             });
         }
@@ -109,41 +96,18 @@ class CollectionRepository {
         return point;
     }
 
-    getAssignments(pointId: string) {
-        return db.select({ id: userRoles.id, email: userRoles.email })
-            .from(collectionPointUsers)
-            .innerJoin(userRoles, eq(collectionPointUsers.userId, userRoles.id))
-            .where(eq(collectionPointUsers.collectionPointId, numericId(pointId)));
-    }
-
-    getAllAssignments() {
-        return db.select({
-            collectionPointId: collectionPointUsers.collectionPointId,
-            id: userRoles.id,
-            email: userRoles.email,
-        }).from(collectionPointUsers)
-            .innerJoin(userRoles, eq(collectionPointUsers.userId, userRoles.id));
-    }
-
     async assignUser(pointId: string, userId: string) {
         const [user] = await db.select({ id: userRoles.id, email: userRoles.email })
             .from(userRoles).where(and(eq(userRoles.id, userId), eq(userRoles.role, 'ptj')));
         if (!user) return null;
-        const [existing] = await db.select({ userId: collectionPointUsers.userId })
-            .from(collectionPointUsers).where(and(
-                eq(collectionPointUsers.collectionPointId, numericId(pointId)),
-                eq(collectionPointUsers.userId, userId),
-            ));
+        const [existing] = await userCollectionPointRepository.findAssignment(numericId(pointId), userId);
         if (existing) return { user, duplicate: true };
-        await db.insert(collectionPointUsers).values({ collectionPointId: numericId(pointId), userId });
+        await userCollectionPointRepository.assign(numericId(pointId), userId);
         return { user, duplicate: false };
     }
 
     async unassignUser(pointId: string, userId: string) {
-        return db.delete(collectionPointUsers).where(and(
-            eq(collectionPointUsers.collectionPointId, numericId(pointId)),
-            eq(collectionPointUsers.userId, userId),
-        )).returning();
+        return userCollectionPointRepository.unassign(numericId(pointId), userId);
     }
 }
 

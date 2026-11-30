@@ -1,5 +1,6 @@
 import collectionRepository from '../repository/collectionRepository.js';
 import userRolesRepository from '../repository/userRolesRepository.js';
+import userCollectionPointRepository from '../repository/userCollectionPointRepository.js';
 import { ApplicationError } from '../utils/applicationError.js';
 import { LogLevels, logService } from '../utils/logger.js';
 
@@ -54,6 +55,16 @@ class CollectionService {
             return result;
         } catch (error) {
             logFailure('getAll', error);
+            throw error;
+        }
+    }
+
+    async getAssigned(userId: string) {
+        try {
+            const rows = await userCollectionPointRepository.getAssignedPoints(userId);
+            return rows.map(row => toPoint(row.collection_point));
+        } catch (error) {
+            logFailure('getAssigned', error);
             throw error;
         }
     }
@@ -132,11 +143,11 @@ class CollectionService {
 
     async getAssignments(id: string) {
         if (!await collectionRepository.findById(id)) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
-        return collectionRepository.getAssignments(id);
+        return userCollectionPointRepository.getAssignments(Number(id));
     }
 
     async getAllAssignments() {
-        return collectionRepository.getAllAssignments();
+        return userCollectionPointRepository.getAllAssignments();
     }
 
     async assignUser(id: string, userId: string) {

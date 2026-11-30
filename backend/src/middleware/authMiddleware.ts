@@ -1,56 +1,20 @@
 import type { Request, Response, NextFunction } from 'express';
 import { supabaseClient } from '../config/databaseConnection.js';
+import { ApplicationError } from '../utils/applicationError.js';
+import { LogLevels, logService } from '../utils/logger.js';
 
-export const isAdmin = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+const allowRoles = (roles: string[], forbiddenMessage = 'Permission error occurred.') =>
+    async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
     try {
         const authHeader = req.headers.authorization;
         if (!authHeader) {
-            res.status(401).json({ error: 'No authorization header provided' });
-            return;
+            throw new ApplicationError('UNAUTHORIZED', 'No authorization header provided', 401);
         }
 
         const token = authHeader.split(' ')[1];
         const { data: { user }, error } = await supabaseClient.auth.getUser(token);
-
         if (error || !user) {
-            res.status(401).json({ error: 'Invalid or expired token' });
-            return;
-        }
-
-        // Fetch role from user_roles table
-        const { data, error: roleError } = await supabaseClient
-            .from('user_roles')
-            .select('role')
-            .eq('id', user.id)
-            .single();
-
-        if (roleError || !data || data.role !== 'super_admin') {
-            res.status(403).json({ error: 'Forbidden: Super Admin access required' });
-            return;
-        }
-
-        // Pass user info to the next middleware/controller
-        (req as any).user = user;
-        next();
-    } catch (error: any) {
-        res.status(500).json({ error: error.message });
-    }
-};
-
-export const isStaff = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-        const authHeader = req.headers.authorization;
-        if (!authHeader) {
-            res.status(401).json({ error: 'No authorization header provided' });
-            return;
-        }
-
-        const token = authHeader.split(' ')[1];
-        const { data: { user }, error } = await supabaseClient.auth.getUser(token);
-
-        if (error || !user) {
-            res.status(401).json({ error: 'Invalid or expired token' });
-            return;
+            throw new ApplicationError('UNAUTHORIZED', 'Invalid or expired token', 401);
         }
 
         const { data, error: roleError } = await supabaseClient
@@ -59,14 +23,20 @@ export const isStaff = async (req: Request, res: Response, next: NextFunction): 
             .eq('id', user.id)
             .single();
 
-        if (roleError || !data || !['admin', 'super_admin'].includes(data.role)) {
-            res.status(403).json({ error: 'Forbidden: Staff access required' });
-            return;
+        if (roleError || !data || !roles.includes(data.role)) {
+            logService('AuthMiddleware', 'allowRoles', LogLevels.ERROR, `Permission denied for user ${user.id}`);
+            throw new ApplicationError('PERMISSION_ERROR', forbiddenMessage, 403);
         }
 
-        (req as any).user = user;
+        req.user = user;
+        req.userRole = data.role;
         next();
-    } catch (error: any) {
-        res.status(500).json({ error: error.message });
+    } catch (error) {
+        next(error);
     }
 };
+
+export const isPTJ = allowRoles(['ptj', 'super_admin'], "Forbidden: PTJ access required");
+export const isTruckDriver = allowRoles(['truck_driver', 'super_admin'], "Forbidden: Truck Driver access required");
+export const isAdmin = allowRoles(['super_admin'], 'Forbidden: Super Admin access required');
+export const isStaff = allowRoles(['admin', 'super_admin'], 'Forbidden: Staff access required');

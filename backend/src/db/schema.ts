@@ -242,7 +242,7 @@ export const collectionPoint = pgTable('collection_point', {
   notReadyReason: text('not_ready_reason'),
 });
 
-export const collectionPointUsers = pgTable('user_collection_point', {
+export const userCollectionPoint = pgTable('user_collection_point', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   userId: uuid('user_id').notNull().references(() => userRoles.id),
   collectionPointId: bigint('collection_point_id', { mode: 'number' })
