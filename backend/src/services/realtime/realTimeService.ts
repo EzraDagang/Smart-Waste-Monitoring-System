@@ -1,7 +1,7 @@
 import {sseService} from "./SSEService.js";
-import {supabaseClient} from "../config/databaseConnection.js";
-import {realtimeSubscriptions} from "../config/realtimeSubscriptions.js";
-import {LogLevels, logService} from "../utils/logger.js";
+import {supabaseClient} from "../../config/databaseConnection.js";
+import {realtimeSubscriptions} from "../../config/realtimeSubscriptions.js";
+import {LogLevels, logService} from "../../utils/logger.js";
 
 
 export class RealtimeService {

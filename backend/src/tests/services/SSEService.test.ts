@@ -6,7 +6,7 @@ vi.mock('../../utils/logger.js', () => ({
     LogLevels: { DEBUG: 'DEBUG', INFO: 'INFO', WARN: 'WARN', ERROR: 'ERROR' },
 }));
 
-import { SSEService, sseService } from '../../services/SSEService.js';
+import { SSEService, sseService } from '../../services/realtime/SSEService.js';
 import { logService } from '../../utils/logger.js';
 
 function response() {
@@ -29,7 +29,7 @@ describe('SSEService', () => {
     it('TC-10: Repeated getInstance calls schedule only one heartbeat timer', async () => {
         vi.resetModules();
         const interval = vi.spyOn(globalThis, 'setInterval');
-        const { SSEService: FreshService } = await import('../../services/SSEService.js');
+        const { SSEService: FreshService } = await import('../../services/realtime/SSEService.js');
         FreshService.getInstance();
         FreshService.getInstance();
         expect(interval).toHaveBeenCalledExactlyOnceWith(expect.any(Function), 30000);
@@ -172,7 +172,7 @@ describe('SSEService', () => {
 
     it('TC-08: A newly initialized singleton schedules heartbeats every 30 seconds', async () => {
         vi.resetModules();
-        const { SSEService: FreshService } = await import('../../services/SSEService.js');
+        const { SSEService: FreshService } = await import('../../services/realtime/SSEService.js');
         const service = FreshService.getInstance();
         const res = response();
         const id = service.addClient('timed', res as unknown as Response);

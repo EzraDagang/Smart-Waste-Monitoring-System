@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { RealtimeService } from '../../services/realTimeService.js';
+import { RealtimeService } from '../../services/realtime/realTimeService.js';
 import { realtimeSubscriptions } from '../../config/realtimeSubscriptions.js';
 import { supabaseClient } from '../../config/databaseConnection.js';
-import { sseService } from '../../services/SSEService.js';
+import { sseService } from '../../services/realtime/SSEService.js';
 import { logService } from '../../utils/logger.js';
 
 vi.mock('../../config/databaseConnection.js', () => ({ supabaseClient: { channel: vi.fn() } }));

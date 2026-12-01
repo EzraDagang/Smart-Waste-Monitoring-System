@@ -1,6 +1,6 @@
 import type {NextFunction, Request, Response} from 'express';
 import configServices from '../services/configService.js';
-import {sseService} from "../services/SSEService.js";
+import {sseService} from "../services/realtime/SSEService.js";
 import {getSubsById, SubscriptionId} from "../config/realtimeSubscriptions.js";
 
 export const getConfigByKey = async (req: Request, res: Response, next: NextFunction) => {
