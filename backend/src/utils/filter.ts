@@ -14,7 +14,7 @@ export type FilterOptions = {
 };
 
 // Default lists used when options are omitted
-const DEFAULT_EXACT_FIELDS = ['id'];
+const DEFAULT_EXACT_FIELDS = ['id', "collection_point_id"];
 
 /**
  * Robust, adaptable filter builder for Supabase queries.

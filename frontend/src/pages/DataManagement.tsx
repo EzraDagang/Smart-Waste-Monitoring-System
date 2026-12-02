@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import FormInput from '../components/form/FormInput.tsx';
 import FormDropdown from '../components/form/FormDropdown.tsx';
+import FilterDropdown from '../components/filter/FilterDropdown.tsx';
 import FormModal from '../components/form/FormModal.tsx';
 import {addData, deleteData, deleteMultipleData, getAllData, updateData, addColumn, deleteColumn} from '../services/dataManagementService.ts';
 import {toggleFormConfig} from '../services/configService.ts';
@@ -374,6 +375,7 @@ const DataManagement = () => {
         )
     }
 
+
     const mainCollectionPointOptions = () => {
         return (
             <>
@@ -582,14 +584,19 @@ const DataManagement = () => {
 
         if (field.key === 'main_disposal_method') {
             return (
-                <select
+                <FormDropdown
                     id={`insert-${field.key}`}
+                    label={`${field.label}${field.unit ? ` (${field.unit})` : ''}`}
                     value={displayValue}
                     onChange={(e) => onChange(e.target.value)}
-                    className="form-input"
-                >
-                    {mainDisposalAreaOptions()}
-                </select>
+                    options={[
+                        { value: '', label: 'Select Method' },
+                        { value: 'Composting', label: 'Composting' },
+                        { value: 'Anaerobic Digestion', label: 'Anaerobic Digestion' },
+                        { value: 'Recycling', label: 'Recycling' },
+                        { value: 'Landfill', label: 'Landfill' },
+                    ]}
+                />
             );
         }
 
@@ -604,6 +611,18 @@ const DataManagement = () => {
                     {mainCollectionAreaOptions()}
                 </select>
             );
+        }
+
+        if (field.key === 'collection_point_id'){
+            return (
+                <FormDropdown
+                    id={`insert-${field.key}`}
+                    label={`${field.label}${field.unit ? ` (${field.unit})` : ''}`}
+                    value={displayValue}
+                    onChange={(e) => onChange(e.target.value)}
+                    options={CollectionPointUtil.getDropdownList(collectionPoints.allPoints)}
+                />
+            )
         }
 
         if (field.type === 'boolean') {
@@ -663,11 +682,8 @@ const DataManagement = () => {
                         {fieldConfigs
                             .filter((c) => c.isPublic)
                             .map((field) => (
-                                field.key === 'main_disposal_method' || field.key === 'main_collection_area' || field.type === 'boolean'
+                                field.key === 'main_collection_area' || field.type === 'boolean'
                                 ? <div key={field.key} className="form-group">
-                                    <label htmlFor={`insert-${field.key}`} className="form-label" style={{ color: '#000000' }}>
-                                        {field.label}{field.unit ? ` (${field.unit})` : ''}
-                                    </label>
                                     {renderInsertFormField(
                                         field,
                                         newRowData[field.key],
@@ -934,6 +950,14 @@ const DataManagement = () => {
                                         <select value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle}>
                                             {mainDisposalAreaOptions()}
                                         </select>
+
+                                    ) : filter.field === "collection_point_id" ? (
+                                        <FilterDropdown
+                                            value={filter.value}
+                                            onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                            style={inputStyle}
+                                            options={CollectionPointUtil.getDropdownList(collectionPoints.allPoints)}
+                                        />
                                     ) : (
                                         <input
                                             type={formattedFieldType === 'date' ? 'date' : formattedFieldType === 'number' ? 'number' : 'text'}
