@@ -13,6 +13,7 @@ export type CollectionPoint = {
     status: FillStatus;
     readyForCollection: boolean;
     notReadyReason: string | null;
+    isActive: boolean
 };
 
 export type NewPoint = { name: string; capacityLitres: number; fillLevel: number; userIds?: string[] };
@@ -31,6 +32,7 @@ const toPoint = (row: NonNullable<Row>): CollectionPoint => {
         status: statusFor(fillLevel),
         readyForCollection: row.readyForCollection,
         notReadyReason: row.notReadyReason,
+        isActive: row.isActive,
     };
 };
 const log = (method: string, message: string) => logService('CollectionService', method, LogLevels.INFO, message);

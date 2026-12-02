@@ -1,11 +1,11 @@
 import { Router } from 'express';
-import { isAdmin, isStaff, isPTJ } from '../middleware/authMiddleware.js';
+import { isAdmin, isPTJ } from '../middleware/authMiddleware.js';
 import * as controller from '../controllers/collectionController.js';
 
 const router = Router();
 
 
-router.get('/', isAdmin, controller.getAll);
+router.get('/', controller.getAll);
 router.get('/mine', isPTJ, controller.mine);
 router.get('/assignable-users', isAdmin, controller.searchAssignableUsers);
 router.get('/assignments', isAdmin, controller.getAllAssignments);

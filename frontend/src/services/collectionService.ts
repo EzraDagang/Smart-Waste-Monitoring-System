@@ -9,6 +9,8 @@ export type CollectionPoint = {
     status: FillStatus;
     readyForCollection: boolean;
     notReadyReason: string | null;
+    isActive: boolean;
+    label: string;
 };
 export type NewCollectionPoint = { name: string; capacityLitres: number; fillLevel: number; userIds?: string[] };
 export type AssignableUser = { id: string; email: string };

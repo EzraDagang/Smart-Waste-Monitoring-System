@@ -8,11 +8,12 @@ import {useNotification} from '../context/NotificationContext';
 import {type FieldConfig, type ColumnType, formatFieldType, type FormFieldValue} from "../types/FieldConfig.ts";
 import {useColumnConfig} from '../hooks/useColumnConfig.js';
 import {useSessionStorageState} from '../hooks/useSessionStorageState';
+import {useCollectionPoints} from "../hooks/useCollectionPoint.ts";
+import {CollectionPointUtil} from "../utils/collectionPointsUtil.ts";
 
 const FILTERS_STORAGE_KEY = 'dm.filters';
 
 const DataManagement = () => {
-    //TODO make sure to turn this back up to 3 before prod
     const WARNING_COUNTDOWN = 0
 
     const { showToast, showModal } = useNotification();
@@ -30,16 +31,17 @@ const DataManagement = () => {
     const [newRowData, setNewRowData] = useState<any>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [pendingFormField, setPendingFormField] = useState<string | null>(null);
-    const { data: fieldConfigs = [], isLoading, refetchColumnConfig } = useColumnConfig();
+    const {data: fieldConfigs = [], isLoading, refetchColumnConfig } = useColumnConfig();
     const [isAddColumnModalOpen, setIsAddColumnModalOpen] = useState(false);
     const [isDeleteColumnModalOpen, setIsDeleteColumnModalOpen] = useState(false);
     const [newColumnConfig, setNewColumnConfig] = useState({colLabel: '', colType: 'text' as ColumnType , defaultValue: "", unit: ""});
     const [selectedColumnToDelete, setSelectedColumnToDelete] = useState('');
+    const collectionPoints= useCollectionPoints();
+
     // Pagination State
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [totalItems, setTotalItems] = useState(0);
-
     const totalPages = Math.ceil(totalItems / pageSize);
 
     const openInsertModal = () => {
@@ -492,10 +494,15 @@ const DataManagement = () => {
         }
 
         const cellValue = item[column.key];
-        const displayValue = cellValue !== null && cellValue !== undefined && cellValue !== ''
+        let displayValue = cellValue !== null && cellValue !== undefined && cellValue !== ''
             ? String(cellValue)
             : '\u00A0'; // Fallback to non-breaking space for empty values
-
+        if(column.key=="updated_at" || column.key=="created_at"){
+            displayValue = isoStringFormattedDateTime(displayValue);
+        }
+        else if(column.key=="collection_point_id"){
+            displayValue = CollectionPointUtil.getDisplayNameById(collectionPoints.allPoints, displayValue)
+        }
         return (
             <div
                 onDoubleClick={() => handleCellDoubleClick(item.id, column, cellValue ?? '')}
@@ -506,7 +513,7 @@ const DataManagement = () => {
                     cursor: column.isEditable ? 'pointer' : "default"
                 }}
             >
-                {column.key=="updated_at" || column.key=="created_at" ? isoStringFormattedDateTime(displayValue) : displayValue}
+                {displayValue}
             </div>
         );
     };
