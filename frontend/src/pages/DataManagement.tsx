@@ -374,6 +374,21 @@ const DataManagement = () => {
         )
     }
 
+    const mainCollectionPointOptions = () => {
+        return (
+            <>
+                <option value="">Select Collection Point</option>
+                {collectionPoints.allPoints.map(point => {
+                    return (
+                        <option key={point.id} value={point.id}>
+                            {CollectionPointUtil.getDisplayNameById(collectionPoints.allPoints, point.id)}
+                        </option>
+                    )
+                })}
+            </>
+        )
+    }
+
     const renderCellContent = (item: any, column: typeof fieldConfigs[0], index: number) => {
         if (column.key === 'index') return (currentPage - 1) * pageSize + index + 1;
         if (column.key === 'actions') return <button className="btn-action btn-reject" onClick={() => handleDelete(item.id)} disabled={isSubmitting}>Delete</button>;
@@ -463,6 +478,32 @@ const DataManagement = () => {
                         disabled={isSubmitting}
                     >
                         {mainDisposalAreaOptions()}
+                    </select>
+                );
+            } else if(editingCell?.field.key == "collection_point_id"){
+                return (
+                    <select
+                        name={column.key}
+                        value={editValue}
+                        onChange={(e) => setEditValue(e.target.value)}
+                        onBlur={() => {
+                            if (!isSubmitting) handleEditSave(item.id, column.key);
+                        }}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleEditSave(item.id, column.key);
+                            }
+                            if (e.key === 'Escape') {
+                                setEditingCell(null);
+                                setEditValue('');
+                            }
+                        }}
+                        autoFocus
+                        disabled={isSubmitting}
+                    >
+                        {mainCollectionPointOptions()}
                     </select>
                 );
             } else {
