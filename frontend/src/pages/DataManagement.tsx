@@ -320,53 +320,6 @@ const DataManagement = () => {
         }).format(date)
     }
 
-    const mainCollectionAreaOptions = () => {
-        return (
-            <>
-                <option value="">Select Area</option>
-                <option value="1st Residential College (Kolej Kediaman Tuanku Abdul Rahman)">1st Residential College</option>
-                <option value="2nd Residential College (Kolej Kediaman Tuanku Bahiyah)">2nd Residential College</option>
-                <option value="3rd Residential College (Kolej Kediaman Tuanku Kurshiah)">3rd Residential College</option>
-                <option value="4th Residential College (Kolej Kediaman Bestari)">4th Residential College</option>
-                <option value="5th Residential College (Kolej Kediaman Dayasari)">5th Residential College</option>
-                <option value="6th Residential College (Kolej Kediaman Ibnu Sina)">6th Residential College</option>
-                <option value="7th Residential College (Kolej Kediaman Za'ba)">7th Residential College</option>
-                <option value="8th Residential College (Kolej Kediaman Kinabalu)">8th Residential College</option>
-                <option value="9th Residential College (Kolej Kediaman Tun Syed Zahiruddin)">9th Residential College</option>
-                <option value="10th Residential College (Kolej Kediaman Tun Ahmad Zaidi)">10th Residential College</option>
-                <option value="11th Residential College (Kolej Kediaman Ungku Aziz)">11th Residential College</option>
-                <option value="12th Residential College (Kolej Kediaman Raja Dr. Nazrin Shah)">12th Residential College</option>
-                <option value="13th Residential College (KK13)">13th Residential College</option>
-                <option value="Faculty of Computer Science and Information Technology (FCSIT/FSKTM)">Faculty of Computer Science and Information Technology</option>
-                <option value="Faculty of Engineering">Faculty of Engineering</option>
-                <option value="Faculty of Science">Faculty of Science</option>
-                <option value="Faculty of Medicine">Faculty of Medicine</option>
-                <option value="Faculty of Dentistry">Faculty of Dentistry</option>
-                <option value="Faculty of Pharmacy">Faculty of Pharmacy</option>
-                <option value="Faculty of Law">Faculty of Law</option>
-                <option value="Faculty of Business and Economics">Faculty of Business and Economics</option>
-                <option value="Faculty of Built Environment">Faculty of Built Environment</option>
-                <option value="Faculty of Arts and Social Sciences">Faculty of Arts and Social Sciences</option>
-                <option value="Faculty of Languages and Linguistics">Faculty of Languages and Linguistics</option>
-                <option value="Faculty of Education">Faculty of Education</option>
-                <option value="Academy of Islamic Studies">Academy of Islamic Studies</option>
-                <option value="Academy of Malay Studies">Academy of Malay Studies</option>
-                <option value="Centre for Foundation Studies (PASUM)">Centre for Foundation Studies</option>
-                <option value="Sports and Exercise Sciences Centre">Sports and Exercise Sciences Centre</option>
-                <option value="Cultural Centre (Pusat Kebudayaan)">Cultural Centre</option>
-                <option value="Universiti Malaya Centre for Continuing Education (UMCCeD)">Universiti Malaya Centre for Continuing Education</option>
-                <option value="Chancellery (Pansor)">Chancellery</option>
-                <option value="Universiti Malaya Medical Centre (UMMC/PPUM)">Universiti Malaya Medical Centre</option>
-                <option value="Main Library (Universiti Malaya Library)">Main Library</option>
-                <option value="Institute for Advanced Studies (IAS)">Institute for Advanced Studies</option>
-                <option value="Asia-Europe Institute (AEI)">Asia-Europe Institute</option>
-                <option value="International Institute of Public Policy and Management (INPUMA)">International Institute of Public Policy and Management</option>
-                <option value="Perdanasiswa Complex (Student Affairs Department/HEP)">Perdanasiswa Complex</option>
-                <option value="Dewan Tunku Canselor (DTC)">Dewan Tunku Canselor</option>
-                <option value="UM Arena Complex / Varsity Stadium">UM Arena Complex / Varsity Stadium</option>
-            </>
-        )
-    }
     const mainDisposalAreaOptions = () => {
         return (
             <>
@@ -432,32 +385,6 @@ const DataManagement = () => {
                     >
                         <option value="true">True</option>
                         <option value="false">False</option>
-                    </select>
-                );
-            } else if (editingCell?.field.key === "main_collection_area") {
-                return (
-                    <select
-                        name={column.key}
-                        value={editValue}
-                        onChange={(e) => setEditValue(e.target.value)}
-                        onBlur={() => {
-                            if (!isSubmitting) handleEditSave(item.id, column.key);
-                        }}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                handleEditSave(item.id, column.key);
-                            }
-                            if (e.key === 'Escape') {
-                                setEditingCell(null);
-                                setEditValue('');
-                            }
-                        }}
-                        autoFocus
-                        disabled={isSubmitting}
-                    >
-                        {mainCollectionAreaOptions()}
                     </select>
                 );
             } else if (editingCell?.field.key === "main_disposal_method") {
@@ -604,19 +531,6 @@ const DataManagement = () => {
             );
         }
 
-        if (field.key === 'main_collection_area') {
-            return (
-                <select
-                    id={`insert-${field.key}`}
-                    value={displayValue}
-                    onChange={(e) => onChange(e.target.value)}
-                    className="form-input"
-                >
-                    {mainCollectionAreaOptions()}
-                </select>
-            );
-        }
-
         if (field.key === 'collection_point_id'){
             return (
                 <FormDropdown
@@ -686,7 +600,7 @@ const DataManagement = () => {
                         {fieldConfigs
                             .filter((c) => c.isPublic)
                             .map((field) => (
-                                field.key === 'main_collection_area' || field.type === 'boolean'
+                                field.type === 'boolean'
                                 ? <div key={field.key} className="form-group">
                                     {renderInsertFormField(
                                         field,
@@ -930,10 +844,6 @@ const DataManagement = () => {
                                                 { value: 'false', label: 'False' },
                                             ]}
                                         />
-                                    ) : filter.field === 'main_collection_area' ? (
-                                        <FilterDropdown value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle}>
-                                            {mainCollectionAreaOptions()}
-                                        </FilterDropdown>
                                     ) : filter.field === 'main_disposal_method' ? (
                                         <FilterDropdown value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle}>
                                             {mainDisposalAreaOptions()}
