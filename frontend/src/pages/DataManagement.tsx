@@ -2,6 +2,10 @@ import {useCallback, useEffect, useState} from 'react';
 import FormInput from '../components/form/FormInput.tsx';
 import FormDropdown from '../components/form/FormDropdown.tsx';
 import FilterDropdown from '../components/filter/FilterDropdown.tsx';
+import FilterFieldDropdown from '../components/filter/FilterFieldDropdown.tsx';
+import FilterOperatorDropdown from '../components/filter/FilterOperatorDropdown.tsx';
+import FilterValueInput from '../components/filter/FilterValueInput.tsx';
+import FilterRemoveButton from '../components/filter/FilterRemoveButton.tsx';
 import FormModal from '../components/form/FormModal.tsx';
 import {addData, deleteData, deleteMultipleData, getAllData, updateData, addColumn, deleteColumn} from '../services/dataManagementService.ts';
 import {toggleFormConfig} from '../services/configService.ts';
@@ -899,57 +903,41 @@ const DataManagement = () => {
                         return (
                             <div key={index} style={{ marginBottom: '0.5rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                                 {/* Column Select */}
-                                <select
+                                <FilterFieldDropdown
                                     value={filter.field}
                                     onChange={(e) => updateFilter(index, 'field', e.target.value)}
                                     style={inputStyle}
-                                >
-                                    <option value="">Select Column</option>
-                                    {fieldConfigs.map(f => (
-                                        <option key={f.key} value={f.key}>{f.label}</option>
-                                    ))}
-                                </select>
+                                    fields={fieldConfigs}
+                                />
 
                                 {/* Operator Select */}
                                 {filter.field && isNumericalOrDate && (
-                                    <select
+                                    <FilterOperatorDropdown
                                         value={filter.operator}
                                         onChange={(e) => updateFilter(index, 'operator', e.target.value)}
                                         style={inputStyle}
-                                    >
-                                        <option value="">Select Operation</option>
-                                        {formattedFieldType === 'date' ? (
-                                            <>
-                                                <option value=">">After</option>
-                                                <option value="<">Before</option>
-                                                <option value="=">On</option>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <option value=">">Greater Than</option>
-                                                <option value="<">Smaller Than</option>
-                                                <option value="=">Equal</option>
-                                            </>
-                                        )}
-                                    </select>
+                                        fieldType={formattedFieldType === 'date' ? 'date' : 'number'}
+                                    />
                                 )}
 
                                 {/* Value Input */}
                                 {showValueInput && (
                                     fieldType === 'boolean' ? (
-                                        <select value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle}>
-                                            <option value="">Select Value</option>
-                                            <option value="true">True</option>
-                                            <option value="false">False</option>
-                                        </select>
+                                        <FilterDropdown value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle}
+                                            options={[
+                                                { value: '', label: 'Select Value' },
+                                                { value: 'true', label: 'True' },
+                                                { value: 'false', label: 'False' },
+                                            ]}
+                                        />
                                     ) : filter.field === 'main_collection_area' ? (
-                                        <select value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle}>
+                                        <FilterDropdown value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle}>
                                             {mainCollectionAreaOptions()}
-                                        </select>
+                                        </FilterDropdown>
                                     ) : filter.field === 'main_disposal_method' ? (
-                                        <select value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle}>
+                                        <FilterDropdown value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle}>
                                             {mainDisposalAreaOptions()}
-                                        </select>
+                                        </FilterDropdown>
 
                                     ) : filter.field === "collection_point_id" ? (
                                         <FilterDropdown
@@ -959,7 +947,7 @@ const DataManagement = () => {
                                             options={CollectionPointUtil.getDropdownList(collectionPoints.allPoints)}
                                         />
                                     ) : (
-                                        <input
+                                        <FilterValueInput
                                             type={formattedFieldType === 'date' ? 'date' : formattedFieldType === 'number' ? 'number' : 'text'}
                                             value={filter.value}
                                             onChange={(e) => updateFilter(index, 'value', e.target.value)}
@@ -970,12 +958,7 @@ const DataManagement = () => {
                                 )}
 
                                 {/* Remove Button */}
-                                <img
-                                    src="/circle-minus.png"
-                                    alt="Remove"
-                                    onClick={() => removeFilter(index)}
-                                    style={{ width: '1.5rem', height: '1.5rem', cursor: 'pointer', transition: 'filter 0.2s' }}
-                                />
+                                <FilterRemoveButton onClick={() => removeFilter(index)} />
                             </div>
                         );
                     })}
