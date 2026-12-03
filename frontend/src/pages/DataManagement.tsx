@@ -801,7 +801,7 @@ const DataManagement = () => {
                                     <tr key={item.id}>
                                         <td><input type="checkbox" checked={selectedIds.includes(item.id)} onChange={() => toggleSelect(item.id)} /></td>
                                         {getAllFields().map(column => (
-                                            <td key={column.key} style={{ width: columnWidths[column.key] || '150px', overflowWrap: 'break-word', wordWrap: 'break-word', whiteSpace: 'normal' }}>
+                                            <td key={column.key} style={{ width: columnWidths[column.key] || '150px', overflowWrap: 'break-word', wordWrap: 'break-word', whiteSpace: 'normal', backgroundColor: editingCell?.id === item.id && editingCell?.field.key === column.key ? 'var(--card)' : undefined }}>
                                                 {renderCellContent(item, column, index)}
                                             </td>
                                         ))}

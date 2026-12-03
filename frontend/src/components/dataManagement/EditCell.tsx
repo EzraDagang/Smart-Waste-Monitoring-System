@@ -16,7 +16,7 @@ export default function EditCell({ value, onChange, onBlur, onKeyDown, disabled,
 
     if (options) {
         return (
-            <select {...props} style={{ backgroundColor: 'var(--card)', color: 'var(--foreground)' }}>
+            <select {...props} style={{ display: 'block', width: '100%', minHeight: '2rem', boxSizing: 'border-box', backgroundColor: 'var(--card)', color: 'var(--foreground)' }}>
                 {options.map(option => (
                     <option key={option.value} value={option.value} style={{ backgroundColor: 'var(--card)', color: 'var(--foreground)' }}>
                         {option.label}
