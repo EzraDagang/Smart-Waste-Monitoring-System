@@ -6,6 +6,7 @@ import FilterFieldDropdown from '../components/filter/FilterFieldDropdown.tsx';
 import FilterOperatorDropdown from '../components/filter/FilterOperatorDropdown.tsx';
 import FilterValueInput from '../components/filter/FilterValueInput.tsx';
 import FilterRemoveButton from '../components/filter/FilterRemoveButton.tsx';
+import EditCell from '../components/dataManagement/EditCell.tsx';
 import FormModal from '../components/form/FormModal.tsx';
 import {addData, deleteData, deleteMultipleData, getAllData, updateData, addColumn, deleteColumn} from '../services/dataManagementService.ts';
 import {toggleFormConfig} from '../services/configService.ts';
@@ -320,151 +321,63 @@ const DataManagement = () => {
         }).format(date)
     }
 
-    const mainDisposalAreaOptions = () => {
-        return (
-            <>
-                <option value="">Select Method</option>
-                <option value="Composting">Composting</option>
-                <option value="Anaerobic Digestion">Anaerobic Digestion</option>
-                <option value="Recycling">Recycling</option>
-                <option value="Landfill">Landfill</option>
-            </>
-        )
-    }
+    const disposalMethodOptions = [
+        { value: '', label: 'Select Method' },
+        { value: 'Composting', label: 'Composting' },
+        { value: 'Anaerobic Digestion', label: 'Anaerobic Digestion' },
+        { value: 'Recycling', label: 'Recycling' },
+        { value: 'Landfill', label: 'Landfill' },
+    ];
 
-
-    const mainCollectionPointOptions = () => {
-        return (
-            <>
-                <option value="">Select Collection Point</option>
-                {collectionPoints.allPoints.map(point => {
-                    return (
-                        <option key={point.id} value={point.id}>
-                            {CollectionPointUtil.getDisplayNameById(collectionPoints.allPoints, point.id)}
-                        </option>
-                    )
-                })}
-            </>
-        )
-    }
 
     const renderCellContent = (item: any, column: typeof fieldConfigs[0], index: number) => {
         if (column.key === 'index') return (currentPage - 1) * pageSize + index + 1;
         if (column.key === 'actions') return <button className="btn-action btn-reject" onClick={() => handleDelete(item.id)} disabled={isSubmitting}>Delete</button>;
 
         if (editingCell?.id === item.id && editingCell?.field.key === column.key) {
-            const type = editingCell?.field.formattedType ?? 'text'
+            const options = editingCell.field.type === 'boolean'
+                ? [
+                    { value: 'true', label: 'True' },
+                    { value: 'false', label: 'False' },
+                ]
+                : column.key === 'main_disposal_method'
+                    ? disposalMethodOptions
+                    : column.key === 'collection_point_id'
+                        ? [
+                            { value: '', label: 'Select Collection Point' },
+                            ...collectionPoints.allPoints.map(point => ({
+                                value: point.id,
+                                label: CollectionPointUtil.getDisplayNameById(collectionPoints.allPoints, point.id),
+                            })),
+                        ]
+                        : undefined;
 
-            if (editingCell?.field.type === "boolean") {
-                return (
-                    <select
-                        name={editingCell?.field.key}
-                        value={editValue}
-                        onChange={(e) => {
-                            const isTrue = e.target.value === 'true';
-                            setEditValue(String(isTrue));
-                        }}
-                        onBlur={() => {
-                            if (!isSubmitting) {
-                                handleEditSave(item.id, column.key);
-                            }
-                        }}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                handleEditSave(item.id, column.key);
-                            }
-                            if (e.key === 'Escape') {
-                                setEditingCell(null);
-                                setEditValue('');
-                            }
-                        }}
-                        autoFocus
-                        disabled={isSubmitting}
-                    >
-                        <option value="true">True</option>
-                        <option value="false">False</option>
-                    </select>
-                );
-            } else if (editingCell?.field.key === "main_disposal_method") {
-                return (
-                    <select
-                        name={column.key}
-                        value={editValue}
-                        onChange={(e) => setEditValue(e.target.value)}
-                        onBlur={() => {
-                            if (!isSubmitting) handleEditSave(item.id, column.key);
-                        }}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                handleEditSave(item.id, column.key);
-                            }
-                            if (e.key === 'Escape') {
-                                setEditingCell(null);
-                                setEditValue('');
-                            }
-                        }}
-                        autoFocus
-                        disabled={isSubmitting}
-                    >
-                        {mainDisposalAreaOptions()}
-                    </select>
-                );
-            } else if(editingCell?.field.key == "collection_point_id"){
-                return (
-                    <select
-                        name={column.key}
-                        value={editValue}
-                        onChange={(e) => setEditValue(e.target.value)}
-                        onBlur={() => {
-                            if (!isSubmitting) handleEditSave(item.id, column.key);
-                        }}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                handleEditSave(item.id, column.key);
-                            }
-                            if (e.key === 'Escape') {
-                                setEditingCell(null);
-                                setEditValue('');
-                            }
-                        }}
-                        autoFocus
-                        disabled={isSubmitting}
-                    >
-                        {mainCollectionPointOptions()}
-                    </select>
-                );
-            } else {
-                return (
-                    <input
-                        value={editValue}
-                        type={type}
-                        onChange={(e) => setEditValue(e.target.value)}
-                        onBlur={() => !isSubmitting && handleEditSave(item.id, column.key)}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                handleEditSave(item.id, column.key);
-                            }
-                            if (e.key === 'Escape') {
-                                setEditingCell(null);
-                                setEditValue('');
-                            }
-                        }}
-                        autoFocus
-                        disabled={isSubmitting}
-                        style={{
-                            width: "100%"
-                        }}
-                    />
-                );
-            }
+            return (
+                <EditCell
+                    value={editValue}
+                    name={column.key}
+                    inputType={editingCell.field.formattedType ?? 'text'}
+                    options={options}
+                    disabled={isSubmitting}
+                    onChange={(event) => {
+                        const value = event.target.value;
+                        setEditValue(editingCell.field.type === 'boolean' ? String(value === 'true') : value);
+                    }}
+                    onBlur={() => {
+                        if (!isSubmitting) handleEditSave(item.id, column.key);
+                    }}
+                    onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            handleEditSave(item.id, column.key);
+                        } else if (event.key === 'Escape') {
+                            setEditingCell(null);
+                            setEditValue('');
+                        }
+                    }}
+                />
+            );
         }
 
         const cellValue = item[column.key];
@@ -845,9 +758,7 @@ const DataManagement = () => {
                                             ]}
                                         />
                                     ) : filter.field === 'main_disposal_method' ? (
-                                        <FilterDropdown value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle}>
-                                            {mainDisposalAreaOptions()}
-                                        </FilterDropdown>
+                                        <FilterDropdown value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle} options={disposalMethodOptions} />
 
                                     ) : filter.field === "collection_point_id" ? (
                                         <FilterDropdown
