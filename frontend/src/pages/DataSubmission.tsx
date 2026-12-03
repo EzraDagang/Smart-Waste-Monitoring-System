@@ -6,6 +6,11 @@ import { useNotification } from '../context/NotificationContext';
 import { type FieldConfig } from "../types/FieldConfig.ts";
 import { useColumnConfig } from "../hooks/useColumnConfig.ts";
 import { useSessionStorageState } from '../hooks/useSessionStorageState';
+import FilterDropdown from '../components/filter/FilterDropdown.tsx';
+import FilterFieldDropdown from '../components/filter/FilterFieldDropdown.tsx';
+import FilterOperatorDropdown from '../components/filter/FilterOperatorDropdown.tsx';
+import FilterValueInput from '../components/filter/FilterValueInput.tsx';
+import FilterRemoveButton from '../components/filter/FilterRemoveButton.tsx';
 
 const FILTERS_STORAGE_KEY = 'dataSubmission.filters';
 type SubmissionFilter = { field: string; operator: string; value: string };
@@ -576,54 +581,53 @@ export const DataSubmission = () => {
                         const isDate = filter.field === 'date';
                         return (
                             <div key={index} style={{ marginBottom: '0.5rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                                <select
+                                <FilterFieldDropdown
                                     value={filter.field}
                                     onChange={(e) => updateFilter(index, 'field', e.target.value)}
                                     style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
-                                >
-                                    <option value="">Select Field</option>
-                                    <option value="status">Status</option>
-                                    <option value="data_resource">Submission Type</option>
-                                    <option value="date">Date</option>
-                                </select>
+                                    placeholder="Select Field"
+                                    fields={[
+                                        { key: 'status', label: 'Status' },
+                                        { key: 'data_resource', label: 'Submission Type' },
+                                        { key: 'date', label: 'Date' },
+                                    ]}
+                                />
 
                                 {filter.field && isDate && (
-                                    <select
+                                    <FilterOperatorDropdown
                                         value={filter.operator}
                                         onChange={(e) => updateFilter(index, 'operator', e.target.value)}
                                         style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
-                                    >
-                                        <option value="">Select Operation</option>
-                                        <option value=">">After</option>
-                                        <option value="<">Before</option>
-                                        <option value="=">On</option>
-                                    </select>
+                                        fieldType="date"
+                                    />
                                 )}
 
                                 {filter.field && (!isDate || filter.operator) && (
                                     filter.field === 'status' ? (
-                                        <select
+                                        <FilterDropdown
                                             value={filter.value}
                                             onChange={(e) => updateFilter(index, 'value', e.target.value)}
                                             style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
-                                        >
-                                            <option value="">Select Status</option>
-                                            <option value="Pending">Pending</option>
-                                            <option value="Approved">Approved</option>
-                                            <option value="Rejected">Rejected</option>
-                                        </select>
+                                            options={[
+                                                { value: '', label: 'Select Status' },
+                                                { value: 'Pending', label: 'Pending' },
+                                                { value: 'Approved', label: 'Approved' },
+                                                { value: 'Rejected', label: 'Rejected' },
+                                            ]}
+                                        />
                                     ) : filter.field === 'data_resource' ? (
-                                        <select
+                                        <FilterDropdown
                                             value={filter.value}
                                             onChange={(e) => updateFilter(index, 'value', e.target.value)}
                                             style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
-                                        >
-                                            <option value="">Select Type</option>
-                                            <option value="Form Submission">Form Submission</option>
-                                            <option value="Batch Upload">Batch Upload</option>
-                                        </select>
+                                            options={[
+                                                { value: '', label: 'Select Type' },
+                                                { value: 'Form Submission', label: 'Form Submission' },
+                                                { value: 'Batch Upload', label: 'Batch Upload' },
+                                            ]}
+                                        />
                                     ) : (
-                                        <input
+                                        <FilterValueInput
                                             type={isDate ? 'date' : 'text'}
                                             value={filter.value}
                                             onChange={(e) => updateFilter(index, 'value', e.target.value)}
@@ -633,12 +637,7 @@ export const DataSubmission = () => {
                                     )
                                 )}
 
-                                <img
-                                    src="/circle-minus.png"
-                                    alt="Remove"
-                                    onClick={() => removeFilter(index)}
-                                    style={{ width: '1.5rem', height: '1.5rem', cursor: 'pointer', transition: 'filter 0.2s' }}
-                                />
+                                <FilterRemoveButton onClick={() => removeFilter(index)} />
                             </div>
                         );
                     })}

@@ -10,6 +10,11 @@ import {
 import type {Filter} from "../types/Filter.ts";
 import { useSessionStorageState } from '../hooks/useSessionStorageState';
 import DataContainer from '../components/DataContainer';
+import FilterDropdown from '../components/filter/FilterDropdown.tsx';
+import FilterFieldDropdown from '../components/filter/FilterFieldDropdown.tsx';
+import FilterOperatorDropdown from '../components/filter/FilterOperatorDropdown.tsx';
+import FilterValueInput from '../components/filter/FilterValueInput.tsx';
+import FilterRemoveButton from '../components/filter/FilterRemoveButton.tsx';
 
 const FILTERS_STORAGE_KEY = 'auditLogs.filters';
 
@@ -192,47 +197,23 @@ export const AuditLogs = () => {
         return ids;
     };
 
-    const auditLogsFieldOptions = () =>{
-        return (<>
-            <option value="">Select Column</option>
-            <option value="id">ID</option>
-            <option value="action_type">Action Type</option>
-            <option value="performed_by">User</option>
-            <option value="status">Status</option>
-            <option value="date">Date</option>
-         </>)
-    }
+    const auditLogsFields = [
+        { key: 'id', label: 'ID' },
+        { key: 'action_type', label: 'Action Type' },
+        { key: 'performed_by', label: 'User' },
+        { key: 'status', label: 'Status' },
+        { key: 'date', label: 'Date' },
+    ];
 
-    const operationOptions = () => {
-        return (<>
-            <option value="">Select Operation</option>
-            <option value=">">After</option>
-            <option value="<">Before</option>
-            <option value="=">On</option>
-        </>)
-    }
+    const actionTypeOptions = [
+        { value: '', label: 'Select Action Type' },
+        ...['INSERT', 'UPDATE', 'DELETE', 'DROP COLUMN', 'ADD COLUMN', 'RESTORE'].map(value => ({ value, label: value })),
+    ];
 
-    const actionTypeOptions = () => {
-        return (<>
-            <option value="">Select Action Type</option>
-            <option value="INSERT">INSERT</option>
-            <option value="UPDATE">UPDATE</option>
-            <option value="DELETE">DELETE</option>
-            <option value="DROP COLUMN">DROP COLUMN</option>
-            <option value="ADD COLUMN">ADD COLUMN</option>
-            <option value="RESTORE">RESTORE</option>
-        </>)
-    }
-
-    const statusOptions = () => {
-        return (<>
-            <option value="">Select status</option>
-            <option value="INFO LOG">INFO LOG</option>
-            <option value="RESTORED">RESTORED</option>
-            <option value="EXPIRED">EXPIRED</option>
-            <option value="PENDING RESTORE">PENDING RESTORE</option>
-        </>)
-    }
+    const statusOptions = [
+        { value: '', label: 'Select status' },
+        ...['INFO LOG', 'RESTORED', 'EXPIRED', 'PENDING RESTORE'].map(value => ({ value, label: value })),
+    ];
 
     const getActionTypeColor = (actionType: AuditLogActionType): string => {
         switch (actionType) {
@@ -284,45 +265,41 @@ export const AuditLogs = () => {
                 const isDate = filter.field === 'date';
                 return (
                     <div key={index} style={{ marginBottom: '0.5rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                        <select 
+                        <FilterFieldDropdown
                             value={filter.field} 
                             onChange={(e) => updateFilter(index, 'field', e.target.value)} 
                             style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
-                        >
-                            {auditLogsFieldOptions()}
-                        </select>
+                            fields={auditLogsFields}
+                        />
 
                         {filter.field && isDate && (
-                            <select 
+                            <FilterOperatorDropdown
                                 value={filter.operator} 
                                 onChange={(e) => updateFilter(index, 'operator', e.target.value)}
                                 style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
-                            >
-                                {operationOptions()}
-                            </select>
+                                fieldType="date"
+                            />
                         )}
 
                         {filter.field && (!isDate || filter.operator) && (
                             filter.field==="action_type" ? (
-                                <select
+                                <FilterDropdown
                                     value={filter.value}
                                     onChange={(e) => updateFilter(index, 'value', e.target.value)}
                                     style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
-                                >
-                                    {actionTypeOptions()}
-                                </select>
+                                    options={actionTypeOptions}
+                                />
                             ) : (
                                 filter.field==="status"
                             ) ? (
-                                <select
+                                <FilterDropdown
                                     value={filter.value}
                                     onChange={(e) => updateFilter(index, 'value', e.target.value)}
                                     style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
-                                >
-                                    {statusOptions()}
-                                </select>
+                                    options={statusOptions}
+                                />
                             ) : (
-                                <input
+                                <FilterValueInput
                                     type={isDate ? 'date' : 'text'}
                                     value={filter.value}
                                     onChange={(e) => updateFilter(index, 'value', e.target.value)}
@@ -331,7 +308,7 @@ export const AuditLogs = () => {
                                 />
                             )
                         )}
-                        <img src="/circle-minus.png" alt="Remove" onClick={() => removeFilter(index)} style={{ width: '1.5rem', height: '1.5rem', cursor: 'pointer', transition: 'filter 0.2s' }} />
+                        <FilterRemoveButton onClick={() => removeFilter(index)} />
                     </div>
                 );
             })}
