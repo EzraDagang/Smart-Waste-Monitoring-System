@@ -71,7 +71,7 @@ export const SubmissionView = () => {
                         ...(STATUS_STYLES[status] ?? DEFAULT_STATUS_STYLE)
                     }}>
                 {status}
-</span>
+                    </span>
                 )}
             </div>
 
