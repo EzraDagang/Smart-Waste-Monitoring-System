@@ -2,6 +2,40 @@
     color: var(--text);
 }
 
+.reports-template-download > p {
+    margin: 0 0 1.25rem;
+}
+
+.reports-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 2rem;
+}
+
+.reports-tabs [role="tab"] {
+    padding: .75rem 1.5rem;
+    background: transparent;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+    transition: color .2s ease, border-color .2s ease;
+}
+
+.reports-tabs [aria-selected="true"] {
+    border-bottom-color: var(--sidebar-primary);
+    color: var(--sidebar-primary);
+    font-weight: 600;
+}
+
+.reports-tabs [role="tab"]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+}
+
 .reports-description {
     margin: 0 0 1.5rem;
     color: var(--text);

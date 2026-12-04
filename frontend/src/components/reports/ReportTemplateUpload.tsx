@@ -2,7 +2,7 @@ import type {UploadProps} from '../../types/report';
 
 const ReportTemplateUpload = (props: UploadProps) => (
     <section className="dashboard-card reports-upload">
-        <h2 className="reports-section-title">Update Annual Report template</h2>
+        <h2 className="reports-section-title">Update Annual Report Template</h2>
         <p>Upload a revised DOCX to make it the default Annual Report template. In this mock, the original file stays in memory for download; reloading restores the sample.</p>
         <label className="form-group reports-field">DOCX template
             <input className="form-input reports-file" type="file" accept=".docx" disabled={props.pending}

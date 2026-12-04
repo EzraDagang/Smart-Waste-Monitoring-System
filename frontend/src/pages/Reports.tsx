@@ -48,6 +48,7 @@ function validateReportForm(
 
 // A01: mock data only until real report services are implemented.
 export default function Reports() {
+    const [activeTab, setActiveTab] = useState<'generate' | 'update'>('generate');
     const [reportServices] = useState(createMockReportServices);
     const reports = useReports(reportServices);
     const [file, setFile] = useState<File | null>(null);
@@ -169,25 +170,38 @@ export default function Reports() {
         <p className="reports-mock-notice" role="note">Mock mode — one Annual Report template. Uploaded revisions become the default in this session; reload restores the sample. Report generation is not connected.</p>
             <p className="reports-description">Download the current Annual Report template, upload a revised version, or enter a reporting year and graph captions.</p>
 
-            <ReportTemplateUpload file={file} error={uploadError} pending={uploading || generating || reports.isDownloadingTemplate}
-                                  onFileChange={handleTemplateFileChange}
-                                  onUpload={handleUploadTemplate}/>
+            <div className="reports-tabs" role="tablist" aria-label="Report actions">
+                {([
+                    {id: 'generate', label: 'Generate Annual Report'},
+                    {id: 'update', label: 'Download/Update Annual Report Template'},
+                ] as const).map(tab => (
+                    <button key={tab.id} id={`reports-tab-${tab.id}`} type="button" role="tab"
+                        aria-selected={activeTab === tab.id} aria-controls={`reports-panel-${tab.id}`}
+                        tabIndex={activeTab === tab.id ? 0 : -1}
+                        onClick={() => setActiveTab(tab.id)}
+                        onKeyDown={event => {
+                            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                            event.preventDefault();
+                            const next = event.key === 'Home' ? 'generate' : event.key === 'End' ? 'update'
+                                : tab.id === 'generate' ? 'update' : 'generate';
+                            setActiveTab(next);
+                            document.getElementById(`reports-tab-${next}`)?.focus();
+                        }}>
+                        {tab.label}
+                    </button>
+                ))}
+            </div>
 
             {reports.error && <p className="reports-feedback reports-error" role="alert">{reports.error}</p>}
+            <div id="reports-panel-generate" role="tabpanel" aria-labelledby="reports-tab-generate"
+                hidden={activeTab !== 'generate'}>
             <form className="dashboard-card reports-generation" onSubmit={event => {
                 event.preventDefault();
                 void handleGenerateReport();
             }}>
                 <fieldset disabled={generating} className="reports-fields">
-                    <legend className="reports-section-title">Generate a Word report</legend>
-                    <div className="reports-field">
-                        <p>Current template: <strong>{template?.name ?? 'Annual Report'}</strong></p>
-                        <button className="btn-action reports-primary" type="button"
-                            disabled={!template || loadingTemplate || uploading || reports.isDownloadingTemplate}
-                            onClick={() => {void handleDownloadTemplate();}}>
-                            {reports.isDownloadingTemplate ? 'Downloading…' : 'Download report template'}
-                        </button>
-                    </div>
+                    <legend className="reports-section-title">Generate Annual Report</legend>
+
                     {loaded.id === templateId && loaded.error && <p className="reports-feedback reports-error" role="alert">{loaded.error}</p>}
                     {reports.isLoading && <p role="status">Loading templates…</p>}
                     {loadingTemplate && <p role="status">Loading template fields…</p>}
@@ -205,6 +219,21 @@ export default function Reports() {
                     </button>
                 </fieldset>
             </form>
+            </div>
+            <div id="reports-panel-update" role="tabpanel" aria-labelledby="reports-tab-update"
+                hidden={activeTab !== 'update'}>
+                    <div className="dashboard-card reports-template-download">
+                        <h2 className="reports-section-title">Download Annual Report Template</h2>
+                        <p>Current template: <strong>{template?.name ?? 'Annual Report'}</strong></p>
+                        <button className="btn-action btn-approve reports-primary" type="button"
+                            disabled={!template || loadingTemplate || uploading || generating || reports.isDownloadingTemplate}
+                            onClick={() => {void handleDownloadTemplate();}}>
+                            {reports.isDownloadingTemplate ? 'Downloading…' : 'Download report template'}
+                        </button>
+                    </div>
+                <ReportTemplateUpload file={file} error={uploadError} pending={uploading || generating || reports.isDownloadingTemplate}
+                    onFileChange={handleTemplateFileChange} onUpload={handleUploadTemplate}/>
+            </div>
             {errors.length > 0 && <ul className="reports-feedback reports-error" role="alert">{errors.map(error => <li key={error}>{error}</li>)}</ul>}
             {success && <p className="reports-feedback reports-success" role="status">{success}</p>}
         </div>
