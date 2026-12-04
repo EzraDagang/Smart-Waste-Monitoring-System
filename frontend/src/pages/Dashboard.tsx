@@ -1,3 +1,5 @@
+import { selectDashboardSummary } from '../utils/dashboardSummary';
+import type { DashboardCategoryKey, DashboardSummary } from '../types/dashboardSummary';
 import React, { useMemo, useEffect, useState, useRef } from 'react';
 import '../styles/App.css';
 import { getSummaryByYear, getAllData } from '../services/dataManagementService.ts';
@@ -12,7 +14,7 @@ type SubTab = 'table' | 'graph';
 const Dashboard: React.FC = () => {
     const { showToast, showModal } = useNotification();
     const [rawSubmissions, setRawSubmissions] = useState<any[]>([]);
-    const [summaryData, setSummaryData] = useState<any[]>([]);
+    const [summary, setSummary] = useState<DashboardSummary | null>(null);
     const [selectedYear, setSelectedYear] = useState<string>(new Date().getFullYear().toString());
     const [loading, setLoading] = useState(true);
     
@@ -29,7 +31,7 @@ const Dashboard: React.FC = () => {
 
     const years = ['2020', '2021', '2022', '2023', '2024', '2025', '2026'];
 
-    const categories = useMemo(() => {
+    const categories = useMemo<{ key: DashboardCategoryKey; label: string }[]>(() => {
         switch (activeMainTab) {
             case 'diversion':
                 return [
@@ -58,24 +60,28 @@ const Dashboard: React.FC = () => {
         }
     }, [activeMainTab]);
 
-    // Reset category when tab changes
-    useEffect(() => {
-        setSelectedCategory('all');
-    }, [activeMainTab]);
+    const visibleCategories = categories.filter(c => selectedCategory === 'all' || c.key === selectedCategory);
+    const view = selectDashboardSummary(summary, activeMainTab, selectedCategory);
+    const summaryData = view.months;
+    const [summaryError, setSummaryError] = useState<string | null>(null);
 
     useEffect(() => {
+        let cancelled = false;
+        getAllData().then(result => {
+            if (!cancelled) setRawSubmissions(result.data || []);
+        }).catch(err => console.error('Failed to fetch overview data:', err));
+        return () => { cancelled = true; };
+    }, []);
+
+    useEffect(() => {
+        let cancelled = false;
         setLoading(true);
-        Promise.all([
-            getSummaryByYear(selectedYear),
-            getAllData()
-        ]).then(([summary, result]) => {
-            setSummaryData(summary);
-            setRawSubmissions(result.data || []);
-            setLoading(false);
-        }).catch(err => {
-            console.error("Failed to fetch dashboard data:", err);
-            setLoading(false);
-        });
+        setSummaryError(null);
+        getSummaryByYear(selectedYear)
+            .then(result => { if (!cancelled) setSummary(result); })
+            .catch(err => { if (!cancelled) { setSummary(null); setSummaryError(err.message || 'Failed to load dashboard data.'); } })
+            .finally(() => { if (!cancelled) setLoading(false); });
+        return () => { cancelled = true; };
     }, [selectedYear]);
 
     const handleDownloadPNG = async () => {
@@ -130,21 +136,16 @@ const Dashboard: React.FC = () => {
         if (rawSubmissions.length === 0) return [
             { label: 'Total Submissions', value: '0', icon: '' },
             { label: 'Pending Reviews', value: '0', icon: '' },
-            { label: 'Total Weight (kg)', value: '0', icon: '' },
             { label: 'Active PTJs', value: '0', icon: '' },
         ];
 
         const totalSubmissions = rawSubmissions.length;
         const pendingReviews = rawSubmissions.filter(d => d.status === 'Pending').length;
-        const totalWeight = rawSubmissions.reduce((acc, curr) => 
-            acc + (parseFloat(curr.waste_composted) || 0) + (parseFloat(curr.waste_to_landfill) || 0), 0
-        );
         const activePTJs = new Set(rawSubmissions.map(d => d.submitted_by)).size;
 
         return [
             { label: 'Total Submissions', value: totalSubmissions.toString(), icon: '' },
             { label: 'Pending Reviews', value: pendingReviews.toString(), icon: '' },
-            { label: 'Total Weight (kg)', value: totalWeight.toLocaleString(), icon: '' },
             { label: 'Active PTJs', value: activePTJs.toString(), icon: '' },
         ];
     }, [rawSubmissions]);
@@ -167,20 +168,15 @@ const Dashboard: React.FC = () => {
     const renderTable = () => {
         const title = `${getActiveTitle()} - ${selectedYear}`;
         
-        const columnKeys = categories.map(c => c.key);
-        
-        const totals = columnKeys.reduce((acc, key) => {
-            acc[key] = summaryData.reduce((sum, row) => sum + (row[key] || 0), 0);
-            return acc;
-        }, {} as Record<string, number>);
-
-        const grandTotal = Object.values(totals).reduce((sum, val) => sum + val, 0);
+        const columnKeys = visibleCategories.map(c => c.key);
+        const totals = view.categories;
+        const grandTotal = view.grandTotal;
 
         const renderHeader = () => (
             <thead>
                 <tr style={{ textAlign: 'left', borderBottom: '2px solid var(--border)' }}>
                     <th style={{ padding: '0.6rem', fontSize: '0.9rem' }}>Month ({selectedYear})</th>
-                    {categories.map((cat, i) => (
+                    {visibleCategories.map((cat, i) => (
                         <th key={i} style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{cat.label} (kg)</th>
                     ))}
                     <th style={{ padding: '0.6rem', fontWeight: 700, fontSize: '0.9rem' }}>Total (kg)</th>
@@ -194,15 +190,15 @@ const Dashboard: React.FC = () => {
                     {renderHeader()}
                     <tbody>
                         {summaryData.map((row, idx) => {
-                            const rowTotal = columnKeys.reduce((sum, key) => sum + (row[key] || 0), 0);
+                            const rowTotal = row.totalWeight;
                             return (
                                 <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
                                     <td style={{ padding: '0.6rem', fontWeight: 600, fontSize: '0.9rem' }}>{row.month}</td>
                                     {columnKeys.map(key => (
-                                        <td key={key} style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row[key].toFixed(1)}</td>
+                                        <td key={key} style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row[key].toFixed(2)}</td>
                                     ))}
                                     <td style={{ padding: '0.6rem', fontWeight: 700, color: 'var(--sidebar-primary)', fontSize: '0.9rem' }}>
-                                        {rowTotal.toFixed(1)}
+                                        {rowTotal.toFixed(2)}
                                     </td>
                                 </tr>
                             );
@@ -212,10 +208,10 @@ const Dashboard: React.FC = () => {
                         <tr style={{ backgroundColor: '#f8fafc', fontWeight: 700 }}>
                             <td style={{ padding: '0.6rem', fontSize: '0.9rem' }}>TOTAL</td>
                             {columnKeys.map(key => (
-                                <td key={key} style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{totals[key].toFixed(1)}</td>
+                                <td key={key} style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{(totals[key] ?? 0).toFixed(2)}</td>
                             ))}
                             <td style={{ padding: '0.6rem', color: 'var(--sidebar-primary)', fontSize: '0.9rem' }}>
-                                {grandTotal.toFixed(1)}
+                                {grandTotal.toFixed(2)}
                             </td>
                         </tr>
                     </tfoot>
@@ -247,7 +243,7 @@ const Dashboard: React.FC = () => {
 
         const CustomTooltip = ({ active, payload, label }: any) => {
             if (active && payload && payload.length) {
-                const total = payload.reduce((sum: number, entry: any) => sum + (entry.value || 0), 0);
+                const total: number = payload[0].payload.totalWeight;
                 return (
                     <div style={{ 
                         backgroundColor: 'rgba(255, 255, 255, 0.96)', 
@@ -261,7 +257,7 @@ const Dashboard: React.FC = () => {
                         {payload.map((entry: any, index: number) => (
                             <div key={index} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', marginBottom: '0.25rem' }}>
                                 <span style={{ color: entry.color }}>{entry.name}:</span>
-                                <span style={{ fontWeight: 600 }}>{entry.value.toFixed(1)} kg</span>
+                                <span style={{ fontWeight: 600 }}>{entry.value.toFixed(2)} kg</span>
                             </div>
                         ))}
                         {selectedCategory === 'all' && (
@@ -275,7 +271,7 @@ const Dashboard: React.FC = () => {
                                 color: 'var(--sidebar-primary)'
                             }}>
                                 <span>Total Weight:</span>
-                                <span>{total.toFixed(1)} kg</span>
+                                <span>{total.toFixed(2)} kg</span>
                             </div>
                         )}
                     </div>
@@ -291,10 +287,10 @@ const Dashboard: React.FC = () => {
                     <BarChart data={summaryData} margin={{ top: 10, right: 30, left: 40, bottom: 60 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} />
                         <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                        <YAxis label={{ value: 'Weight (kg)', angle: -90, position: 'insideLeft', offset: -10, style: { fontSize: 11 } }} tick={{ fontSize: 11 }} />
+                        <YAxis tickFormatter={(value: number) => value.toFixed(2)} label={{ value: 'Weight (kg)', angle: -90, position: 'insideLeft', offset: -10, style: { fontSize: 11 } }} tick={{ fontSize: 11 }} />
                         <Tooltip content={<CustomTooltip />} />
                         <Legend wrapperStyle={{ fontSize: 11, paddingTop: 20 }} />
-                        {categories.map((cat, index) => {
+                        {visibleCategories.map((cat, index) => {
                             if (selectedCategory !== 'all' && selectedCategory !== cat.key) return null;
                             return (
                                 <Bar 
@@ -389,13 +385,13 @@ const Dashboard: React.FC = () => {
             <div className="dashboard-card" style={{ padding: 0, overflow: 'hidden' }}>
                 {/* Main Tabs Header */}
                 <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', backgroundColor: '#fafafa' }}>
-                    <button style={tabButtonStyle(activeMainTab === 'diversion')} onClick={() => setActiveMainTab('diversion')}>
+                    <button style={tabButtonStyle(activeMainTab === 'diversion')} onClick={() => { setActiveMainTab('diversion'); setSelectedCategory('all'); }}>
                         Waste Diversion
                     </button>
-                    <button style={tabButtonStyle(activeMainTab === 'recycled')} onClick={() => setActiveMainTab('recycled')}>
+                    <button style={tabButtonStyle(activeMainTab === 'recycled')} onClick={() => { setActiveMainTab('recycled'); setSelectedCategory('all'); }}>
                         Recycled & Treated
                     </button>
-                    <button style={tabButtonStyle(activeMainTab === 'breakdown')} onClick={() => setActiveMainTab('breakdown')}>
+                    <button style={tabButtonStyle(activeMainTab === 'breakdown')} onClick={() => { setActiveMainTab('breakdown'); setSelectedCategory('all'); }}>
                         Monthly Breakdown
                     </button>
                 </div>
@@ -480,7 +476,7 @@ const Dashboard: React.FC = () => {
 
                     {/* Content Area */}
                     <div style={{ minHeight: '300px' }}>
-                        {activeSubTab === 'table' ? (
+                        {summaryError ? <p role="alert">{summaryError}</p> : activeSubTab === 'table' ? (
                             <div ref={tableRef} style={{ overflowX: 'auto' }}>
                                 {renderTable()}
                             </div>

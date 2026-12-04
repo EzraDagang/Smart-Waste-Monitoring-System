@@ -10,6 +10,10 @@ import {normalizeMainDisposalMethod} from "../utils/normalizeMainDisposalMethod.
 import submissionAnomalyService from "./submissionAnomalyService.js";
 import {applyFilters, type Filter} from "../utils/filter.js";
 import {applyPagination, type PaginatedData} from "../utils/pagination.js";
+import type { WasteWeightInputs } from '../utils/wasteWeights.js';
+import { deriveWasteWeights, wasteInputKeys, weightToHundredths } from '../utils/wasteWeights.js';
+import { dashboardBreakdowns, dashboardCategoryKeys, defaultDashboardCategories } from '../types/dashboardSummary.js';
+import type { DashboardCategoryKey, DashboardMonth, DashboardSummary, DashboardTab } from '../types/dashboardSummary.js';
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
     logService("DataManagementService", method, level, message, data)
@@ -398,89 +402,94 @@ class DataManagementService {
         return true;
     }
 
-    async getSummaryByYear(year: string) {
-        log('getSummaryByYear', LogLevels.DEBUG, `Generating summary for year: ${year}`);
-        
-        const { data, error } = await supabaseClient
-            .from('waste_submissions')
-            .select('*')
-            .eq('status', 'Approved')
-            .gte('date', `${year}-01-01`)
-            .lte('date', `${year}-12-31`);
-
-        if (error) {
-            log('getSummaryByYear', LogLevels.ERROR, 'Error fetching summary data', error);
-            throw error;
+    async getSummaryByYear(year: string, requestedCategories?: string[], requestedBreakdowns?: unknown): Promise<DashboardSummary> {
+        if (!/^\d{4}$/.test(year) || Number(year) < 1) {
+            throw new ApplicationError('VALIDATION_ERROR', 'A valid four-digit year is required', 400);
         }
-
-        // Aggregate by Month only
-        const monthNames = [
-            "January", "February", "March", "April", "May", "June",
-            "July", "August", "September", "October", "November", "December"
-        ];
-        
-        const summary: Record<string, any> = {};
-
-        // Initialize all 12 months
-        monthNames.forEach((month, index) => {
-            summary[month] = {
-                month,
-                monthIndex: index,
-                foodWaste: 0,
-                greenWaste: 0,
-                textileWaste: 0,
-                recyclables: 0,
-                wetWaste: 0,
-                dryWaste: 0,
-                wasteComposted: 0,
-                wasteToLandfill: 0,
-                // Specific fields for Tab 2
-                greenWasteOpenAir: 0,
-                foodWasteAnaerobic: 0,
-                foodWasteOpenAir: 0
-            };
-        });
-
-        data.forEach(entry => {
-            const date = new Date(entry.date);
-            const monthIndex = date.getMonth();
-            const key = monthNames[monthIndex];
-
-            // @ts-ignore
-            if (summary[key]) {
-                // @ts-ignore
-                summary[key].foodWaste += (Number.parseFloat(entry.food_waste_compost_open_air) || 0) +
-                                         (Number.parseFloat(entry.food_waste_anaerobic_digestion) || 0);
-                // @ts-ignore
-                summary[key].greenWaste += (Number.parseFloat(entry.green_waste_compost_open_air) || 0) +
-                                          (Number.parseFloat(entry.dry_waste_landscape) || 0);
-                // @ts-ignore
-                summary[key].textileWaste += Number.parseFloat(entry.textile_waste_recycled_reused) || 0;
-                // @ts-ignore
-                summary[key].recyclables += Number.parseFloat(entry.waste_separated_collected) || 0;
-                
-                // New metrics
-                // @ts-ignore
-                summary[key].wetWaste += Number.parseFloat(entry.wet_waste_mix) || 0;
-                // @ts-ignore
-                summary[key].dryWaste += Number.parseFloat(entry.dry_waste_landscape) || 0;
-                // @ts-ignore
-                summary[key].wasteComposted += Number.parseFloat(entry.waste_composted) || 0;
-                // @ts-ignore
-                summary[key].wasteToLandfill += Number.parseFloat(entry.waste_to_landfill) || 0;
-
-                // Tab 2 Specific fields
-                // @ts-ignore
-                summary[key].greenWasteOpenAir += Number.parseFloat(entry.green_waste_compost_open_air) || 0;
-                // @ts-ignore
-                summary[key].foodWasteAnaerobic += Number.parseFloat(entry.food_waste_anaerobic_digestion) || 0;
-                // @ts-ignore
-                summary[key].foodWasteOpenAir += Number.parseFloat(entry.food_waste_compost_open_air) || 0;
+        const categories = [...new Set(requestedCategories ?? defaultDashboardCategories)];
+        if (categories.some(key => !dashboardCategoryKeys.includes(key as DashboardCategoryKey))) {
+            throw new ApplicationError('VALIDATION_ERROR', 'Unknown dashboard category', 400);
+        }
+        const selected = categories as DashboardCategoryKey[];
+        const breakdownSelections = { ...dashboardBreakdowns };
+        if (requestedBreakdowns !== undefined) {
+            if (!requestedBreakdowns || typeof requestedBreakdowns !== 'object' || Array.isArray(requestedBreakdowns)) {
+                throw new ApplicationError('VALIDATION_ERROR', 'Invalid dashboard breakdown selection', 400);
             }
-        });
-
-        // Convert to array and sort by month index
-        return Object.values(summary).sort((a, b) => a.monthIndex - b.monthIndex);
+            for (const [tab, keys] of Object.entries(requestedBreakdowns)) {
+                if (!Object.hasOwn(dashboardBreakdowns, tab) || !Array.isArray(keys) ||
+                    keys.some(key => !dashboardBreakdowns[tab as DashboardTab].includes(key))) {
+                    throw new ApplicationError('VALIDATION_ERROR', 'Invalid dashboard breakdown categories', 400);
+                }
+                breakdownSelections[tab as DashboardTab] = [...new Set(keys)] as DashboardCategoryKey[];
+            }
+        }
+        const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
+            'July', 'August', 'September', 'October', 'November', 'December'];
+        // Accumulate hundredths, converting to kilograms once at the response boundary.
+        const months = monthNames.map((month, monthIndex) => ({
+            month, monthIndex, foodWaste: 0, greenWaste: 0, textileWaste: 0, recyclables: 0,
+            greenWasteOpenAir: 0, foodWasteAnaerobic: 0, foodWasteOpenAir: 0,
+            wetWaste: 0, dryWaste: 0, wasteComposted: 0, wasteToLandfill: 0, totalWeight: 0,
+        }));
+        const pageSize = 500;
+        for (let offset = 0; ; offset += pageSize) {
+            const { data, error } = await supabaseClient.from('waste_submissions')
+                .select(['id', 'date', ...wasteInputKeys].join(','))
+                .eq('status', 'Approved').gte('date', `${year}-01-01`).lte('date', `${year}-12-31`)
+                .order('id', { ascending: true }).range(offset, offset + pageSize - 1)
+                .returns<(WasteWeightInputs & { date: string })[]>();
+            if (error) throw error;
+            for (const entry of data ?? []) {
+                const date = new Date(entry.date);
+                if (Number.isNaN(date.getTime())) continue;
+                const month = months[date.getUTCMonth()]!;
+                const derived = deriveWasteWeights(entry);
+                const input = derived.inputs;
+                const values = {
+                    foodWaste: derived.aerobic_composting + derived.anaerobic_composting,
+                    greenWaste: input.green_waste_compost_open_air,
+                    textileWaste: input.textile_waste_recycled_reused,
+                    recyclables: input.waste_separated_collected,
+                    greenWasteOpenAir: input.green_waste_compost_open_air,
+                    foodWasteAnaerobic: derived.anaerobic_composting,
+                    foodWasteOpenAir: derived.aerobic_composting,
+                    wetWaste: input.wet_waste_mix, dryWaste: input.dry_waste_landscape,
+                    wasteComposted: derived.waste_composted, wasteToLandfill: derived.waste_to_landfill,
+                };
+                for (const key of Object.keys(values) as (keyof typeof values)[]) {
+                    month[key] += weightToHundredths(values[key]);
+                    if (!Number.isSafeInteger(month[key])) throw new ApplicationError('VALIDATION_ERROR', 'Waste total is outside the supported range', 400);
+                }
+            }
+            if (!data || data.length < pageSize) break;
+        }
+        const annualHundredths = Object.fromEntries(dashboardCategoryKeys.map(key => [key,
+            months.reduce((sum, month) => sum + month[key], 0)])) as Record<DashboardCategoryKey, number>;
+        const sumSelected = (values: Record<DashboardCategoryKey, number>, keys: DashboardCategoryKey[]) => {
+            const total = keys.reduce((sum, key) => sum + values[key], 0);
+            if (!Number.isSafeInteger(total)) throw new ApplicationError('VALIDATION_ERROR', 'Waste total is outside the supported range', 400);
+            return total / 100;
+        };
+        const breakdowns = Object.fromEntries(Object.entries(breakdownSelections).map(([tab, keys]) => [tab, {
+            monthlyTotals: months.map(month => sumSelected(month, keys)),
+            grandTotal: sumSelected(annualHundredths, keys),
+        }])) as DashboardSummary['breakdowns'];
+        const categoryTotals = Object.fromEntries(dashboardCategoryKeys.map(key => [key,
+            sumSelected(annualHundredths, [key])])) as Record<DashboardCategoryKey, number>;
+        const totals = {
+            categories: Object.fromEntries(selected.map(key => [key, categoryTotals[key]])),
+            grandTotal: sumSelected(annualHundredths, selected),
+        };
+        for (const month of months) {
+            // Legacy selected total remains available for existing API consumers.
+            const totalWeight = sumSelected(month, selected);
+            for (const key of Object.keys(month) as (keyof DashboardMonth)[]) {
+                if (key !== 'month' && key !== 'monthIndex' && key !== 'totalWeight') month[key] /= 100;
+            }
+            month.totalWeight = totalWeight;
+        }
+        return { months, totals, categoryTotals, breakdowns };
     }
 }
 
