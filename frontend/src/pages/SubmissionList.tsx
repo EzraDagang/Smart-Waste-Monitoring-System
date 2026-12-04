@@ -3,6 +3,8 @@ import { useState, useEffect } from 'react';
 import { fetchPendingSubmissions, getAnomaliesBySubmissionId } from '../services/submissionService.ts';
 import {FontAwesomeIcon} from "@fortawesome/react-fontawesome";
 import {faCircleExclamation} from "@fortawesome/free-solid-svg-icons";
+import {CollectionPointUtil} from "../utils/collectionPointsUtil.ts";
+import {useCollectionPoints} from "../hooks/useCollectionPoint.ts";
 
 const AnomalyBadge = ({ submissionId}: { submissionId: string; isAnomaly?: boolean }) => {
     const [anomalyCount, setAnomalyCount] = useState<number>(0);
@@ -54,9 +56,12 @@ const AnomalyBadge = ({ submissionId}: { submissionId: string; isAnomaly?: boole
 
 export const SubmissionList = () => {
     const [pending, setPending] = useState<any[]>([]);
-
+    const collectionPoints = useCollectionPoints();
     useEffect(() => {
-        fetchSubmissions();
+        const doFetch = () => {
+            fetchSubmissions()
+        }
+        doFetch()
     }, []);
 
     useEffect(() => {
@@ -64,10 +69,13 @@ export const SubmissionList = () => {
     })
 
 
-    const fetchSubmissions = async () => {
+    const fetchSubmissions = () => {
         try {
-            const data = await fetchPendingSubmissions();
-            setPending(data);
+            fetchPendingSubmissions().then(
+                p => {
+                    setPending(p)
+                }
+            );
         } catch (error) {
             console.error("Error fetching submissions:", error);
         }
@@ -104,7 +112,7 @@ export const SubmissionList = () => {
                             {/* ID Box */}
                             <div className="text-center">
                                 <span className="d-block text-uppercase" style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text)', opacity:1 }}>
-                                    {item.main_collection_area}
+                                    {CollectionPointUtil.getDisplayNameById(collectionPoints.allPoints, String(item.collection_point_id))}
                                 </span>
                             </div>
 
