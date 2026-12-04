@@ -1,0 +1,87 @@
+BEGIN;
+
+-- Prevent concurrent writes during the backup and update.
+SET LOCAL lock_timeout = '10s';
+LOCK TABLE public.waste_submissions
+    IN SHARE ROW EXCLUSIVE MODE;
+
+-- Preserve the original records before replacing their weights.
+CREATE TABLE public.waste_submissions_backup_before_weight_reset AS
+SELECT * FROM public.waste_submissions;
+
+-- Keep the backup accessible only through privileged database access.
+ALTER TABLE public.waste_submissions_backup_before_weight_reset
+    ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON public.waste_submissions_backup_before_weight_reset
+    FROM PUBLIC, anon, authenticated;
+
+-- Generate each input independently using the corrected seeder's ranges.
+-- MATERIALIZED ensures each random value is generated only once per row.
+WITH inputs AS MATERIALIZED (
+    SELECT
+        id,
+        ROUND((15 + RANDOM() * 50)::numeric, 2) AS wet,
+        ROUND((2  + RANDOM() * 20)::numeric, 2) AS dry,
+        ROUND((15 + RANDOM() * 45)::numeric, 2) AS food_open_air,
+        ROUND((15 + RANDOM() * 36)::numeric, 2) AS food_anaerobic,
+        ROUND((15 + RANDOM() * 47)::numeric, 2) AS green,
+        ROUND((RANDOM() * 10)::numeric, 2) AS textiles,
+        ROUND((RANDOM() * 4)::numeric, 2) AS oil,
+        ROUND((RANDOM() * 20)::numeric, 2) AS recyclables
+    FROM public.waste_submissions
+),
+updated AS (
+    UPDATE public.waste_submissions AS w
+    SET
+        wet_waste_mix = i.wet,
+        dry_waste_landscape = i.dry,
+        food_waste_compost_open_air = i.food_open_air,
+        food_waste_anaerobic_digestion = i.food_anaerobic,
+        green_waste_compost_open_air = i.green,
+        textile_waste_recycled_reused = i.textiles,
+        used_cooking_oil = i.oil,
+        waste_separated_collected = i.recyclables,
+
+        aerobic_composting = i.food_open_air,
+        anaerobic_composting = i.food_anaerobic,
+        waste_to_landfill = i.wet + i.dry,
+        waste_composted =
+            i.food_open_air
+            + i.food_anaerobic
+            + i.green
+            + i.textiles
+            + i.recyclables
+    FROM inputs AS i
+    WHERE w.id = i.id
+    RETURNING w.id
+)
+SELECT COUNT(*) AS updated_records
+FROM updated;
+
+-- Abort and roll back if any derived weight is inconsistent.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM public.waste_submissions
+        WHERE aerobic_composting
+                  IS DISTINCT FROM food_waste_compost_open_air
+           OR anaerobic_composting
+                  IS DISTINCT FROM food_waste_anaerobic_digestion
+           OR waste_to_landfill
+                  IS DISTINCT FROM (wet_waste_mix + dry_waste_landscape)
+           OR waste_composted IS DISTINCT FROM (
+                  food_waste_compost_open_air
+                  + food_waste_anaerobic_digestion
+                  + green_waste_compost_open_air
+                  + textile_waste_recycled_reused
+                  + waste_separated_collected
+              )
+    ) THEN
+        RAISE EXCEPTION 'Weight validation failed; transaction rolled back.';
+    END IF;
+END;
+$$;
+
+COMMIT;

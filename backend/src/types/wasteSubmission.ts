@@ -25,7 +25,7 @@ export interface WasteSubmission {
     main_disposal_method: string | null;
     main_collection_area: string;
     batch_id?: string | null;
-    data_resource: 'Manual Entry' | 'Automated';
+    data_resource: 'Form Submission' | 'Manual Entry' | 'Batch Upload';
     status: SubmissionStatus;
     reviewed_by: string | null;
     submitted_by: string;
