@@ -26,8 +26,8 @@ export interface KpiTarget {
   metricKey: string;
   /** Rule for combining matching submission values: total, mean, or record count. */
   aggregation: 'sum' | 'average' | 'count';
-  /** Optional collection-area filter; empty string means all areas. */
-  collectionArea: string;
+  /** Optional collection-point filter; null means all points. */
+  collectionPointId: number | null;
   /** Optional disposal-method filter; empty string means all methods. */
   disposalMethod: string;
   /** Progress classification relative to the goal and elapsed period. */
@@ -36,5 +36,5 @@ export interface KpiTarget {
   historyData: KpiHistoryPoint[];
 }
 
-export type CreateKpiInput = Pick<KpiTarget, 'title' | 'targetValue' | 'unit' | 'startDate' | 'endDate' | 'category' | 'metricKey' | 'aggregation' | 'collectionArea' | 'disposalMethod'>;
+export type CreateKpiInput = Pick<KpiTarget, 'title' | 'targetValue' | 'unit' | 'startDate' | 'endDate' | 'category' | 'metricKey' | 'aggregation' | 'collectionPointId' | 'disposalMethod'>;
 export type UpdateKpiInput = Partial<CreateKpiInput>;

@@ -13,11 +13,11 @@ vi.mock('../../utils/logger.js', () => ({
 const input: KpiInput = {
     title: '  Recycling  ', category: '  Waste  ', unit: '  kg  ', targetValue: 100,
     startDate: '2026-01-01', endDate: '2026-01-03', metricKey: 'submissions',
-    aggregation: 'count', collectionArea: '', disposalMethod: '',
+    aggregation: 'count', collectionPointId: null, disposalMethod: '',
 };
 const row: typeof kpiTarget.$inferSelect = {
     ...input, id: 7, createdAt: new Date('2026-01-01T00:00:00Z'), title: 'Recycling', category: 'Waste', unit: 'kg',
-    metricKey: null, collectionArea: null, disposalMethod: null, status: 'On Track',
+    metricKey: null, collectionPointId: null, disposalMethod: null, status: 'On Track', archived: false,
 };
 const metricRow = { columnName: 'weight', type: 'numeric', isActive: true };
 const rejected = new Error('database unavailable');
@@ -68,7 +68,7 @@ afterEach(() => { vi.useRealTimers(); });
 describe('KpiService validation and creation', () => {
     it.each([
         undefined, {}, { ...input, title: 1 }, { ...input, metricKey: null },
-        { ...input, collectionArea: null }, { ...input, title: ' ' },
+         { ...input, collectionPointId: 0 }, { ...input, collectionPointId: '1' }, { ...input, title: ' ' },
         { ...input, category: '\t' }, { ...input, unit: '' },
         ...[0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, '10'].map(targetValue => ({ ...input, targetValue })),
         { ...input, startDate: 'yesterday' }, { ...input, endDate: '2025-12-31' },
@@ -86,16 +86,16 @@ describe('KpiService validation and creation', () => {
         const result = await kpiService.createKpiTarget({ ...input, endDate: input.startDate });
         expect(write.values).toHaveBeenCalledWith(expect.objectContaining({
             title: 'Recycling', category: 'Waste', unit: 'kg', metricKey: null,
-            collectionArea: null, disposalMethod: null, status: 'On Track',
+             collectionPointId: null, disposalMethod: null, status: 'On Track',
         }));
         expect(result).toMatchObject({ id: '7', currentValue: 0, status: 'Behind' });
     });
 
     it.each(['numeric', 'integer'])('TC-07,31: accepts active %s metric and selected filters', async type => {
         selections(chain([{ ...metricRow, type }]), observations());
-        const write = create({ ...row, metricKey: 'weight', aggregation: 'sum', collectionArea: 'North', disposalMethod: 'Recycling' });
-        await kpiService.createKpiTarget({ ...input, metricKey: 'weight', aggregation: 'sum', collectionArea: 'North', disposalMethod: 'Recycling' });
-        expect(write.values).toHaveBeenCalledWith(expect.objectContaining({ metricKey: 'weight', collectionArea: 'North', disposalMethod: 'Recycling' }));
+         const write = create({ ...row, metricKey: 'weight', aggregation: 'sum', collectionPointId: 1, disposalMethod: 'Recycling' });
+         await kpiService.createKpiTarget({ ...input, metricKey: 'weight', aggregation: 'sum', collectionPointId: 1, disposalMethod: 'Recycling' });
+         expect(write.values).toHaveBeenCalledWith(expect.objectContaining({ metricKey: 'weight', collectionPointId: 1, disposalMethod: 'Recycling' }));
     });
 
     // The SQL predicate excludes inactive columns, so both absent and inactive lookups return [].
@@ -159,7 +159,7 @@ describe('KpiService progress and live status', () => {
         expect(predicate.params).toEqual(['Approved', row.startDate, row.endDate]);
         expect(querySql(select.mock.calls[1]![0].value).sql).toContain('count(*)');
         expect(read.groupBy).toHaveBeenCalledWith(wasteSubmissions.date);
-        expect(result).toMatchObject({ id: '7', metricKey: 'submissions', collectionArea: '', disposalMethod: '', currentValue: 3 });
+         expect(result).toMatchObject({ id: '7', metricKey: 'submissions', collectionPointId: null, disposalMethod: '', currentValue: 3 });
         expect(result!.historyData).toEqual([
             { date: '2026-01-01', target: 0 },
             { date: '2026-01-02', target: 50, value: 3 },
@@ -168,7 +168,7 @@ describe('KpiService progress and live status', () => {
     });
 
     it('TC-12–15,17: sums daily metric values and computes weighted cumulative averages', async () => {
-        const base = { ...row, metricKey: 'weight', collectionArea: 'North', disposalMethod: 'Recycling' as const };
+         const base = { ...row, metricKey: 'weight', collectionPointId: 1, disposalMethod: 'Recycling' as const };
         const points = [{ date: '2026-01-01', value: 10, count: 1 }, { date: '2026-01-03', value: 20, count: 3 }];
         const summed = await progress({ ...base, aggregation: 'sum' as const }, points);
         expect(summed.currentValue).toBe(30);
@@ -181,13 +181,14 @@ describe('KpiService progress and live status', () => {
     });
 
     it('TC-12–14: builds optional filter predicates and quoted sum/average expressions', async () => {
-        const scoped = { ...row, metricKey: 'weight', aggregation: 'sum' as const, collectionArea: 'North', disposalMethod: 'Recycling' as const };
+         const scoped = { ...row, metricKey: 'weight', aggregation: 'sum' as const, collectionPointId: 1, disposalMethod: 'Recycling' as const };
         const sumQuery = observations();
         selections(chain([scoped]), sumQuery);
         await kpiService.getKpiTargets();
         expect(querySql(sumQuery.where.mock.calls[0]![0]).params).toEqual([
-            'Approved', row.startDate, row.endDate, 'North', 'Recycling',
+            'Approved', row.startDate, row.endDate, 1, 'Recycling',
         ]);
+        expect(querySql(sumQuery.where.mock.calls[0]![0]).sql).toContain('"collection_point_id" =');
         expect(querySql(select.mock.lastCall![0].value).sql).toContain('sum("weight"::numeric)');
 
         selections(chain([{ ...scoped, aggregation: 'average' }]), observations());
@@ -287,7 +288,7 @@ describe('KpiService update and delete', () => {
         // A changed metric must be validated against the column registry before the update.
         selections(chain([row]), chain([metricRow]), observations([{ date: '2026-01-02', value: 2, count: 2 }]));
         const result = await kpiService.updateKpiTarget(7, { title: ' New ', metricKey: 'weight', aggregation: 'sum' });
-        expect(write.set).toHaveBeenCalledWith(expect.objectContaining({ title: 'New', unit: 'kg', metricKey: 'weight', collectionArea: null }));
+         expect(write.set).toHaveBeenCalledWith(expect.objectContaining({ title: 'New', unit: 'kg', metricKey: 'weight', collectionPointId: null }));
         expect(result).toMatchObject({ id: '7', title: 'New', currentValue: 2 });
         selections(chain([row]), observations());
         const unchanged = edit();
@@ -321,22 +322,22 @@ describe('KpiService update and delete', () => {
     });
 
     it('TC-56: sets, switches and clears optional filters with normalized update values', async () => {
-        const selected = { ...row, collectionArea: 'North', disposalMethod: 'Recycling' as const };
+         const selected = { ...row, collectionPointId: 1, disposalMethod: 'Recycling' as const };
         selections(chain([row]), observations());
         const set = edit(selected);
-        await kpiService.updateKpiTarget(7, { collectionArea: 'North', disposalMethod: 'Recycling' });
-        expect(set.set).toHaveBeenCalledWith(expect.objectContaining({ collectionArea: 'North', disposalMethod: 'Recycling' }));
+         await kpiService.updateKpiTarget(7, { collectionPointId: 1, disposalMethod: 'Recycling' });
+         expect(set.set).toHaveBeenCalledWith(expect.objectContaining({ collectionPointId: 1, disposalMethod: 'Recycling' }));
 
-        const switched = { ...row, collectionArea: 'South', disposalMethod: 'Landfill' as const };
+         const switched = { ...row, collectionPointId: 2, disposalMethod: 'Landfill' as const };
         selections(chain([selected]), observations());
         const change = edit(switched);
-        await kpiService.updateKpiTarget(7, { collectionArea: 'South', disposalMethod: 'Landfill' });
-        expect(change.set).toHaveBeenCalledWith(expect.objectContaining({ collectionArea: 'South', disposalMethod: 'Landfill' }));
+         await kpiService.updateKpiTarget(7, { collectionPointId: 2, disposalMethod: 'Landfill' });
+         expect(change.set).toHaveBeenCalledWith(expect.objectContaining({ collectionPointId: 2, disposalMethod: 'Landfill' }));
 
         selections(chain([switched]), observations());
         const clear = edit(row);
-        await kpiService.updateKpiTarget(7, { collectionArea: '', disposalMethod: '' });
-        expect(clear.set).toHaveBeenCalledWith(expect.objectContaining({ collectionArea: null, disposalMethod: null }));
+         await kpiService.updateKpiTarget(7, { collectionPointId: null, disposalMethod: '' });
+         expect(clear.set).toHaveBeenCalledWith(expect.objectContaining({ collectionPointId: null, disposalMethod: null }));
     });
 
     it('TC-41–43: deletes by ID, reports missing rows and propagates database failures', async () => {

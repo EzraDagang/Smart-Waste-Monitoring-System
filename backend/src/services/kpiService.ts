@@ -31,7 +31,8 @@ async function validate(input: KpiInput) {
     // and metric/aggregation combinations (submissions can only be counted).
     if (!input || typeof input.title !== 'string' || typeof input.category !== 'string' || typeof input.unit !== 'string' ||
         typeof input.metricKey !== 'string' || typeof input.startDate !== 'string' || typeof input.endDate !== 'string' ||
-        typeof input.collectionArea !== 'string' || typeof input.disposalMethod !== 'string' ||
+        (input.collectionPointId !== null && (!Number.isSafeInteger(input.collectionPointId) || input.collectionPointId <= 0)) ||
+        typeof input.disposalMethod !== 'string' ||
         !input.title.trim() || !input.category.trim() || !input.unit.trim() || !input.metricKey.trim() ||
         !Number.isSafeInteger(input.targetValue) || input.targetValue <= 0 ||
         !validDate(input.startDate) || !validDate(input.endDate) || input.endDate < input.startDate ||
@@ -76,7 +77,7 @@ async function withProgress(target: typeof kpiTarget.$inferSelect) {
         eq(wasteSubmissions.status, 'Approved'),
         gte(wasteSubmissions.date, target.startDate),
         lte(wasteSubmissions.date, target.endDate),
-        target.collectionArea ? eq(wasteSubmissions.mainCollectionArea, target.collectionArea) : undefined,
+         target.collectionPointId != null ? sql`${sql.identifier('collection_point_id')} = ${target.collectionPointId}` : undefined,
         target.disposalMethod ? eq(wasteSubmissions.mainDisposalMethod, target.disposalMethod) : undefined,
     );
     // Aggregate each day's matching rows according to the KPI's selected rule.
@@ -106,7 +107,7 @@ async function withProgress(target: typeof kpiTarget.$inferSelect) {
     // Normalize nullable database fields for the API and calculate the live status.
     return {
         ...target, id: String(target.id), unit: target.unit ?? '', category: target.category ?? '',
-        metricKey: target.metricKey ?? 'submissions', collectionArea: target.collectionArea ?? '',
+         metricKey: target.metricKey ?? 'submissions', collectionPointId: target.collectionPointId ?? null,
         disposalMethod: target.disposalMethod ?? '', currentValue,
         status: statusFor(currentValue, target),
         historyData,
@@ -134,7 +135,7 @@ class KpiService {
             const [created] = await db.insert(kpiTarget).values({
                 ...input, title: input.title.trim(), category: input.category.trim(), unit: input.unit.trim(),
                 metricKey: input.metricKey === 'submissions' ? null : input.metricKey,
-                collectionArea: input.collectionArea || null, disposalMethod: (input.disposalMethod || null) as typeof kpiTarget.$inferInsert.disposalMethod,
+                 collectionPointId: input.collectionPointId, disposalMethod: (input.disposalMethod || null) as typeof kpiTarget.$inferInsert.disposalMethod,
                 status: 'On Track',
             }).returning();
             if (!created) throw new ApplicationError('INTERNAL_ERROR', 'KPI target was not returned after creation.', 500);
@@ -157,13 +158,13 @@ class KpiService {
                 title: previous.title, targetValue: previous.targetValue, unit: previous.unit ?? '',
                 startDate: previous.startDate, endDate: previous.endDate, category: previous.category ?? '',
                 metricKey: previous.metricKey ?? 'submissions', aggregation: previous.aggregation,
-                collectionArea: previous.collectionArea ?? '', disposalMethod: previous.disposalMethod ?? '', ...changes,
+                 collectionPointId: previous.collectionPointId ?? null, disposalMethod: previous.disposalMethod ?? '', ...changes,
             };
             await validate(input);
             const [updated] = await db.update(kpiTarget).set({
                 ...input, title: input.title.trim(), category: input.category.trim(), unit: input.unit.trim(),
                 metricKey: input.metricKey === 'submissions' ? null : input.metricKey,
-                collectionArea: input.collectionArea || null, disposalMethod: (input.disposalMethod || null) as typeof kpiTarget.$inferInsert.disposalMethod,
+                 collectionPointId: input.collectionPointId, disposalMethod: (input.disposalMethod || null) as typeof kpiTarget.$inferInsert.disposalMethod,
             }).where(eq(kpiTarget.id, id)).returning();
             if (!updated) throw new ApplicationError('NOT_FOUND', 'KPI target not found.', 404);
             const result = await withProgress(updated);

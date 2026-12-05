@@ -212,7 +212,7 @@ export const kpiTarget = pgTable(
         category: text('category'),
         metricKey: text('metric_key').references(() => wasteColumns.columnName),
         aggregation: kpiAggregationEnum('aggregation').notNull(),
-        collectionArea: text('collection_area'),
+        collectionPointId: bigint("collection_point_id", {mode: 'number'}),
         disposalMethod: mainDisposalMethodEnum('disposal_method'),
         status: kpiTargetStatusEnum('status').notNull(),
         archived: boolean('archived').default(false),

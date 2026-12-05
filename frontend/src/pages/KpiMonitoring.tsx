@@ -5,6 +5,8 @@ import { KpiTargetForm } from '../components/kpi/KpiTargetForm';
 import ActionButton from '../components/ActionButton';
 import { kpiService } from '../services/kpiService';
 import { useColumnConfig } from '../hooks/useColumnConfig';
+import { useCollectionPoints } from '../hooks/useCollectionPoint.ts';
+import { CollectionPointUtil } from '../utils/collectionPointsUtil.ts';
 import type { CreateKpiInput, KpiTarget } from '../types/kpi';
 import '../styles/kpi.css';
 
@@ -20,8 +22,7 @@ function exportReport(targets: KpiTarget[]) {
   link.download = 'umzwc-kpi-report.csv';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
+} 
 export default function KpiMonitoring() {
   const [targets, setTargets] = useState<KpiTarget[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -31,7 +32,10 @@ export default function KpiMonitoring() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<KpiTarget | null | undefined>(undefined);
   const { data: columnConfig, isLoading: columnsLoading } = useColumnConfig();
-  const numericColumns = columnConfig.filter(column => column.formattedType === 'number' && column.isPublic);
+  const collectionPoints = useCollectionPoints();
+  const collectionPointName = (id: number | null) =>
+    id == null ? 'All collection points' : CollectionPointUtil.getDisplayNameById(collectionPoints.allPoints, String(id)) || String(id);
+  const numericColumns = columnConfig.filter(column => column.formattedType === 'number');
   const categories = [...new Set(targets.map(target => target.category.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const activeCategory = categories.includes(selectedCategory) ? selectedCategory : '';
   const visibleTargets = activeCategory ? targets.filter(target => target.category.trim() === activeCategory) : targets;
@@ -107,9 +111,9 @@ export default function KpiMonitoring() {
           <div className="kpi-table-header"><h2>Configured KPI Targets</h2></div>
           <div className="kpi-table-scroll">
             <table className="kpi-table">
-              <thead><tr><th scope="col">Title</th><th scope="col">Category</th><th scope="col">Progress</th><th scope="col">Dates</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+              <thead><tr><th scope="col">Title</th><th scope="col">Category</th><th scope="col">Collection point</th><th scope="col">Progress</th><th scope="col">Dates</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
               <tbody>{visibleTargets.map(target => <tr key={target.id}>
-                <th scope="row">{target.title}</th><td>{target.category}</td>
+                <th scope="row">{target.title}</th><td>{target.category}</td><td>{collectionPointName(target.collectionPointId)}</td>
                 <td>{target.currentValue.toLocaleString()} / {target.targetValue.toLocaleString()} {target.unit}<div className="kpi-muted">{target.aggregation === 'count' ? 'Approved submissions' : `${target.aggregation} of ${columnConfig.find(column => column.key === target.metricKey)?.label ?? target.metricKey}`}</div></td>
                 <td>{target.startDate} – {target.endDate}</td>
                 <td><span className={`status-badge ${target.status === 'Behind' ? 'status-badge--warning' : 'status-badge--success'}`}>{target.status}</span></td>
