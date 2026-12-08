@@ -1,4 +1,4 @@
-import { selectDashboardSummary } from '../utils/dashboardSummary';
+import { normalizePublicDashboardCategories, selectDashboardSummary, wasteDiversionCategories } from '../utils/dashboardSummary';
 import type { DashboardBreakdownSelection, DashboardCategoryKey, DashboardSummary } from '../types/dashboardSummary';
 import React, { useMemo, useEffect, useState, useRef } from 'react';
 import '../styles/App.css';
@@ -15,12 +15,7 @@ type MainTab = 'diversion' | 'recycled' | 'breakdown';
 type SubTab = 'table' | 'graph';
 
 const CATEGORIES_DATA: Record<MainTab, { key: DashboardCategoryKey; label: string }[]> = {
-    diversion: [
-        { key: 'foodWaste', label: 'Food Waste' },
-        { key: 'greenWaste', label: 'Green Waste' },
-        { key: 'textileWaste', label: 'Textile Waste' },
-        { key: 'recyclables', label: 'Recyclable Materials' }
-    ],
+    diversion: wasteDiversionCategories,
     recycled: [
         { key: 'recyclables', label: 'Material Separated & Collected' },
         { key: 'textileWaste', label: 'Textile Waste Recycled/Reused' },
@@ -59,7 +54,7 @@ const PublicDashboard: React.FC = () => {
                 if (!data || !data.is_published) {
                     setError('This dashboard is not publicly available.');
                 } else {
-                    setConfig(data);
+                    setConfig({ ...data, enabled_categories: normalizePublicDashboardCategories(data.enabled_categories) });
                     // Set initial active tab based on what's enabled
                     if (data.enabled_tabs.length > 0) {
                         setActiveMainTab(data.enabled_tabs[0]);

@@ -1,4 +1,4 @@
-import { selectDashboardSummary } from '../utils/dashboardSummary';
+import { selectDashboardSummary, wasteDiversionCategories } from '../utils/dashboardSummary';
 import type { DashboardCategoryKey, DashboardSummary } from '../types/dashboardSummary';
 import React, { useMemo, useEffect, useState, useRef } from 'react';
 import '../styles/App.css';
@@ -34,12 +34,7 @@ const Dashboard: React.FC = () => {
     const categories = useMemo<{ key: DashboardCategoryKey; label: string }[]>(() => {
         switch (activeMainTab) {
             case 'diversion':
-                return [
-                    { key: 'foodWaste', label: 'Food Waste' },
-                    { key: 'greenWaste', label: 'Green Waste' },
-                    { key: 'textileWaste', label: 'Textile Waste' },
-                    { key: 'recyclables', label: 'Recyclable Materials' }
-                ];
+                return wasteDiversionCategories;
             case 'recycled':
                 return [
                     { key: 'recyclables', label: 'Material Separated & Collected' },

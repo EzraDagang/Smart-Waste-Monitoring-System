@@ -418,10 +418,12 @@ class DataManagementService {
             }
             for (const [tab, keys] of Object.entries(requestedBreakdowns)) {
                 if (!Object.hasOwn(dashboardBreakdowns, tab) || !Array.isArray(keys) ||
-                    keys.some(key => !dashboardBreakdowns[tab as DashboardTab].includes(key))) {
+                    keys.some(key => !dashboardBreakdowns[tab as DashboardTab].includes(key) && !(tab === 'diversion' && key === 'foodWaste'))) {
                     throw new ApplicationError('VALIDATION_ERROR', 'Invalid dashboard breakdown categories', 400);
                 }
-                breakdownSelections[tab as DashboardTab] = [...new Set(keys)] as DashboardCategoryKey[];
+                const categories = (keys as DashboardCategoryKey[]).flatMap((key): DashboardCategoryKey[] =>
+                    tab === 'diversion' && key === 'foodWaste' ? ['foodWasteAnaerobic', 'foodWasteOpenAir'] : [key]);
+                breakdownSelections[tab as DashboardTab] = [...new Set(categories)];
             }
         }
         const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',

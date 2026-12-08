@@ -738,16 +738,25 @@ describe('DataManagementService', () => {
         it('precomputes public totals excluding hidden categories in each tab', async () => {
             readQuery({ data: yearData });
             const result = await service.getSummaryByYear('2025', undefined, {
-                diversion: ['foodWaste'], recycled: ['textileWaste', 'recyclables'], breakdown: [],
+                diversion: ['foodWasteOpenAir'], recycled: ['textileWaste', 'recyclables'], breakdown: [],
             });
-            expect(result.breakdowns.diversion.grandTotal).toBe(45);
-            expect(result.breakdowns.diversion.monthlyTotals[0]).toBe(30);
+            expect(result.breakdowns.diversion.grandTotal).toBe(30);
+            expect(result.breakdowns.diversion.monthlyTotals[0]).toBe(20);
             expect(result.breakdowns.recycled.grandTotal).toBe(51);
             expect(result.breakdowns.breakdown.grandTotal).toBe(0);
             expect(result.breakdowns.breakdown.monthlyTotals.every(total => total === 0)).toBe(true);
         });
 
-        it.each([null, [], 'invalid', { bad: [] }, { diversion: ['foodWasteOpenAir'] }, { recycled: null }])(
+        it('counts each food waste treatment once when a legacy diversion selection overlaps', async () => {
+            readQuery({ data: yearData });
+            const result = await service.getSummaryByYear('2025', undefined, {
+                diversion: ['foodWaste', 'foodWasteAnaerobic', 'foodWasteOpenAir'],
+            });
+            expect(result.breakdowns.diversion.grandTotal).toBe(45);
+            expect(result.breakdowns.diversion.monthlyTotals[0]).toBe(30);
+        });
+
+        it.each([null, [], 'invalid', { bad: [] }, { diversion: ['unknown'] }, { recycled: null }])(
             'rejects invalid breakdown groups %j before fetching', async groups => {
                 await expect(service.getSummaryByYear('2025', undefined, groups)).rejects.toMatchObject({ statusCode: 400 });
                 expect(supabaseClient.from).not.toHaveBeenCalled();

@@ -1,0 +1,81 @@
+ANNUAL REPORT TEMPLATE PLACEHOLDERS
+Prepared document: UM Zero Waste Campaign annual report template - with placeholders.docx
+The original document is unchanged. Only word/document.xml was modified in the copy.
+
+CURRENT AUTOMATION SCOPE
+Six graph images, their editable captions, and the monthly waste diversion table in section 3.1.
+No report generation backend was implemented by preparing this document.
+Tokens use the {{name}} inline text convention for the planned docx patcher.
+Names must follow lower_snake_case: lowercase letters, digits and underscores,
+starting with a letter. Use exactly two opening and two closing braces, with no
+spaces inside them. Each complete token is kept together in a single Word text run.
+Each graph token occupies a dedicated paragraph; replace its text with an inline image.
+Each caption token occupies its own paragraph; replace with plain caption text.
+
+STANDARDIZED MANUAL PLACEHOLDERS
+{year} -> {{year}}
+{month_year} -> {{month_year}}
+{foodWaste} -> {{food_waste}}
+{greenWaste} (or { greenWaste}) -> {{green_waste}}
+{textileWaste} -> {{textile_waste}}
+{recyclables} -> {{recyclables}}
+All repeated occurrences, including the cached table of contents and month-column
+heading, use the same canonical token. These scalar names are reserved; preparing
+their syntax does not implement their data mapping or expand the current generation scope.
+
+GRAPH AND CAPTION TOKENS
+Monthly Solid Waste Recycled and Treated by UM ZWC
+  {{graph_waste_diversion}}
+  {{caption_waste_diversion}}
+Food waste composted (Open Air Piles)
+  {{graph_food_waste_open_air}}
+  {{caption_food_waste_open_air}}
+Food waste digested (Anaerobic Digestion)
+  {{graph_food_waste_anaerobic}}
+  {{caption_food_waste_anaerobic}}
+Green waste composted (Open Air Piles)
+  {{graph_green_waste_open_air}}
+  {{caption_green_waste_open_air}}
+Collection of textile waste
+  {{graph_textile_waste}}
+  {{caption_textile_waste}}
+Collection of recyclable materials
+  {{graph_recyclables}}
+  {{caption_recyclables}}
+
+MONTHLY WASTE DIVERSION TABLE
+Inserted immediately below the waste diversion overview graph and caption.
+Matches the Dashboard Waste Diversion tab with All Categories: seven columns, in dashboard order.
+All weights are kg, displayed to two decimals. Intended output: January-December plus TOTAL.
+The visible table has one repeating prototype row; it is not a data-filled report.
+{{table_monthly_waste_diversion}} identifies that row for TableRowsPatch.
+The row-group token must be removed from output when the prototype is expanded.
+Fill row field tokens for each of the twelve monthly rows, preserving the Word table formatting.
+The TOTAL footer remains outside the repeating row and receives annual category/grand totals.
+Match the dashboard category definitions; do not substitute greenWasteOpenAir for greenWaste in this overview.
+Do not double-count foodWaste alongside its anaerobic/open-air components.
+
+ROW TOKENS:
+{{diversion_row_month}}
+{{diversion_row_recyclables}}
+{{diversion_row_textile_waste}}
+{{diversion_row_green_waste}}
+{{diversion_row_food_waste_anaerobic}}
+{{diversion_row_food_waste_open_air}}
+{{diversion_row_total}}
+
+TOTAL TOKENS:
+{{diversion_total_recyclables}}
+{{diversion_total_textile_waste}}
+{{diversion_total_green_waste}}
+{{diversion_total_food_waste_anaerobic}}
+{{diversion_total_food_waste_open_air}}
+{{diversion_total_total}}
+
+EXISTING CONTENT
+Previously single-brace scalar placeholders now use the standardized double-brace syntax above.
+The month-column heading is Month ({{year}}).
+Historical text, images, page sections, TOC fields and footers were preserved.
+Scalar tokens require separate mapping or manual completion; this task does not implement their population.
+The existing TOC/page fields remain intact. Refresh them in Word after generated content reflows.
+Visual pagination and image/table rendering still require Word acceptance checking.

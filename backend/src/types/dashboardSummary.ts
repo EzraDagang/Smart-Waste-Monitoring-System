@@ -16,7 +16,7 @@ export type DashboardMonth = Record<DashboardCategoryKey, number> & {
 export type DashboardTab = 'diversion' | 'recycled' | 'breakdown';
 export type DashboardBreakdownSelection = Partial<Record<DashboardTab, DashboardCategoryKey[]>>;
 export const dashboardBreakdowns: Record<DashboardTab, DashboardCategoryKey[]> = {
-    diversion: defaultDashboardCategories,
+    diversion: ['recyclables', 'textileWaste', 'greenWaste', 'foodWasteAnaerobic', 'foodWasteOpenAir'],
     recycled: ['recyclables', 'textileWaste', 'greenWasteOpenAir', 'foodWasteAnaerobic', 'foodWasteOpenAir'],
     breakdown: ['foodWasteOpenAir', 'foodWasteAnaerobic', 'greenWasteOpenAir', 'textileWaste', 'recyclables'],
 };
