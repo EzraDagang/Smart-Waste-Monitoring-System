@@ -214,7 +214,6 @@ export const kpiTarget = pgTable(
         aggregation: kpiAggregationEnum('aggregation').notNull(),
         collectionPointId: bigint("collection_point_id", {mode: 'number'}),
         disposalMethod: mainDisposalMethodEnum('disposal_method'),
-        status: kpiTargetStatusEnum('status').notNull(),
         archived: boolean('archived').default(false),
     },
     (table) => ({
