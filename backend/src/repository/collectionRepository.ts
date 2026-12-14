@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray } from 'drizzle-orm';
+import {and, asc, eq, gt, inArray} from 'drizzle-orm';
 import { db } from '../config/databaseConnection.js';
 import { collectionPoint, userRoles } from '../db/schema.js';
 import { ApplicationError } from '../utils/applicationError.js';
@@ -11,13 +11,14 @@ const numericId = (id: string) => {
 
 class CollectionRepository {
     getAll() {
-        return db.select().from(collectionPoint);
+        return db.select().from(collectionPoint).orderBy(asc(collectionPoint.id));
     }
 
     async create(input: { name: string; capacityLitres: number; fillLevel: number; userIds?: string[] }) {
         if (input.userIds === undefined) {
         const [point] = await db.insert(collectionPoint).values({
             name: input.name,
+            label: input.name,
             capacityLitres: String(input.capacityLitres),
             fillLevel: String(input.fillLevel),
         }).returning();
@@ -26,7 +27,7 @@ class CollectionRepository {
         return db.transaction(async transaction => {
             await this.validatePtjUsers(transaction, input.userIds!);
             const [point] = await transaction.insert(collectionPoint).values({
-                name: input.name, capacityLitres: String(input.capacityLitres), fillLevel: String(input.fillLevel),
+                name: input.name, label: input.name, capacityLitres: String(input.capacityLitres), fillLevel: String(input.fillLevel),
             }).returning();
             await userCollectionPointRepository.insertForPoint(transaction, point!.id, input.userIds!);
             return point!;
@@ -38,6 +39,13 @@ class CollectionRepository {
             await userCollectionPointRepository.removeForPoint(transaction, numericId(id));
             return transaction.delete(collectionPoint).where(eq(collectionPoint.id, numericId(id))).returning();
         });
+    }
+
+    async setActive(id: string, isActive: boolean) {
+        const [point] = await db.update(collectionPoint).set({ isActive })
+            .where(and(eq(collectionPoint.id, numericId(id)), eq(collectionPoint.isActive, !isActive)))
+            .returning();
+        return point;
     }
 
     async updateData(id: string, input: { name?: string; capacityLitres?: number; userIds?: string[] }) {

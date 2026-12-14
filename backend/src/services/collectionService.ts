@@ -95,6 +95,32 @@ class CollectionService {
         }
     }
 
+    private async changeActiveState(id: string, isActive: boolean, method: 'activate' | 'deactivate') {
+        logService('CollectionService', method, LogLevels.DEBUG, `Attempting to ${method} collection point ${id}`);
+        try {
+            const row = await collectionRepository.setActive(id, isActive);
+            if (!row) {
+                const existing = await collectionRepository.findById(id);
+                if (!existing) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
+                throw new ApplicationError('CONFLICT', `Collection point is already ${isActive ? 'active' : 'deactivated'}.`, 409);
+            }
+            const point = toPoint(row);
+            log(method, `${isActive ? 'Activated' : 'Deactivated'} collection point ${id}`);
+            return point;
+        } catch (error) {
+            logFailure(method, error, id);
+            throw error;
+        }
+    }
+
+    async activate(id: string) {
+        return this.changeActiveState(id, true, 'activate');
+    }
+
+    async deactivate(id: string) {
+        return this.changeActiveState(id, false, 'deactivate');
+    }
+
     async updateData(id: string, input: DataUpdate) {
         try {
             const row = await collectionRepository.updateData(id, input);

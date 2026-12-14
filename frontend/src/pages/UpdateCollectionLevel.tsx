@@ -19,8 +19,9 @@ export default function UpdateCollectionLevel() {
         setLoading(true);
         try {
             const result = await (isAdmin ? getCollectionPoints() : getMyCollectionPoints());
-            setPoints(result);
-            setDrafts(Object.fromEntries(result.map(point => [point.id, { fillLevel: point.fillLevel, readyForCollection: point.readyForCollection, notReadyReason: point.notReadyReason ?? '' }])));
+            const activePoints = result.filter(point => point.isActive);
+            setPoints(activePoints);
+            setDrafts(Object.fromEntries(activePoints.map(point => [point.id, { fillLevel: point.fillLevel, readyForCollection: point.readyForCollection, notReadyReason: point.notReadyReason ?? '' }])));
             setError('');
         } catch (err) { setError((err as Error).message); }
         finally { setLoading(false); }

@@ -54,6 +54,14 @@ export const remove = async (req: Request, res: Response, next: NextFunction) =>
     try { await collectionService.remove(String(req.params.id)); res.status(204).send(); } catch (error) { next(error); }
 };
 
+export const activate = async (req: Request, res: Response, next: NextFunction) => {
+    try { res.json(await collectionService.activate(String(req.params.id))); } catch (error) { next(error); }
+};
+
+export const deactivate = async (req: Request, res: Response, next: NextFunction) => {
+    try { res.json(await collectionService.deactivate(String(req.params.id))); } catch (error) { next(error); }
+};
+
 export const updateData = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const body = req.body ?? {};

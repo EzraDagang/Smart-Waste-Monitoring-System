@@ -4,11 +4,12 @@ import collectionRepository from '../../repository/collectionRepository.js';
 import userRolesRepository from '../../repository/userRolesRepository.js';
 import userCollectionPointRepository from '../../repository/userCollectionPointRepository.js';
 
-vi.mock('../repository/collectionRepository.js', () => ({
+vi.mock('../../repository/collectionRepository.js', () => ({
     default: {
         getAll: vi.fn(),
         create: vi.fn(),
         remove: vi.fn(),
+        setActive: vi.fn(),
         updateData: vi.fn(),
         updateLevel: vi.fn(),
         markCollected: vi.fn(),
@@ -16,10 +17,10 @@ vi.mock('../repository/collectionRepository.js', () => ({
         getAllAssignments: vi.fn(),
     },
 }));
-vi.mock('../repository/userRolesRepository.js', () => ({
+vi.mock('../../repository/userRolesRepository.js', () => ({
     default: { searchPtjUsers: vi.fn() },
 }));
-vi.mock('../repository/userCollectionPointRepository.js', () => ({
+vi.mock('../../repository/userCollectionPointRepository.js', () => ({
     default: { getAssignedPoints: vi.fn(), getAllAssignments: vi.fn() },
 }));
 
@@ -31,6 +32,8 @@ const row = (overrides: Record<string, unknown> = {}) => ({
     fillLevel: '82',
     readyForCollection: false,
     notReadyReason: null,
+    isActive: true,
+    label: 'Engineering Bay',
     ...overrides,
 });
 
@@ -105,6 +108,37 @@ describe('collection service with repository', () => {
     it('returns not found when updating a missing point', async () => {
         vi.mocked(collectionRepository.updateData).mockResolvedValue(undefined);
         await expect(collectionService.updateData('999', { name: 'Missing' })).rejects.toThrow('not found');
+    });
+
+    it('deactivates and activates through the same repository method', async () => {
+        vi.mocked(collectionRepository.setActive).mockResolvedValueOnce(row({ isActive: false }))
+            .mockResolvedValueOnce(row({ isActive: true }));
+        expect(await collectionService.deactivate('1')).toMatchObject({ id: '1', isActive: false });
+        expect(await collectionService.activate('1')).toMatchObject({ id: '1', isActive: true });
+        expect(collectionRepository.setActive).toHaveBeenNthCalledWith(1, '1', false);
+        expect(collectionRepository.setActive).toHaveBeenNthCalledWith(2, '1', true);
+        expect(collectionRepository.remove).not.toHaveBeenCalled();
+    });
+
+    it('rejects missing and already-deactivated points without changing assignments', async () => {
+        vi.mocked(collectionRepository.setActive).mockResolvedValue(undefined);
+        vi.mocked(collectionRepository.findById).mockResolvedValueOnce(undefined)
+            .mockResolvedValueOnce(row({ isActive: false }));
+        await expect(collectionService.deactivate('999')).rejects.toMatchObject({ statusCode: 404 });
+        await expect(collectionService.deactivate('1')).rejects.toMatchObject({ statusCode: 409 });
+        expect(collectionRepository.remove).not.toHaveBeenCalled();
+    });
+
+    it('rejects an already-active point and logs unexpected activation failures', async () => {
+        vi.mocked(collectionRepository.setActive).mockResolvedValueOnce(undefined)
+            .mockRejectedValueOnce(new Error('Database unavailable'));
+        vi.mocked(collectionRepository.findById).mockResolvedValue(row());
+        await expect(collectionService.activate('1')).rejects.toMatchObject({ statusCode: 409 });
+        const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+        try {
+            await expect(collectionService.activate('1')).rejects.toThrow('Database unavailable');
+            expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('[ERROR]'));
+        } finally { consoleSpy.mockRestore(); }
     });
 
     it('rejects missing points and points not ready for collection', async () => {
