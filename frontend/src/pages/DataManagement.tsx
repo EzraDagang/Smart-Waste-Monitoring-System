@@ -460,22 +460,6 @@ const DataManagement = () => {
             )
         }
 
-        if (field.key === 'data_resource')
-            return(
-                <FormDropdown
-                    id={`insert-${field.key}`}
-                    label={`${field.label}${field.unit ? ` (${field.unit})` : ''}`}
-                    value={displayValue}
-                    onChange={(e) => onChange(e.target.value)}
-                    options={[
-                        {value: "", label: "Select Data Resource"},
-                        {value: "Form Submission", label: "Form Submission"},
-                        {value: "Manual Entry", label: "Manual Entry"},
-                        {value: "Batch Upload", label: "Batch Upload"}
-                    ]}
-                />
-            )
-
         if (field.type === 'boolean') {
             return (
                 <FormDropdown
@@ -746,7 +730,7 @@ const DataManagement = () => {
                         const fieldType = field?.type;
                         const formattedFieldType = field?.formattedType;
                         const isNumericalOrDate = formattedFieldType === 'number' || formattedFieldType === 'date';
-                        const showValueInput = filter.field && (!isNumericalOrDate || filter.operator);
+                        const showValueInput = filter.field && (!isNumericalOrDate || filter.operator || filter.field=="collection_point_id");
 
                         return (
                             <div key={index} style={{ marginBottom: '0.5rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
@@ -759,7 +743,7 @@ const DataManagement = () => {
                                 />
 
                                 {/* Operator Select */}
-                                {filter.field && isNumericalOrDate && (
+                                {filter.field && isNumericalOrDate && filter.field != "collection_point_id" &&(
                                     <FilterOperatorDropdown
                                         value={filter.operator}
                                         onChange={(value) => updateFilter(index, 'operator', value)}
@@ -781,6 +765,15 @@ const DataManagement = () => {
                                     ) : filter.field === 'main_disposal_method' ? (
                                         <FilterDropdown value={filter.value} onChange={(value) => updateFilter(index, 'value', value)} style={inputStyle} options={disposalMethodOptions} />
 
+                                    ) : filter.field === 'data_resource' ? (
+                                        <FilterDropdown value={filter.value} onChange={(value) => updateFilter(index, 'value', value)} style={inputStyle}
+                                                        options={[
+                                                            {value: "", label: "Select Data Resource"},
+                                                            {value: "Form Submission", label: "Form Submission"},
+                                                            {value: "Manual Entry", label: "Manual Entry"},
+                                                            {value: "Batch Upload", label: "Batch Upload"}
+                                                        ]}
+                                        />
                                     ) : filter.field === "collection_point_id" ? (
                                         <CollectionPointFilterDropdown
                                             value={filter.value}

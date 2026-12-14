@@ -26,7 +26,9 @@ class DataManagementService {
             .eq('status', 'Approved')
             .order('date', { ascending: false });
 
-        query = applyFilters(query, filters)
+        query = applyFilters(query, filters, {
+            exactFields: ['id', "collection_point_id", "data_resource"]
+        })
 
         query = applyPagination(query, page, pageSize);
 
