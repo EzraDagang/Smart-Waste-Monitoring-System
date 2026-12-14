@@ -458,17 +458,34 @@ const DataManagement = () => {
             )
         }
 
-        if (field.type === 'boolean') {
-            return (
-                <select
+        if (field.key === 'data_resource')
+            return(
+                <FormDropdown
                     id={`insert-${field.key}`}
+                    label={`${field.label}${field.unit ? ` (${field.unit})` : ''}`}
                     value={displayValue}
                     onChange={(e) => onChange(e.target.value)}
-                    className="form-input"
-                >
-                    <option value="true">True</option>
-                    <option value="false">False</option>
-                </select>
+                    options={[
+                        {value: "", label: "Select Data Resource"},
+                        {value: "Form Submission", label: "Form Submission"},
+                        {value: "Manual Entry", label: "Manual Entry"},
+                        {value: "Batch Upload", label: "Batch Upload"}
+                    ]}
+                />
+            )
+
+        if (field.type === 'boolean') {
+            return (
+                <FormDropdown
+                    id={`insert-${field.key}`}
+                    label={`${field.label}${field.unit ? ` (${field.unit})` : ''}`}
+                    value={displayValue}
+                    onChange={(e) => onChange(e.target.value)}
+                    options={[
+                        {value: "true", label: "True"},
+                        {value: "false", label: "False"}
+                    ]}
+                />
             );
         }
 
