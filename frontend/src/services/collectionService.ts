@@ -12,7 +12,7 @@ export type CollectionPoint = {
     isActive: boolean;
     label: string;
 };
-export type NewCollectionPoint = { name: string; capacityLitres: number; fillLevel: number; userIds?: string[] };
+export type NewCollectionPoint = { name: string; label: string; capacityLitres: number; fillLevel: number; userIds?: string[] };
 export type AssignableUser = { id: string; email: string };
 export type PointAssignment = AssignableUser & { collectionPointId: number };
 
@@ -25,7 +25,7 @@ export const getMyCollectionPoints = (): Promise<CollectionPoint[]> => apiFetch(
 
 export const createCollectionPoint = (input: NewCollectionPoint): Promise<CollectionPoint> =>
     apiFetch('/collection-points', { method: 'POST', body: JSON.stringify(input) });
-export const updateCollectionPointData = (id: string, input: Partial<Pick<NewCollectionPoint, 'name' | 'capacityLitres' | 'userIds'>>): Promise<CollectionPoint> =>
+export const updateCollectionPointData = (id: string, input: Partial<Pick<NewCollectionPoint, 'name' | 'label' | 'capacityLitres' | 'userIds'>>): Promise<CollectionPoint> =>
     apiFetch(`/collection-points/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) });
 export const deleteCollectionPoint = (id: string): Promise<null> =>
     apiFetch(`/collection-points/${encodeURIComponent(id)}`, { method: 'DELETE' });

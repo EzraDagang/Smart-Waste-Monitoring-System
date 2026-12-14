@@ -17,8 +17,8 @@ export type CollectionPoint = {
     label: string;
 };
 
-export type NewPoint = { name: string; capacityLitres: number; fillLevel: number; userIds?: string[] };
-export type DataUpdate = Partial<Pick<NewPoint, 'name' | 'capacityLitres' | 'userIds'>>;
+export type NewPoint = { name: string; label: string; capacityLitres: number; fillLevel: number; userIds?: string[] };
+export type DataUpdate = Partial<Pick<NewPoint, 'name' | 'label' | 'capacityLitres' | 'userIds'>>;
 export type LevelUpdate = Pick<CollectionPoint, 'fillLevel' | 'readyForCollection' | 'notReadyReason'>;
 
 const statusFor = (level: number): FillStatus => level >= 95 ? 'Full' : level >= 75 ? 'High' : level >= 40 ? 'Moderate' : 'Low';

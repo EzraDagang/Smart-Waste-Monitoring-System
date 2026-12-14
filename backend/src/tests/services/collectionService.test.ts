@@ -50,16 +50,16 @@ describe('collection service with repository', () => {
 
     it('creates points with database generated IDs and false readiness', async () => {
         vi.mocked(collectionRepository.create).mockResolvedValue(row());
-        const result = await collectionService.create({ name: 'Engineering Bay', capacityLitres: 660, fillLevel: 82 });
-        expect(collectionRepository.create).toHaveBeenCalledWith({ name: 'Engineering Bay', capacityLitres: 660, fillLevel: 82 });
+        const result = await collectionService.create({ name: 'Engineering Bay', label: 'Engineering', capacityLitres: 660, fillLevel: 82 });
+        expect(collectionRepository.create).toHaveBeenCalledWith({ name: 'Engineering Bay', label: 'Engineering', capacityLitres: 660, fillLevel: 82 });
         expect(result).toMatchObject({ id: '1', status: 'High', readyForCollection: false, fillLevel: 82 });
     });
 
     it('passes PTJ assignments to transactional collection point creation', async () => {
         vi.mocked(collectionRepository.create).mockResolvedValue(row());
-        await collectionService.create({ name: 'Engineering Bay', capacityLitres: 660, fillLevel: 82, userIds: ['ptj-id'] });
+        await collectionService.create({ name: 'Engineering Bay', label: 'Engineering', capacityLitres: 660, fillLevel: 82, userIds: ['ptj-id'] });
         expect(collectionRepository.create).toHaveBeenCalledWith({
-            name: 'Engineering Bay', capacityLitres: 660, fillLevel: 82, userIds: ['ptj-id'],
+            name: 'Engineering Bay', label: 'Engineering', capacityLitres: 660, fillLevel: 82, userIds: ['ptj-id'],
         });
     });
 
@@ -103,6 +103,13 @@ describe('collection service with repository', () => {
         const updated = await collectionService.updateData('1', { name: 'New bay', capacityLitres: 1100 });
         expect(collectionRepository.updateData).toHaveBeenCalledWith('1', { name: 'New bay', capacityLitres: 1100 });
         expect(updated).toMatchObject({ name: 'New bay', capacityLitres: 1100, status: 'High' });
+    });
+
+    it('passes a changed collection point label to the repository', async () => {
+        vi.mocked(collectionRepository.updateData).mockResolvedValue(row({ label: 'Engineering' }));
+        const updated = await collectionService.updateData('1', { label: 'Engineering' });
+        expect(collectionRepository.updateData).toHaveBeenCalledWith('1', { label: 'Engineering' });
+        expect(updated.label).toBe('Engineering');
     });
 
     it('returns not found when updating a missing point', async () => {

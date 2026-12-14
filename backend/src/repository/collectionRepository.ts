@@ -14,11 +14,11 @@ class CollectionRepository {
         return db.select().from(collectionPoint).orderBy(asc(collectionPoint.id));
     }
 
-    async create(input: { name: string; capacityLitres: number; fillLevel: number; userIds?: string[] }) {
+    async create(input: { name: string; label: string; capacityLitres: number; fillLevel: number; userIds?: string[] }) {
         if (input.userIds === undefined) {
         const [point] = await db.insert(collectionPoint).values({
             name: input.name,
-            label: input.name,
+            label: input.label,
             capacityLitres: String(input.capacityLitres),
             fillLevel: String(input.fillLevel),
         }).returning();
@@ -27,7 +27,7 @@ class CollectionRepository {
         return db.transaction(async transaction => {
             await this.validatePtjUsers(transaction, input.userIds!);
             const [point] = await transaction.insert(collectionPoint).values({
-                name: input.name, label: input.name, capacityLitres: String(input.capacityLitres), fillLevel: String(input.fillLevel),
+                name: input.name, label: input.label, capacityLitres: String(input.capacityLitres), fillLevel: String(input.fillLevel),
             }).returning();
             await userCollectionPointRepository.insertForPoint(transaction, point!.id, input.userIds!);
             return point!;
@@ -48,12 +48,13 @@ class CollectionRepository {
         return point;
     }
 
-    async updateData(id: string, input: { name?: string; capacityLitres?: number; userIds?: string[] }) {
+    async updateData(id: string, input: { name?: string; label?: string; capacityLitres?: number; userIds?: string[] }) {
         if (input.userIds !== undefined) {
             return db.transaction(async transaction => {
                 await this.validatePtjUsers(transaction, input.userIds!);
                 const [point] = await transaction.update(collectionPoint).set({
                     ...(input.name !== undefined && { name: input.name }),
+                    ...(input.label !== undefined && { label: input.label }),
                     ...(input.capacityLitres !== undefined && { capacityLitres: String(input.capacityLitres) }),
                 }).where(eq(collectionPoint.id, numericId(id))).returning();
                 if (!point) return undefined;
@@ -63,6 +64,7 @@ class CollectionRepository {
         }
         const [point] = await db.update(collectionPoint).set({
             ...(input.name !== undefined && { name: input.name }),
+            ...(input.label !== undefined && { label: input.label }),
             ...(input.capacityLitres !== undefined && { capacityLitres: String(input.capacityLitres) }),
         }).where(eq(collectionPoint.id, numericId(id))).returning();
         return point;

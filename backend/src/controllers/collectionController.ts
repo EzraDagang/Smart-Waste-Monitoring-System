@@ -43,7 +43,7 @@ export const create = async (req: Request, res: Response, next: NextFunction) =>
         const capacity = body.capacityLitres;
         if (typeof capacity !== 'number' || !Number.isFinite(capacity) || capacity <= 0) invalid('Capacity must be greater than zero.');
         res.status(201).json(await collectionService.create({
-            name: text(body.name, 'Name'), capacityLitres: capacity,
+            name: text(body.name, 'Name'), label: text(body.label, 'Label'), capacityLitres: capacity,
             fillLevel: percentage(body.fillLevel, 'Initial fill level'),
             ...(body.userIds !== undefined && { userIds: ptjIds(body.userIds)! }),
         }));
@@ -67,12 +67,14 @@ export const updateData = async (req: Request, res: Response, next: NextFunction
         const body = req.body ?? {};
         if (typeof body !== 'object' || Array.isArray(body)) invalid('Invalid collection point data.');
         const keys = Object.keys(body);
-        if (!keys.length || keys.some(key => !['name', 'capacityLitres', 'userIds'].includes(key))) invalid('Only name, capacityLitres and userIds can be updated.');
+        if (!keys.length || keys.some(key => !['name', 'label', 'capacityLitres', 'userIds'].includes(key))) invalid('Only name, label, capacityLitres and userIds can be updated.');
         const name = body.name === undefined ? undefined : text(body.name, 'Name');
+        const label = body.label === undefined ? undefined : text(body.label, 'Label');
         const capacity = body.capacityLitres;
         if (capacity !== undefined && (typeof capacity !== 'number' || !Number.isFinite(capacity) || capacity <= 0)) invalid('Capacity must be greater than zero.');
         res.json(await collectionService.updateData(String(req.params.id), {
             ...(name !== undefined && { name }),
+            ...(label !== undefined && { label }),
             ...(capacity !== undefined && { capacityLitres: capacity }),
             ...(body.userIds !== undefined && { userIds: ptjIds(body.userIds)! }),
         }));

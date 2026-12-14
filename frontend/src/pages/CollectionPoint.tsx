@@ -12,7 +12,7 @@ import {
     type AssignableUser, type CollectionPoint, type NewCollectionPoint, type PointAssignment,
 } from '../services/collectionService';
 
-const initialForm: NewCollectionPoint = { name: '', capacityLitres: 660, fillLevel: 0 };
+const initialForm: NewCollectionPoint = { name: '', label: '', capacityLitres: 660, fillLevel: 0 };
 const searchPtjUsers = async (query: string): Promise<FormSearchOption[]> =>
     (await searchAssignableUsers(query)).map(user => ({ id: user.id, label: user.email }));
 
@@ -72,7 +72,7 @@ export default function CollectionPoint() {
         clearModal();
         setEditing(point);
         setAssignmentsLoaded(false);
-        setForm({ name: point.name, capacityLitres: point.capacityLitres ?? 660, fillLevel: point.fillLevel });
+        setForm({ name: point.name, label: point.label, capacityLitres: point.capacityLitres ?? 660, fillLevel: point.fillLevel });
         setBusy(true);
         try { setSelectedUsers(await getPointAssignments(point.id)); setAssignmentsLoaded(true); }
         catch (err) { setModalError((err as Error).message); }
@@ -85,7 +85,7 @@ export default function CollectionPoint() {
         setModalError('');
         try {
             if (editing) {
-                await updateCollectionPointData(editing.id, { name: form.name, capacityLitres: form.capacityLitres, userIds: selectedUsers.map(user => user.id) });
+                await updateCollectionPointData(editing.id, { name: form.name, label: form.label, capacityLitres: form.capacityLitres, userIds: selectedUsers.map(user => user.id) });
             } else {
                 await createCollectionPoint({ ...form, userIds: selectedUsers.map(user => user.id) });
             }
@@ -155,6 +155,8 @@ export default function CollectionPoint() {
             {modalError && <p role="alert">{modalError}</p>}
             <FormInput id="collection-name" label="Collection Point Name" required type="text" value={form.name}
                 onChange={event => setForm(previous => ({ ...previous, name: event.target.value }))} />
+            <FormInput id="collection-label" label="Collection Point Label" required type="text" value={form.label}
+                onChange={event => setForm(previous => ({ ...previous, label: event.target.value }))} />
             <FormInput id="collection-capacity" label="Capacity (litres)" required type="number" min={1} value={form.capacityLitres}
                 onChange={event => setForm(previous => ({ ...previous, capacityLitres: Number(event.target.value) }))} />
             {!editing && <FormInput id="collection-fill" label="Initial fill level (%)" required type="number" min={0} max={100} value={form.fillLevel}
