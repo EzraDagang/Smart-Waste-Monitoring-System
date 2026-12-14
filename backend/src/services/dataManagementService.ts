@@ -199,7 +199,11 @@ class DataManagementService {
                 same = NumberUtils.equalsNotTypeSensitive(oldData[key], value);
             }
             if (same) continue;
-            log("updateData", LogLevels.DEBUG, `These value is not the same ${typeof oldData[key]} ${oldData[key]}, ${typeof value} ${value}`)
+            log("updateData", LogLevels.DEBUG, `These value changed ${typeof oldData[key]} ${oldData[key]}, ${typeof value} ${value}`, {
+                same,
+                type,
+                key
+            })
             updatePayload[key] = value;
             changedKeys.push(key);
         }

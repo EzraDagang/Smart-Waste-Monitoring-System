@@ -263,15 +263,17 @@ const DataManagement = () => {
         const oldValue = itemToUpdate[field];
         const fieldConfig = fieldConfigs.find(f => f.key === field);
         const isNumber = fieldConfig?.formattedType === 'number';
-        const newValue = isNumber ? parseFloat(editValue) : editValue;
+        const newValue = fieldConfig?.type === 'boolean'
+            ? editValue === 'true'
+            : isNumber ? parseFloat(editValue) : editValue;
 
         if (oldValue !== newValue && !(isNumber && isNaN(newValue as number) && isNaN(oldValue as number))) {
             setIsSubmitting(true);
             try {
-                await updateData(id, { ...itemToUpdate, [field]: newValue });
+                const savedRow = await updateData(id, { [field]: newValue });
 
-                // Update local state directly to prevent re-fetch and maintain row order
-                const updatedData = data.map(item => item.id === id ? { ...item, [field]: newValue } : item);
+                // Display the value returned by the database, not the unverified input.
+                const updatedData = data.map(item => item.id === id ? savedRow : item);
                 setData(updatedData);
                 setFilteredData(updatedData);
             } catch (error) {
@@ -359,7 +361,7 @@ const DataManagement = () => {
                     disabled={isSubmitting}
                     onChange={(event) => {
                         const value = event.target.value;
-                        setEditValue(editingCell.field.type === 'boolean' ? String(value === 'true') : value);
+                        setEditValue(value);
                     }}
                     onBlur={() => {
                         if (!isSubmitting) handleEditSave(item.id, column.key);
