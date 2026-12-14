@@ -7,7 +7,6 @@ import FormInputRow from '../form/FormInputRow.tsx';
 import type { CreateKpiInput, KpiTarget } from '../../types/kpi';
 import type { FieldConfig } from '../../types/FieldConfig';
 import { useCollectionPoints } from '../../hooks/useCollectionPoint.ts';
-import { CollectionPointUtil } from '../../utils/collectionPointsUtil.ts';
 
 const blank: CreateKpiInput = {
   title: '', targetValue: 0, unit: 'kg', startDate: '', endDate: '', category: '',
@@ -31,6 +30,12 @@ export function KpiTargetForm({ target, targets, categories, columns, onClose, o
     metricKey: target.metricKey, aggregation: target.aggregation,
     collectionPointId: target.collectionPointId, disposalMethod: target.disposalMethod,
   } : { ...blank });
+  useEffect(() => {
+    if (collectionPoints.isLoading) return;
+    setForm(previous => previous.collectionPointId != null &&
+      !collectionPoints.activePoints.some(point => point.id === String(previous.collectionPointId))
+      ? { ...previous, collectionPointId: null } : previous);
+  }, [collectionPoints.activePoints, collectionPoints.isLoading]);
   const [touched, setTouched] = useState(false);
   const [newCategory, setNewCategory] = useState(() => !target || !categories.includes(target.category.trim()));
   const duplicateTitle = !!form.title.trim() && targets.some(existing =>
@@ -160,7 +165,7 @@ export function KpiTargetForm({ target, targets, categories, columns, onClose, o
                 onChange={event => set('collectionPointId', event.target.value ? Number(event.target.value) : null)}
                 options={[
                   { value: '', label: 'All collection points' },
-                  ...CollectionPointUtil.getDropdownList(collectionPoints.allPoints).filter(option => option.value !== ''),
+                   ...collectionPoints.activePoints.map(point => ({ value: point.id, label: point.label })),
                 ]}
               />
               <FormDropdown

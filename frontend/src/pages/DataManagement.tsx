@@ -288,10 +288,11 @@ const DataManagement = () => {
         setEditValue('');
     };
 
-    const handleCellDoubleClick = (id: string, field: FieldConfig, value: string) => {
+    const handleCellDoubleClick = (id: string, field: FieldConfig, value: unknown) => {
         if (!field.isEditable || isSubmitting) return;
         setEditingCell({ id, field });
-        setEditValue(value);
+        const originalValue = value == null ? '' : String(value).trim();
+        setEditValue(field.type === 'boolean' ? originalValue.toLowerCase() : originalValue);
     };
 
     const addFilter = () => setFilters([...filters, { field: '', operator: '', value: '' }]);
@@ -347,7 +348,8 @@ const DataManagement = () => {
                             { value: '', label: 'Select Collection Point' },
                             ...collectionPoints.allPoints.map(point => ({
                                 value: point.id,
-                                label: CollectionPointUtil.getDisplayNameById(collectionPoints.allPoints, point.id),
+                                label: point.name,
+                                deactivated: !point.isActive,
                             })),
                         ]
                         : undefined;
@@ -358,6 +360,14 @@ const DataManagement = () => {
                     name={column.key}
                     inputType={editingCell.field.formattedType ?? 'text'}
                     options={options}
+                    onSelect={setEditValue}
+                    onDropdownBlur={() => {
+                        if (!isSubmitting) handleEditSave(item.id, column.key);
+                    }}
+                    onEscape={() => {
+                        setEditingCell(null);
+                        setEditValue('');
+                    }}
                     disabled={isSubmitting}
                     onChange={(event) => {
                         const value = event.target.value;
@@ -391,7 +401,7 @@ const DataManagement = () => {
             const point = collectionPoints.allPoints.find(point => point.id === displayValue);
             return <div onDoubleClick={() => handleCellDoubleClick(item.id, column, cellValue ?? '')}
                 style={{ minHeight: '1.5rem', width: '100%', cursor: column.isEditable ? 'pointer' : 'default' }}>
-                {point?.name ?? ''}{point && !point.isActive && <> <span className="status-badge status-badge--danger">Deactivated</span></>}
+                {point?.name ?? ''}{point && !point.isActive && <> <span className="status-badge status-badge--danger status-badge--compact">Deactivated</span></>}
             </div>;
         }
         return (

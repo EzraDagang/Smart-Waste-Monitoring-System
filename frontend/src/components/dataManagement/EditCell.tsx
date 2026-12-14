@@ -1,4 +1,5 @@
 import type { ChangeEventHandler, FocusEventHandler, KeyboardEventHandler } from 'react';
+import EditCellDropdown from './EditCellDropdown.tsx';
 
 type EditCellProps = {
     value: string;
@@ -8,23 +9,28 @@ type EditCellProps = {
     disabled?: boolean;
     name?: string;
     inputType?: string;
-    options?: ReadonlyArray<{ value: string; label: string }>;
+    options?: ReadonlyArray<{ value: string; label: string; deactivated?: boolean }>;
+    onSelect?: (value: string) => void;
+    onEscape?: () => void;
+    onDropdownBlur?: () => void;
 };
 
-export default function EditCell({ value, onChange, onBlur, onKeyDown, disabled, name, inputType = 'text', options }: Readonly<EditCellProps>) {
+export default function EditCell({ value, onChange, onBlur, onKeyDown, disabled, name, inputType = 'text', options, onSelect, onEscape, onDropdownBlur }: Readonly<EditCellProps>) {
     const props = { value, onChange, onBlur, onKeyDown, disabled, name, autoFocus: true };
 
     if (options) {
         return (
-            <select {...props} style={{ display: 'block', width: '100%', minHeight: '2rem', boxSizing: 'border-box', backgroundColor: 'var(--card)', color: 'var(--foreground)' }}>
-                {options.map(option => (
-                    <option key={option.value} value={option.value} style={{ backgroundColor: 'var(--card)', color: 'var(--foreground)' }}>
-                        {option.label}
-                    </option>
-                ))}
-            </select>
+            <EditCellDropdown
+                options={options}
+                value={value}
+                onChange={onSelect ?? (() => {})}
+                onBlur={onDropdownBlur ?? (() => {})}
+                onEscape={onEscape ?? (() => {})}
+                disabled={disabled}
+                name={name}
+            />
         );
     }
 
-    return <input {...props} type={inputType} style={{ width: '100%' }} />;
+    return <input {...props} type={inputType} onFocus={event => event.currentTarget.select()} style={{ width: '100%', fontFamily: 'inherit', fontSize: 'inherit', textAlign: 'left' }} />;
 }
