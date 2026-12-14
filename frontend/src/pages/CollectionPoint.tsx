@@ -124,9 +124,9 @@ export default function CollectionPoint() {
         {error && <p role="alert">{error} <ActionButton actionName="Refresh collection points" action={refresh}>Retry</ActionButton></p>}
         {loading ? <p>Loading collection points...</p> : !error && (visiblePoints.length ? <div style={{ overflowX: 'auto' }}>
             <table className="data-table" style={{ width: '100%' }}>
-                <thead><tr><th>Collection point</th><th>Capacity (litres)</th><th>Fill level</th><th>Status</th><th>Readiness</th>{canManageAssignments && <th>Assigned PTJs</th>}<th>Actions</th></tr></thead>
-                <tbody>{visiblePoints.map(point => <tr key={point.id}>
-                    <td>{point.name}</td><td>{point.capacityLitres ?? '—'}</td>
+                <thead><tr><th>#</th><th>Collection point</th><th>Capacity (litres)</th><th>Fill level</th><th>Status</th><th>Readiness</th>{canManageAssignments && <th>Assigned PTJs</th>}<th>Actions</th></tr></thead>
+                <tbody>{visiblePoints.map((point, index) => <tr key={point.id}>
+                    <td>{index + 1}</td><td>{point.name}</td><td>{point.capacityLitres ?? '—'}</td>
                     <td><progress value={point.fillLevel} max={100} aria-label={`${point.name} fill level`} /> {point.fillLevel}%</td>
                     <td>{point.status}</td><td>{point.readyForCollection ? 'Ready' : point.notReadyReason ? `Not ready — ${point.notReadyReason}` : 'Not ready'}</td>
                     {canManageAssignments && <td>
