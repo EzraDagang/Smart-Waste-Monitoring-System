@@ -27,17 +27,11 @@ export function useCollectionPoints(): Cache<CollectionPoint[]> & {
         queryClient.invalidateQueries({ queryKey: ['collection-points'] });
     }, [queryClient]);
 
-    // Forces an immediate network fetch regardless of staleTime
-    const refetch = useCallback(() => {
-        void query.refetch();
-    }, [query]);
-
     return {
         activePoints: activePoints,
         allPoints: allPoints,
         isLoading: query.isLoading,
         data: allPoints,
-        sync,
-        refetch
+        sync
     };
 }

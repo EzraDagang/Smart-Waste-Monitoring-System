@@ -38,7 +38,7 @@ const DataManagement = () => {
     const [newRowData, setNewRowData] = useState<any>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [pendingFormField, setPendingFormField] = useState<string | null>(null);
-    const {data: fieldConfigs = [], isLoading, refetchColumnConfig } = useColumnConfig();
+    const {data: fieldConfigs = [], isLoading, syncColumnConfig } = useColumnConfig();
     const [isAddColumnModalOpen, setIsAddColumnModalOpen] = useState(false);
     const [isDeleteColumnModalOpen, setIsDeleteColumnModalOpen] = useState(false);
     const [newColumnConfig, setNewColumnConfig] = useState({colLabel: '', colType: 'text' as ColumnType , defaultValue: "", unit: ""});
@@ -82,7 +82,7 @@ const DataManagement = () => {
                 throw new Error("Please fill the column name")
             }
             await addColumn(newColumnConfig.colLabel, newColumnConfig.colType, newColumnConfig.defaultValue, newColumnConfig.unit);
-            await refetchColumnConfig();
+            await syncColumnConfig();
             await refreshAfterColumnChange();
             setIsAddColumnModalOpen(false);
             showToast(`Successfully added a new column: ${newColumnConfig.colLabel}`);
@@ -103,7 +103,7 @@ const DataManagement = () => {
             throw new Error("No column selected");
 
         await deleteColumn(selectedColumnToDelete);
-        await refetchColumnConfig()
+        await syncColumnConfig()
         await refreshAfterColumnChange(selectedColumnToDelete);
         setIsDeleteColumnModalOpen(false);
     };
@@ -196,7 +196,7 @@ const DataManagement = () => {
         setPendingFormField(colName);
         try {
             await toggleFormConfig(colName);
-            await refetchColumnConfig();
+            await syncColumnConfig();
             showToast('Configuration updated successfully!');
         } catch (error) {
             console.error("Error updating config:", error);

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CollectionPoint from '../pages/CollectionPoint';
 import { NotificationProvider } from '../context/NotificationContext';
+import { useCollectionPoints } from '../hooks/useCollectionPoint.ts';
 import {
     activateCollectionPoint, assignPointUser, createCollectionPoint, deactivateCollectionPoint, getAllPointAssignments, getCollectionPoints, getPointAssignments,
     searchAssignableUsers, unassignPointUser, updateCollectionPointData,
@@ -24,6 +25,9 @@ vi.mock('../services/collectionService', () => ({
 vi.mock('../context/AuthContext', () => ({
     useAuth: () => ({ role: 'super_admin' }),
 }));
+vi.mock('../hooks/useCollectionPoint.ts', () => ({
+    useCollectionPoints: vi.fn(() => ({ sync: vi.fn() })),
+}));
 
 const point = {
     id: 'point-1', name: 'Main Gate', capacityLitres: 660, fillLevel: 20,
@@ -34,6 +38,9 @@ const user = { id: 'user-1', email: 'ptj@example.com' };
 
 beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(useCollectionPoints).mockReturnValue({
+        sync: vi.fn(), data: [], allPoints: [], activePoints: [], isLoading: false,
+    });
     vi.mocked(getCollectionPoints).mockResolvedValue([point]);
     vi.mocked(getAllPointAssignments).mockResolvedValue([]);
     vi.mocked(getPointAssignments).mockResolvedValue([]);
@@ -118,7 +125,7 @@ describe('CollectionPoint assignments', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
         fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
         await waitFor(() => expect(updateCollectionPointData).toHaveBeenCalledWith(point.id, {
-            name: point.name, capacityLitres: point.capacityLitres, userIds: [],
+            name: point.name, label: point.label, capacityLitres: point.capacityLitres, userIds: [],
         }));
     });
 
@@ -131,9 +138,10 @@ describe('CollectionPoint assignments', () => {
         expect(screen.getByText(user.email)).toBeTruthy();
         expect(screen.queryByText(user.id)).toBeNull();
         fireEvent.change(screen.getByLabelText('Collection Point Name'), { target: { value: 'New point' } });
+        fireEvent.change(screen.getByLabelText('Collection Point Label'), { target: { value: 'New label' } });
         fireEvent.click(screen.getByRole('button', { name: 'Create' }));
         await waitFor(() => expect(createCollectionPoint).toHaveBeenCalledWith({
-            name: 'New point', capacityLitres: 660, fillLevel: 0, userIds: [user.id],
+            name: 'New point', label: 'New label', capacityLitres: 660, fillLevel: 0, userIds: [user.id],
         }));
         expect(assignPointUser).not.toHaveBeenCalled();
     });
@@ -146,9 +154,10 @@ describe('CollectionPoint assignments', () => {
         fireEvent.click(await screen.findByRole('button', { name: `Remove ${user.email}` }));
         await waitFor(() => expect(screen.queryByRole('button', { name: `Remove ${user.email}` })).toBeNull());
         fireEvent.change(screen.getByLabelText('Collection Point Name'), { target: { value: 'New point' } });
+        fireEvent.change(screen.getByLabelText('Collection Point Label'), { target: { value: 'New label' } });
         fireEvent.click(screen.getByRole('button', { name: 'Create' }));
         await waitFor(() => expect(createCollectionPoint).toHaveBeenCalledWith({
-            name: 'New point', capacityLitres: 660, fillLevel: 0, userIds: [],
+            name: 'New point', label: 'New label', capacityLitres: 660, fillLevel: 0, userIds: [],
         }));
         expect(unassignPointUser).not.toHaveBeenCalled();
     });

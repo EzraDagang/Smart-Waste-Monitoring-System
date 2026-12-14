@@ -6,6 +6,7 @@ import FormModal from '../components/form/FormModal.tsx';
 import FormSearch, { type FormSearchOption } from '../components/form/FormSearch.tsx';
 import SelectedList from '../components/form/SelectedList.tsx';
 import { useAuth } from '../context/AuthContext';
+import { useCollectionPoints } from '../hooks/useCollectionPoint.ts';
 import {
     activateCollectionPoint, createCollectionPoint, deactivateCollectionPoint, getAllPointAssignments, getCollectionPoints, getPointAssignments,
     searchAssignableUsers, updateCollectionPointData,
@@ -17,6 +18,7 @@ const searchPtjUsers = async (query: string): Promise<FormSearchOption[]> =>
     (await searchAssignableUsers(query)).map(user => ({ id: user.id, label: user.email }));
 
 export default function CollectionPoint() {
+    const { sync } = useCollectionPoints();
     const { role } = useAuth();
     const canManageAssignments = role === 'super_admin';
     const [points, setPoints] = useState<CollectionPoint[]>([]);
@@ -89,6 +91,7 @@ export default function CollectionPoint() {
             } else {
                 await createCollectionPoint({ ...form, userIds: selectedUsers.map(user => user.id) });
             }
+            sync();
             clearModal();
             await refresh();
         } catch (err) {
@@ -101,6 +104,7 @@ export default function CollectionPoint() {
         setBusy(true);
         try {
             await (point.isActive ? deactivateCollectionPoint(point.id) : activateCollectionPoint(point.id));
+            sync();
             await refresh();
         } finally { setBusy(false); }
     };
