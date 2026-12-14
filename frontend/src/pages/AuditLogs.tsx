@@ -267,7 +267,7 @@ export const AuditLogs = () => {
                     <div key={index} style={{ marginBottom: '0.5rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                         <FilterFieldDropdown
                             value={filter.field} 
-                            onChange={(e) => updateFilter(index, 'field', e.target.value)} 
+                            onChange={(value) => updateFilter(index, 'field', value)}
                             style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
                             fields={auditLogsFields}
                         />
@@ -275,7 +275,7 @@ export const AuditLogs = () => {
                         {filter.field && isDate && (
                             <FilterOperatorDropdown
                                 value={filter.operator} 
-                                onChange={(e) => updateFilter(index, 'operator', e.target.value)}
+                                onChange={(value) => updateFilter(index, 'operator', value)}
                                 style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
                                 fieldType="date"
                             />
@@ -285,7 +285,7 @@ export const AuditLogs = () => {
                             filter.field==="action_type" ? (
                                 <FilterDropdown
                                     value={filter.value}
-                                    onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                    onChange={(value) => updateFilter(index, 'value', value)}
                                     style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
                                     options={actionTypeOptions}
                                 />
@@ -294,7 +294,7 @@ export const AuditLogs = () => {
                             ) ? (
                                 <FilterDropdown
                                     value={filter.value}
-                                    onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                    onChange={(value) => updateFilter(index, 'value', value)}
                                     style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
                                     options={statusOptions}
                                 />

@@ -2,6 +2,7 @@ import {useCallback, useEffect, useState} from 'react';
 import FormInput from '../components/form/FormInput.tsx';
 import FormDropdown from '../components/form/FormDropdown.tsx';
 import FilterDropdown from '../components/filter/FilterDropdown.tsx';
+import CollectionPointFilterDropdown from '../components/filter/CollectionPointFilterDropdown.tsx';
 import FilterFieldDropdown from '../components/filter/FilterFieldDropdown.tsx';
 import FilterOperatorDropdown from '../components/filter/FilterOperatorDropdown.tsx';
 import FilterValueInput from '../components/filter/FilterValueInput.tsx';
@@ -133,7 +134,6 @@ const DataManagement = () => {
         return [
             { key: 'index', label: '#' },
                 ...fieldConfigs,
-            { key: 'actions', label: 'Actions' },
         ];
     }
     const fetchData = useCallback(async () => {
@@ -244,7 +244,6 @@ const DataManagement = () => {
     };
 
     const handleCancel = () => { if (!isSubmitting) { setModalConfig(null); setCountdown(WARNING_COUNTDOWN); } };
-    const handleDelete = (id: string) => setModalConfig({ isOpen: true, action: 'delete', data: { id }, message: `Are you sure you want to delete record ${id}?` });
     const handleDeleteSelected = () => setModalConfig({ isOpen: true, action: 'deleteMultiple', data: { ids: selectedIds }, message: `Are you sure you want to delete ${selectedIds.length} records?` });
     const handleDeleteColumn = async() => {
         const columnLabel = fieldConfigs.find(f => f.key == selectedColumnToDelete)?.label;
@@ -332,7 +331,6 @@ const DataManagement = () => {
 
     const renderCellContent = (item: any, column: typeof fieldConfigs[0], index: number) => {
         if (column.key === 'index') return (currentPage - 1) * pageSize + index + 1;
-        if (column.key === 'actions') return <button className="btn-action btn-reject" onClick={() => handleDelete(item.id)} disabled={isSubmitting}>Delete</button>;
 
         if (editingCell?.id === item.id && editingCell?.field.key === column.key) {
             const options = editingCell.field.type === 'boolean'
@@ -388,7 +386,11 @@ const DataManagement = () => {
             displayValue = isoStringFormattedDateTime(displayValue);
         }
         else if(column.key=="collection_point_id"){
-            displayValue = CollectionPointUtil.getDisplayNameById(collectionPoints.allPoints, displayValue)
+            const point = collectionPoints.allPoints.find(point => point.id === displayValue);
+            return <div onDoubleClick={() => handleCellDoubleClick(item.id, column, cellValue ?? '')}
+                style={{ minHeight: '1.5rem', width: '100%', cursor: column.isEditable ? 'pointer' : 'default' }}>
+                {point?.name ?? ''}{point && !point.isActive && <> <span className="status-badge status-badge--danger">Deactivated</span></>}
+            </div>;
         }
         return (
             <div
@@ -732,7 +734,7 @@ const DataManagement = () => {
                                 {/* Column Select */}
                                 <FilterFieldDropdown
                                     value={filter.field}
-                                    onChange={(e) => updateFilter(index, 'field', e.target.value)}
+                                    onChange={(value) => updateFilter(index, 'field', value)}
                                     style={inputStyle}
                                     fields={fieldConfigs}
                                 />
@@ -741,7 +743,7 @@ const DataManagement = () => {
                                 {filter.field && isNumericalOrDate && (
                                     <FilterOperatorDropdown
                                         value={filter.operator}
-                                        onChange={(e) => updateFilter(index, 'operator', e.target.value)}
+                                        onChange={(value) => updateFilter(index, 'operator', value)}
                                         style={inputStyle}
                                         fieldType={formattedFieldType === 'date' ? 'date' : 'number'}
                                     />
@@ -750,7 +752,7 @@ const DataManagement = () => {
                                 {/* Value Input */}
                                 {showValueInput && (
                                     fieldType === 'boolean' ? (
-                                        <FilterDropdown value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle}
+                                        <FilterDropdown value={filter.value} onChange={(value) => updateFilter(index, 'value', value)} style={inputStyle}
                                             options={[
                                                 { value: '', label: 'Select Value' },
                                                 { value: 'true', label: 'True' },
@@ -758,14 +760,14 @@ const DataManagement = () => {
                                             ]}
                                         />
                                     ) : filter.field === 'main_disposal_method' ? (
-                                        <FilterDropdown value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle} options={disposalMethodOptions} />
+                                        <FilterDropdown value={filter.value} onChange={(value) => updateFilter(index, 'value', value)} style={inputStyle} options={disposalMethodOptions} />
 
                                     ) : filter.field === "collection_point_id" ? (
-                                        <FilterDropdown
+                                        <CollectionPointFilterDropdown
                                             value={filter.value}
-                                            onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                            onChange={(value) => updateFilter(index, 'value', value)}
                                             style={inputStyle}
-                                            options={CollectionPointUtil.getDropdownList(collectionPoints.allPoints)}
+                                            points={collectionPoints.allPoints}
                                         />
                                     ) : (
                                         <FilterValueInput
