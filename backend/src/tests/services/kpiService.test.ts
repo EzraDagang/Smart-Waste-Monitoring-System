@@ -17,7 +17,7 @@ const input: KpiInput = {
 };
 const row: typeof kpiTarget.$inferSelect = {
     ...input, id: 7, createdAt: new Date('2026-01-01T00:00:00Z'), title: 'Recycling', category: 'Waste', unit: 'kg',
-    metricKey: null, collectionPointId: null, disposalMethod: null, status: 'On Track', archived: false,
+    metricKey: null, collectionPointId: null, disposalMethod: null, archived: false,
 };
 const metricRow = { columnName: 'weight', type: 'numeric', isActive: true };
 const rejected = new Error('database unavailable');
@@ -86,7 +86,7 @@ describe('KpiService validation and creation', () => {
         const result = await kpiService.createKpiTarget({ ...input, endDate: input.startDate });
         expect(write.values).toHaveBeenCalledWith(expect.objectContaining({
             title: 'Recycling', category: 'Waste', unit: 'kg', metricKey: null,
-             collectionPointId: null, disposalMethod: null, status: 'On Track',
+             collectionPointId: null, disposalMethod: null, archived: false,
         }));
         expect(result).toMatchObject({ id: '7', currentValue: 0, status: 'Behind' });
     });
@@ -276,6 +276,42 @@ describe('KpiService progress and live status', () => {
     });
 });
 
+describe('KpiService archiving', () => {
+    it.each([true, false])('sets archived to %s without deleting or recalculating the target', async archived => {
+        const write = edit({ ...row, archived });
+        await expect(kpiService.setKpiTargetArchived(7, archived)).resolves.toBeUndefined();
+        expect(write.set).toHaveBeenCalledWith({ archived });
+        expect(querySql(write.where.mock.calls[0]![0]).params).toEqual([7]);
+        expect(select).not.toHaveBeenCalled();
+        expect(remove).not.toHaveBeenCalled();
+    });
+
+    it('returns the archive flag and treats legacy nulls as active', async () => {
+        selections(chain([{ ...row, archived: null }, { ...row, id: 8, archived: true }]), observations(), observations());
+        const results = await kpiService.getKpiTargets();
+        expect(results.map(target => target.archived)).toEqual([false, true]);
+    });
+
+    it('returns 404 when archiving a missing target', async () => {
+        update.mockReturnValueOnce(chain([]) as never);
+        await expect(kpiService.setKpiTargetArchived(99, true)).rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    it('rejects editing an archived target', async () => {
+        selections(chain([{ ...row, archived: true }]));
+        await expect(kpiService.updateKpiTarget(7, { title: 'New' })).rejects.toMatchObject({ statusCode: 409 });
+        expect(update).not.toHaveBeenCalled();
+    });
+
+    it('guards against a target being archived between lookup and edit', async () => {
+        selections(chain([row]), chain([{ ...row, archived: true }]));
+        const write = chain([]);
+        update.mockReturnValueOnce(write as never);
+        await expect(kpiService.updateKpiTarget(7, { title: 'New' })).rejects.toMatchObject({ statusCode: 409 });
+        expect(querySql(write.where.mock.calls[0]![0]).sql).toContain('"archived" is not true');
+    });
+});
+
 describe('KpiService update and delete', () => {
     it('TC-35: returns NOT_FOUND before validation or mutation', async () => {
         selections(chain([]));
@@ -405,7 +441,7 @@ describe('KpiService desired unit-level regressions', () => {
     });
 
     it('TC-50: empty update RETURNING produces a deliberate not-found or conflict error', async () => {
-        selections(chain([row]));
+        selections(chain([row]), chain([]));
         update.mockReturnValueOnce(chain([]) as never);
         await expect(kpiService.updateKpiTarget(7, {})).rejects.toMatchObject({ statusCode: expect.any(Number) });
     });

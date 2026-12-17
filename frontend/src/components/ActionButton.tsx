@@ -18,15 +18,17 @@ type ActionButtonProps = {
     className?: string;
     ariaLabel?: string;
     disabled?: boolean;
+    pendingLabel?: string;
 };
 
 export default function ActionButton({
     children, action, actionName = 'Action', showSuccess = false, confirmationMessage, countdownSeconds = 0,
-    className, ariaLabel, size = 'normal', type = 'button', actionType = 'default', disabled = false,
+    className, ariaLabel, size = 'normal', type = 'button', actionType = 'default', disabled = false, pendingLabel,
 }: Readonly<ActionButtonProps>) {
     const { showModal, showToast } = useNotification();
     const [confirming, setConfirming] = useState(false);
     const [submitting, setSubmitting] = useState(false);
+    const showPending = submitting && pendingLabel !== undefined;
 
     const runAction = async () => {
         if (submitting || disabled) return;
@@ -52,8 +54,9 @@ export default function ActionButton({
         <>
             <button
                 type={type}
-                aria-label={ariaLabel}
-                className={['btn-action', actionType !== 'default' && `btn-${actionType}`, className].filter(Boolean).join(' ')}
+                aria-label={showPending ? pendingLabel : ariaLabel}
+                aria-busy={showPending || undefined}
+                className={['btn-action', actionType !== 'default' && `btn-${actionType}`, showPending && 'btn-action--pending', className].filter(Boolean).join(' ')}
                 style={size === 'small' ? { fontSize: '0.75rem', padding: '0.25rem 0.5rem' } : undefined}
                 disabled={disabled || submitting}
                 onClick={() => {
@@ -61,7 +64,7 @@ export default function ActionButton({
                 else void runAction();
                 }}
             >
-                {children}
+                {showPending ? pendingLabel : children}
             </button>
             {confirming && confirmationMessage && (
                 <ConfirmationDialog

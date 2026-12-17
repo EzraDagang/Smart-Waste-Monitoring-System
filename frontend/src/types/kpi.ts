@@ -32,6 +32,7 @@ export interface KpiTarget {
   disposalMethod: string;
   /** Progress classification relative to the goal and elapsed period. */
   status: 'On Track' | 'Behind' | 'Achieved';
+  archived: boolean;
   /** Time-series observations and planned values used by the progress chart. */
   historyData: KpiHistoryPoint[];
 }

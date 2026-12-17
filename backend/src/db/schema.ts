@@ -23,7 +23,6 @@ export const anomalyStatusEnum = pgEnum('Submission Anomaly Status', ['INACTIVE'
 export const wasteFieldTypeEnum = pgEnum('Waste Field Types', ['text', 'numeric', 'date', 'integer', 'boolean']);
 export const mainDisposalMethodEnum = pgEnum('Main Disposal Method', ['Landfill', 'Recycling', 'Composting', 'Anaerobic Digestion']);
 export const kpiAggregationEnum = pgEnum('Kpi Aggregation', ['sum', 'average', 'count']);
-export const kpiTargetStatusEnum = pgEnum('Kpi Target Status', ['On Track', 'Behind', 'Achieved']);
 
 export const userRoles = pgTable(
   'user_roles',

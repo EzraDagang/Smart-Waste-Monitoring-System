@@ -135,3 +135,25 @@
   .kpi-card-grid, .kpi-chart-controls { grid-template-columns: 1fr; }
   .kpi-table { min-width: 760px; }
 }
+.kpi-tabs {
+  display: flex;
+  gap: 1rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 1rem;
+}
+
+.kpi-tabs button {
+  padding: 0.75rem 1.5rem;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.kpi-tabs button[aria-pressed='true'] {
+  border-bottom-color: var(--sidebar-primary);
+  color: var(--sidebar-primary);
+  font-weight: 600;
+}

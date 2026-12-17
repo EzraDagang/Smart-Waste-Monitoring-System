@@ -108,7 +108,7 @@ async function withProgress(target: typeof kpiTarget.$inferSelect) {
     return {
         ...target, id: String(target.id), unit: target.unit ?? '', category: target.category ?? '',
          metricKey: target.metricKey ?? 'submissions', collectionPointId: target.collectionPointId ?? null,
-        disposalMethod: target.disposalMethod ?? '', currentValue,
+        disposalMethod: target.disposalMethod ?? '', archived: target.archived ?? false, currentValue,
         status: statusFor(currentValue, target),
         historyData,
     };
@@ -136,7 +136,7 @@ class KpiService {
                 ...input, title: input.title.trim(), category: input.category.trim(), unit: input.unit.trim(),
                 metricKey: input.metricKey === 'submissions' ? null : input.metricKey,
                  collectionPointId: input.collectionPointId, disposalMethod: (input.disposalMethod || null) as typeof kpiTarget.$inferInsert.disposalMethod,
-                status: 'On Track',
+                archived: false,
             }).returning();
             if (!created) throw new ApplicationError('INTERNAL_ERROR', 'KPI target was not returned after creation.', 500);
             const result = await withProgress(created);
@@ -154,6 +154,7 @@ class KpiService {
         try {
             const [previous] = await db.select().from(kpiTarget).where(eq(kpiTarget.id, id));
             if (!previous) throw new ApplicationError('NOT_FOUND', 'KPI target not found.', 404);
+            if (previous.archived) throw new ApplicationError('KPI_ARCHIVED', 'Unarchive this KPI target before editing it.', 409);
             const input: KpiInput = {
                 title: previous.title, targetValue: previous.targetValue, unit: previous.unit ?? '',
                 startDate: previous.startDate, endDate: previous.endDate, category: previous.category ?? '',
@@ -165,8 +166,13 @@ class KpiService {
                 ...input, title: input.title.trim(), category: input.category.trim(), unit: input.unit.trim(),
                 metricKey: input.metricKey === 'submissions' ? null : input.metricKey,
                  collectionPointId: input.collectionPointId, disposalMethod: (input.disposalMethod || null) as typeof kpiTarget.$inferInsert.disposalMethod,
-            }).where(eq(kpiTarget.id, id)).returning();
-            if (!updated) throw new ApplicationError('NOT_FOUND', 'KPI target not found.', 404);
+                archived: false,
+            }).where(and(eq(kpiTarget.id, id), sql`${kpiTarget.archived} is not true`)).returning();
+            if (!updated) {
+                const [current] = await db.select().from(kpiTarget).where(eq(kpiTarget.id, id));
+                if (!current) throw new ApplicationError('NOT_FOUND', 'KPI target not found.', 404);
+                throw new ApplicationError('KPI_ARCHIVED', 'Unarchive this KPI target before editing it.', 409);
+            }
             const result = await withProgress(updated);
             log('updateKpiTarget', LogLevels.INFO, 'Successfully updated KPI target', { id });
             return result;
@@ -175,6 +181,12 @@ class KpiService {
                 'Failed to update KPI target', { id, error });
             throw error;
         }
+    }
+
+    async setKpiTargetArchived(id: number, archived: boolean) {
+        const [updated] = await db.update(kpiTarget).set({ archived })
+            .where(eq(kpiTarget.id, id)).returning({ id: kpiTarget.id });
+        if (!updated) throw new ApplicationError('NOT_FOUND', 'KPI target not found.', 404);
     }
 
     async deleteKpiTarget(id: number) {
