@@ -4,6 +4,7 @@ import { sql, lt, inArray } from 'drizzle-orm';
 import { auditLogs, wasteSubmissionsRecovery } from '../db/schema.js';
 import { LogLevels, logService } from '../utils/logger.js';
 import { ApplicationError } from '../utils/applicationError.js';
+import { reconcileReportArtifacts } from '../services/reportMaintenanceService.js';
 
 const logCleanupError = (method: string, error: unknown, message: string) => {
     const appError = ApplicationError.fromCaughtError(error, message);
@@ -16,7 +17,7 @@ const logCleanupError = (method: string, error: unknown, message: string) => {
 };
 
 export const setupCleanupCron = () => {
-    // Run every ten seconds.
+    // Schedule daily at midnight.
     cron.schedule('0 0 * * *', async () => {
         logService("cleanup-cron", "setupCleanupCron", LogLevels.INFO, "Starting cleanup of expired recovery data and columns...");
         const thirtyDaysAgo = new Date();
@@ -31,6 +32,11 @@ export const setupCleanupCron = () => {
             await cleanupColumn(thirtyDaysAgo);
         } catch (error) {
             logCleanupError("cleanupColumn", error, "Failed to clean up deactivated columns");
+        }
+        try {
+            await reconcileReportArtifacts();
+        } catch {
+            logService("cleanup-cron", "reconcileReportArtifacts", LogLevels.ERROR, "Failed to reconcile report artifacts");
         }
     });
 };

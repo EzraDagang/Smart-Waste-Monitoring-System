@@ -4,7 +4,7 @@ import collectionRepository from '../../repository/collectionRepository.js';
 import userRolesRepository from '../../repository/userRolesRepository.js';
 import userCollectionPointRepository from '../../repository/userCollectionPointRepository.js';
 
-vi.mock('../repository/collectionRepository.js', () => ({
+vi.mock('../../repository/collectionRepository.js', () => ({
     default: {
         getAll: vi.fn(),
         create: vi.fn(),
@@ -16,10 +16,10 @@ vi.mock('../repository/collectionRepository.js', () => ({
         getAllAssignments: vi.fn(),
     },
 }));
-vi.mock('../repository/userRolesRepository.js', () => ({
+vi.mock('../../repository/userRolesRepository.js', () => ({
     default: { searchPtjUsers: vi.fn() },
 }));
-vi.mock('../repository/userCollectionPointRepository.js', () => ({
+vi.mock('../../repository/userCollectionPointRepository.js', () => ({
     default: { getAssignedPoints: vi.fn(), getAllAssignments: vi.fn() },
 }));
 

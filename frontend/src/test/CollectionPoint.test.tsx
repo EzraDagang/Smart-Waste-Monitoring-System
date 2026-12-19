@@ -43,24 +43,32 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('CollectionPoint assignments', () => {
-    it('assigns on Add and unassigns on Remove without saving point data', async () => {
-        vi.mocked(getPointAssignments).mockResolvedValueOnce([]).mockResolvedValueOnce([user]).mockResolvedValueOnce([]);
+    it('stages Add and Remove and saves the final assignments together with the point data', async () => {
+        const existingUser = { id: 'user-2', email: 'existing@example.com' };
+        vi.mocked(getPointAssignments).mockResolvedValueOnce([existingUser]);
         render(<NotificationProvider><CollectionPoint /></NotificationProvider>);
         fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
         fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'ptj' } });
         fireEvent.click(await screen.findByRole('button', { name: user.email }));
-        await waitFor(() => expect(assignPointUser).toHaveBeenCalledWith(point.id, user.id));
-        fireEvent.click(await screen.findByRole('button', { name: /Remove ptj@example.com/ }));
-        await waitFor(() => expect(unassignPointUser).toHaveBeenCalledWith(point.id, user.id));
+        await screen.findByRole('button', { name: `Remove ${user.email}` });
+        fireEvent.click(await screen.findByRole('button', { name: `Remove ${existingUser.email}` }));
+        expect(assignPointUser).not.toHaveBeenCalled();
+        expect(unassignPointUser).not.toHaveBeenCalled();
         expect(updateCollectionPointData).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+        await waitFor(() => expect(updateCollectionPointData).toHaveBeenCalledWith(point.id, {
+            name: point.name, capacityLitres: point.capacityLitres, userIds: [user.id],
+        }));
     });
 
-    it('saves only point details, not assignment IDs', async () => {
+    it('preserves existing assignments when saving point details', async () => {
+        vi.mocked(getPointAssignments).mockResolvedValueOnce([user]);
         render(<NotificationProvider><CollectionPoint /></NotificationProvider>);
         fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+        await screen.findByRole('button', { name: `Remove ${user.email}` });
         fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
         await waitFor(() => expect(updateCollectionPointData).toHaveBeenCalledWith(point.id, {
-            name: point.name, capacityLitres: point.capacityLitres,
+            name: point.name, capacityLitres: point.capacityLitres, userIds: [user.id],
         }));
     });
 

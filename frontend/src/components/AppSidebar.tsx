@@ -2,7 +2,7 @@ import { useState } from 'react';
 import {Link, useLocation, useNavigate} from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-    faBars, faChartLine, faClipboardCheck, faDatabase, faFileLines, faGauge,
+    faBars, faChartLine, faClipboardCheck, faDatabase, faFileLines, faFileWord, faGauge,
     faGlobe, faList, faRecycle, faRightFromBracket, faTruck, faUser,
     faUsers, faWrench,
 } from '@fortawesome/free-solid-svg-icons';
@@ -42,6 +42,7 @@ export const Sidebar = () => {
         { name: 'Submission Review', path: '/approve', permission: PERMISSIONS.SUBMISSION_REVIEW, icon: faClipboardCheck },
         { name: 'Data Management', path: '/data', permission: PERMISSIONS.DATA_MANAGEMENT, icon: faDatabase },
         { name: 'KPI Monitoring', path: '/kpi', permission: PERMISSIONS.KPI_MONITORING, icon: faChartLine },
+        { name: 'Reports', path: '/reports', permission: PERMISSIONS.REPORTS, icon: faFileWord },
         { name: 'Collection Points', path: '/collection', permission: PERMISSIONS.COLLECTION_POINT_MANAGEMENT, icon: faRecycle },
         { name: 'Collection Point Pickup', path: '/collection/pickup', permission: PERMISSIONS.COLLECTION_POINT_PICKUP, icon: faTruck },
         { name: 'Update Collection Point', path: '/collection/update', permission: PERMISSIONS.UPDATE_COLLECTION_POINT, icon: faWrench },

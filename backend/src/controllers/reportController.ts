@@ -8,8 +8,9 @@ import {ApplicationError} from '../utils/applicationError.js';
 import {validateGenerateReportRequest, validateReportTemplateId} from '../validators/reportRequestValidator.js';
 
 function actor(req: Request): ReportActor {
-    if (!req.user || !req.staffRole) throw new ApplicationError('FORBIDDEN', 'Staff access required.', 403);
-    return {id: req.user.id, role: req.staffRole};
+    if (!req.user || (req.userRole !== 'admin' && req.userRole !== 'super_admin'))
+        throw new ApplicationError('FORBIDDEN', 'Staff access required.', 403);
+    return {id: req.user.id, role: req.userRole};
 }
 
 function attachment(res: Response, file: {buffer: Buffer, filename: string}) {

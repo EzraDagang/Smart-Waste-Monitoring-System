@@ -109,7 +109,9 @@ const AppRoutes = () => {
                     <Route path="/approve/batch/:batchId" element={<SubmissionDetails />} />
                 </Route>
 
-                <Route element={<ProtectedRoute requiredPermission="Reports" />}><Route path="/reports" element={<Reports />} /></Route>
+                <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.REPORTS} />}>
+                    <Route path="/reports" element={<Reports />} />
+                </Route>
                 {/* DATA MANAGEMENT ACCESS */}
                 <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.DATA_MANAGEMENT} />}>
                     <Route path="/data" element={<DataManagement />} />

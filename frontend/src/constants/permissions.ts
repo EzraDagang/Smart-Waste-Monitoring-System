@@ -7,6 +7,7 @@ export const PERMISSIONS = {
     PUBLIC_TRANSPARENCY: 'Public Transparency',
     ACCOUNTS_AND_ROLES: 'Accounts & Roles',
     KPI_MONITORING: 'KPI Monitoring',
+    REPORTS: 'Reports',
     COLLECTION: 'Collection',
     COLLECTION_POINT_MANAGEMENT: 'Collection Point Management',
     COLLECTION_POINT_PICKUP: 'Collection Point Pickup',
@@ -24,6 +25,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
         PERMISSIONS.AUDIT_LOGS,
         PERMISSIONS.PUBLIC_TRANSPARENCY,
         PERMISSIONS.ACCOUNTS_AND_ROLES,
+        PERMISSIONS.REPORTS,
     ],
     admin: [
         PERMISSIONS.DASHBOARD,
@@ -31,6 +33,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
         PERMISSIONS.DATA_MANAGEMENT,
         PERMISSIONS.AUDIT_LOGS,
         PERMISSIONS.PUBLIC_TRANSPARENCY,
+        PERMISSIONS.REPORTS,
     ],
     ptj: [PERMISSIONS.DATA_SUBMISSION],
 };

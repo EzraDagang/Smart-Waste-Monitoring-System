@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {ApplicationError} from "../../utils/applicationError.js";
-import {LogLevels, logService} from "../../utils/logger.js";
+import {logService} from "../../utils/logger.js";
 
 // Mock the logService utility to verify side-effects
 vi.mock("../../utils/logger.js", () => ({
@@ -474,45 +474,30 @@ describe("ApplicationError Conversion & Construction Test Suite", () => {
     // 9. fromCaughtError — Side Effects, Logging & Result Contract
     // =========================================================================
     describe("9. Side Effects, Logging & Result Contract", () => {
-        it("TC-52: Triggers pre-conversion DEBUG log with logDetails payload", () => {
+        it("TC-52: Converts errors without emitting a duplicate log", () => {
             const err = new Error("Custom error message");
-            ApplicationError.fromCaughtError(err, "Default");
-
-            expect(logService).toHaveBeenNthCalledWith(
-                1,
-                "utils/applicationError",
-                "fromCaughtError",
-                LogLevels.DEBUG,
-                "An error is being converted",
-                expect.any(String)
-            );
+            const result = ApplicationError.fromCaughtError(err, "Default");
+            expect(result.message).toBe("Custom error message");
+            expect(logService).not.toHaveBeenCalled();
         });
 
-        it("TC-53: Handles serialization of non-enumerable Error properties in pre-conversion log", () => {
+        it("TC-53: Preserves non-enumerable Error properties in details", () => {
             const err = new Error("Standard error");
             err.name = "CustomName";
 
-            expect(() => ApplicationError.fromCaughtError(err, "Default")).not.toThrow();
-
-            const logCallPayload = (logService as any).mock.calls[0][4];
-            const parsedLogDetails = JSON.parse(logCallPayload);
-
-            expect(parsedLogDetails.name).toBe("CustomName");
-            expect(parsedLogDetails.message).toBe("Standard error");
+            const result = ApplicationError.fromCaughtError(err, "Default");
+            expect(result.details).toBe(err);
+            expect(result.details.name).toBe("CustomName");
+            expect(result.details.message).toBe("Standard error");
         });
 
-        it("TC-54: Triggers post-conversion DEBUG log passing the output ApplicationError instance", () => {
+        it("TC-54: Returns the converted ApplicationError for the caller to log", () => {
             const err = { message: "Test" };
             const result = ApplicationError.fromCaughtError(err, "Default");
 
-            expect(logService).toHaveBeenNthCalledWith(
-                2,
-                "utils/applicationError",
-                "fromCaughtError",
-                LogLevels.DEBUG,
-                "An error has been converted",
-                result
-            );
+            expect(result).toBeInstanceOf(ApplicationError);
+            expect(result.message).toBe("Test");
+            expect(logService).not.toHaveBeenCalled();
         });
 
         it("TC-55: Attaches original raw error directly as details property on returned instance", () => {
