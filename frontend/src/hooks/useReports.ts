@@ -15,6 +15,11 @@ export default function useReports(services: ReportServices = reportServices) {
         queryFn: () => services.listReportTemplates(),
         retry: false,
     });
+    const yearsQuery = useQuery({
+        queryKey: ['reports', instanceId, 'years'],
+        queryFn: () => services.listReportYears(),
+        retry: false,
+    });
 
     const templateMutation = useMutation({
         mutationFn: (id: string) => services.getReportTemplate(id),
@@ -53,6 +58,9 @@ export default function useReports(services: ReportServices = reportServices) {
 
     return {
         templates: templatesQuery.data ?? [],
+        availableYears: yearsQuery.data ?? [],
+        isLoadingYears: yearsQuery.isPending,
+        yearsError: yearsQuery.error?.message ?? null,
         selectedTemplate,
         isLoading: templatesQuery.isPending,
         isLoadingTemplate: templateMutation.isPending,

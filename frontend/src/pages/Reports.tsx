@@ -7,10 +7,8 @@ import {saveReportDownload} from '../utils/reportDownload';
 import ReportTemplateUpload from '../components/reports/ReportTemplateUpload';
 import ReportPlaceholderReference from '../components/reports/ReportPlaceholderReference';
 
-const limits = {maxTemplateBytes: 10 * 1024 * 1024, minYear: 2000,
-    maxYear: Number(new Intl.DateTimeFormat('en', {timeZone: 'Asia/Kuala_Lumpur', year: 'numeric'}).format())};
+const maxTemplateBytes = 10 * 1024 * 1024;
 type Template = Awaited<ReturnType<ReportsState['loadTemplate']>>;
-type Limits = typeof limits;
 // A09: convenience checks only; the backend must inspect the actual archive.
 // Check for existence of file, file format, file is not empty and less than specified bytes
 function validateTemplateFileClientSide(file: File | null, maxBytes: number): string | null {
@@ -25,15 +23,15 @@ function validateTemplateFileClientSide(file: File | null, maxBytes: number): st
 function validateReportForm(
     values: { templateId: string; year: string },
     template: Template | null,
-    limits: Limits,
+    availableYears: readonly number[],
 ): string[] {
     const errors: string[] = [];
 
     if (!values.templateId || template?.id !== values.templateId) errors.push('The current Annual Report template must finish loading.');
 
     const year = Number(values.year);
-    if (!/^\d{4}$/.test(values.year) || !Number.isInteger(year) || year < limits.minYear || year > limits.maxYear) {
-        errors.push(`Enter a reporting year from ${limits.minYear} to ${limits.maxYear}.`);
+    if (!availableYears.includes(year)) {
+        errors.push('Select an available reporting year.');
     }
 
     return errors;
@@ -46,11 +44,13 @@ export default function Reports() {
 
     const [uploadError, setUploadError] = useState('');
     const [uploading, setUploading] = useState(false);
-    const templateId = reports.templates[0]?.id ?? '';
+    const currentTemplate = reports.templates[0];
+    const templateId = currentTemplate?.id ?? '';
     const [loaded, setLoaded] = useState<{id: string; template: Template | null; error: string}>({id: '', template: null, error: ''});
     const template = loaded.id === templateId ? loaded.template : null;
     const loadingTemplate = Boolean(templateId && loaded.id !== templateId);
-    const [year, setYear] = useState('');
+    const [selectedYear, setYear] = useState('');
+    const year = reports.availableYears.includes(Number(selectedYear)) ? selectedYear : '';
     const [errors, setErrors] = useState<string[]>([]);
     const [success, setSuccess] = useState('');
     const [generating, setGenerating] = useState(false);
@@ -72,12 +72,12 @@ export default function Reports() {
 
     // A16: no year or captions are needed to download the original template.
     async function handleDownloadTemplate() {
-        if (!template || uploadLock.current || generationLock.current || downloadLock.current) return;
+        if (!templateId || generationLock.current || downloadLock.current) return;
         downloadLock.current = true;
         setErrors([]);
         setSuccess('');
         try {
-            const result = await reports.downloadTemplate(template.id);
+            const result = await reports.downloadTemplate(templateId);
             saveReportDownload(result.blob, result.filename);
             setSuccess('Annual Report template download requested.');
         } catch (error) {
@@ -91,13 +91,13 @@ export default function Reports() {
     function handleTemplateFileChange(nextFile: File | null) {
         setFile(nextFile);
         setSuccess('');
-        setUploadError(nextFile ? validateTemplateFileClientSide(nextFile, limits.maxTemplateBytes) ?? '' : '');
+        setUploadError(nextFile ? validateTemplateFileClientSide(nextFile, maxTemplateBytes) ?? '' : '');
     }
 
     // A03
     async function handleUploadTemplate() {
-        if (uploadLock.current || generationLock.current || downloadLock.current) return;
-        const error = validateTemplateFileClientSide(file, limits.maxTemplateBytes);
+        if (uploadLock.current || generationLock.current) return;
+        const error = validateTemplateFileClientSide(file, maxTemplateBytes);
         if (error || !file) {
             setUploadError(error ?? 'Select a DOCX template.');
             return;
@@ -127,8 +127,9 @@ export default function Reports() {
 
     // A07: a ref also prevents duplicate calls before React rerenders.
     async function handleGenerateReport() {
-        if (generationLock.current || uploadLock.current || downloadLock.current || loadingTemplate) return;
-        const validation = validateReportForm({templateId, year}, template, limits);
+        if (generationLock.current || uploadLock.current || downloadLock.current || loadingTemplate ||
+            reports.isLoadingYears || reports.yearsError) return;
+        const validation = validateReportForm({templateId, year}, template, reports.availableYears);
         setErrors(validation);
         setSuccess('');
         if (validation.length) return;
@@ -188,12 +189,21 @@ export default function Reports() {
                     {reports.isLoading && <p role="status">Loading templates…</p>}
                     {loadingTemplate && <p role="status">Loading template fields…</p>}
                     <label className="form-group reports-field">Reporting year
-                        <input className="form-input" type="number" min={limits.minYear}
-                               max={limits.maxYear}
-                               step="1" value={year} onChange={event => handleYearChange(event.target.value)}/>
+                        <select className="form-input" value={year}
+                                disabled={reports.isLoadingYears || !!reports.yearsError || reports.availableYears.length === 0}
+                                onChange={event => handleYearChange(event.target.value)}>
+                            <option value="" disabled>{reports.isLoadingYears ? 'Loading years…' :
+                                reports.yearsError ? 'Unable to load years' :
+                                    reports.availableYears.length ? 'Select a year' : 'No available years'}</option>
+                            {reports.availableYears.map(value => <option key={value} value={value}>{value}</option>)}
+                        </select>
                     </label>
+                    {reports.yearsError && <p className="reports-feedback reports-error" role="alert">{reports.yearsError}</p>}
+                    {!reports.isLoadingYears && !reports.yearsError && reports.availableYears.length === 0 &&
+                        <p role="status">No approved submissions are available for reporting.</p>}
                     <button className="btn-action btn-approve reports-primary" type="submit"
-                            disabled={reports.isLoading || loadingTemplate || uploading || reports.isDownloadingTemplate || !template}>
+                            disabled={reports.isLoading || loadingTemplate || uploading || reports.isDownloadingTemplate ||
+                                !template || reports.isLoadingYears || !!reports.yearsError || !year}>
                         {generating ? 'Generating…' : 'Generate and download DOCX'}
                     </button>
                 </fieldset>
@@ -203,14 +213,16 @@ export default function Reports() {
                 hidden={activeTab !== 'update'}>
                     <div className="dashboard-card reports-template-download">
                         <h2 className="reports-section-title">Download Annual Report Template</h2>
-                        <p>Current template: <strong>{template?.name ?? 'Annual Report'}</strong></p>
+                        <p>Current template: <strong>{currentTemplate
+                            ? currentTemplate.originalFilename ?? 'Original filename unavailable'
+                            : reports.isLoading ? 'Loading…' : 'No template available'}</strong></p>
                         <button className="btn-action btn-approve reports-primary" type="button"
-                            disabled={!template || loadingTemplate || uploading || generating || reports.isDownloadingTemplate}
+                            disabled={!templateId || generating || reports.isDownloadingTemplate}
                             onClick={() => {void handleDownloadTemplate();}}>
                             {reports.isDownloadingTemplate ? 'Downloading…' : 'Download report template'}
                         </button>
                     </div>
-                <ReportTemplateUpload file={file} error={uploadError} pending={uploading || generating || reports.isDownloadingTemplate}
+                <ReportTemplateUpload file={file} error={uploadError} pending={uploading || generating}
                     onFileChange={handleTemplateFileChange} onUpload={handleUploadTemplate}/>
                 <ReportPlaceholderReference/>
             </div>

@@ -21,6 +21,7 @@ export function buildScalarPatches({year, totals, fetchedAt}: ReportDataset) {
         green_waste: text(formatReportValue(totals.green_waste)),
         textile_waste: text(formatReportValue(totals.textile_waste)),
         recyclables: text(formatReportValue(totals.recyclables)),
+        total_waste_diversion: text(formatReportValue(totals.total)),
     };
 }
 

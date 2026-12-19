@@ -2,8 +2,12 @@ import {apiFetch, apiFetchBlob, apiFetchMultipart} from './apiFetch';
 import type {Download, GenerateInput, ReportServices, Template} from '../types/report';
 
 // B01: return staff-visible template metadata only.
-export async function listReportTemplates(): Promise<readonly Pick<Template, 'id' | 'name'>[]> {
+export async function listReportTemplates(): Promise<readonly Pick<Template, 'id' | 'name' | 'originalFilename'>[]> {
     return apiFetch('/reports/templates');
+}
+
+export async function listReportYears(): Promise<readonly number[]> {
+    return apiFetch('/reports/years');
 }
 
 // B02: the response retains the server's metadata and placeholder manifest.
@@ -30,5 +34,5 @@ export async function downloadReportTemplate(id: string): Promise<Download> {
 }
 
 export const reportServices: ReportServices = {
-    listReportTemplates, getReportTemplate, uploadReportTemplate, generateReportDocument, downloadReportTemplate,
+    listReportTemplates, listReportYears, getReportTemplate, uploadReportTemplate, generateReportDocument, downloadReportTemplate,
 };

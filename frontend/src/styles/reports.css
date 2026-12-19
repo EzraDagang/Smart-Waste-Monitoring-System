@@ -4,6 +4,7 @@
 
 .reports-template-download > p {
     margin: 0 0 1.25rem;
+    overflow-wrap: anywhere;
 }
 
 .reports-tabs {
@@ -208,6 +209,10 @@
     padding: .375rem .625rem;
 }
 .reports-copy-button:hover { background: var(--social-bg); }
+.reports-copy-table-button {
+    display: block;
+    margin: .75rem auto;
+}
 .reports-copy-feedback:empty { margin: 0; }
 .reports-copy-feedback { color: var(--text-h); }
 .reports-sample-table-scroll { overflow-x: auto; margin: 1rem 0; }
@@ -224,6 +229,12 @@
     overflow-wrap: anywhere;
 }
 .reports-sample-table th { background: var(--social-bg); }
+
+.reports-placeholder-divider {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 1.5rem 0;
+}
 
 @media (max-width: 640px) {
     .reports-page .dashboard-card { padding: 1rem; }

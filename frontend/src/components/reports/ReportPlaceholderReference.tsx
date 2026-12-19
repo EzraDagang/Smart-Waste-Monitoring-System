@@ -75,7 +75,7 @@ export default function ReportPlaceholderReference() {
             <p>Download the current template, edit it in Word and upload the revised DOCX. Copy a placeholder exactly as shown to restore that field. Remove placeholders for content you no longer need, including any unwanted headings or labels.</p>
             <p role="status" aria-live="polite" className="reports-copy-feedback">{feedback}</p>
 
-            <details open>
+            <details>
                 <summary>Text and annual values</summary>
                 <p>Insert these anywhere in ordinary Word text, including headers and footers. They are optional and may appear more than once. Add unit labels such as kg separately.</p>
                 {placeholderList(scalarPlaceholders)}
@@ -88,9 +88,6 @@ export default function ReportPlaceholderReference() {
             <details>
                 <summary>Monthly waste diversion table</summary>
                 <p>The entire table is optional. To restore it, copy the sample below into Word. Keep the seven columns, the monthly placeholder row and the TOTAL row together. Every table placeholder must appear exactly once.</p>
-                <button type="button" className="btn-action btn-approve reports-primary" onClick={() => void copyTable()}>
-                    {feedback.startsWith('Monthly diversion table copied') ? 'Table copied' : 'Copy sample table'}
-                </button>
                 <div className="reports-sample-table-scroll" tabIndex={0} aria-label="Sample monthly waste diversion table">
                     <table className="reports-sample-table" ref={sampleTable}>
                         <thead><tr>{diversionTableRows[0].map((cell, index) => <th key={index}>{cell}</th>)}</tr></thead>
@@ -101,11 +98,13 @@ export default function ReportPlaceholderReference() {
                         </tbody>
                     </table>
                 </div>
+                <button type="button" className="reports-copy-button reports-copy-table-button" onClick={() => void copyTable()}>
+                    {feedback.startsWith('Monthly diversion table copied') ? 'Table copied' : 'Copy entire sample table'}
+                </button>
                 <p>The report generator will populate twelve monthly rows and the annual totals.</p>
-                <details>
-                    <summary>Individual table placeholders</summary>
-                    {placeholderList(tablePlaceholders)}
-                </details>
+                <hr className="reports-placeholder-divider"/>
+                <h3 className="reports-section-title">Copy individual table placeholders</h3>
+                {placeholderList(tablePlaceholders)}
             </details>
         </section>
     );

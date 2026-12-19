@@ -1,6 +1,6 @@
 type Graph = { id: string; label: string };
 export type Template = {
-    id: string; name: string; graphs: readonly Graph[];
+    id: string; name: string; originalFilename: string | null; graphs: readonly Graph[];
     manifest?: Readonly<Record<string, unknown>>;
 };
 export type GenerateInput = { templateId: string; year: number };
@@ -15,7 +15,7 @@ export type CaptionProps = {
     onCaptionChange: (graphId: string, text: string) => void;
 };
 export type ReportsState = {
-    templates: readonly Pick<Template, 'id' | 'name'>[]; isLoading: boolean; error: string | null;
+    templates: readonly Pick<Template, 'id' | 'name' | 'originalFilename'>[]; isLoading: boolean; error: string | null;
     loadTemplate: (id: string) => Promise<Template>;
     // A14 owns refreshing the template list after a successful upload.
     uploadTemplate: (file: File, name: string) => Promise<unknown>;
@@ -25,7 +25,8 @@ export type ReportsState = {
 
 // Shared service boundary for the HTTP implementation and mock adapter.
 export type ReportServices = {
-    listReportTemplates: () => Promise<readonly Pick<Template, 'id' | 'name'>[]>;
+    listReportTemplates: () => Promise<readonly Pick<Template, 'id' | 'name' | 'originalFilename'>[]>;
+    listReportYears: () => Promise<readonly number[]>;
     getReportTemplate: (id: string) => Promise<Template>;
     uploadReportTemplate: (file: File, name: string) => Promise<Template>;
     generateReportDocument: (input: GenerateInput) => Promise<Download>;

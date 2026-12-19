@@ -13,7 +13,7 @@ export const graphs = [
         label: metrics[key].label, metric: key})),
 ];
 export const scalars = ['year', 'month_year', 'year_plus_1', 'year_plus_2',
-    'food_waste', 'green_waste', 'textile_waste', 'recyclables'];
+    'food_waste', 'green_waste', 'textile_waste', 'recyclables', 'total_waste_diversion'];
 export const tableMarker = 'table_monthly_waste_diversion';
 export const totalKeys = [...categories, 'total'] as const;
 export const rowKeys = ['month', ...totalKeys] as const;

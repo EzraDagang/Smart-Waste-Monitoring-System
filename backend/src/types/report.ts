@@ -4,7 +4,7 @@ export type ReportFilters = {year: number};
 export type ReportGenerateInput = ReportFilters & {templateId: string};
 export type TemplateManifest = {fields: Record<string, number>, graphs: string[], table: string | null};
 export type TemplateMetadata = {
-    id: string, name: string, storageKey: string, sha256: string, manifest: TemplateManifest,
+    id: string, name: string, originalFilename: string | null, storageKey: string, sha256: string, manifest: TemplateManifest,
     contract: number, generator: string, createdBy: string | null
 };
 export type ReportRecord = {date: string} & Record<typeof metrics[Metric]['column'], string | null>;

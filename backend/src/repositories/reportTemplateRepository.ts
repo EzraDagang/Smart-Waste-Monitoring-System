@@ -5,7 +5,7 @@ import type {TemplateMetadata} from '../types/report.js';
 import {ApplicationError} from '../utils/applicationError.js';
 
 export function listTemplates() {
-    return db.select({id: templates.id, name: templates.name}).from(templates)
+    return db.select({id: templates.id, name: templates.name, originalFilename: templates.originalFilename}).from(templates)
         .innerJoin(reportDefault, eq(templates.id, reportDefault.templateId));
 }
 

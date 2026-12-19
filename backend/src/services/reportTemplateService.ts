@@ -7,13 +7,13 @@ import {ApplicationError} from '../utils/applicationError.js';
 import {LogLevels, logService} from '../utils/logger.js';
 import {hashTemplate} from '../utils/reportTemplateHash.js';
 import {buildReportFilename} from '../utils/reportFilename.js';
-import {validateReportTemplateId, validateTemplateUploadMetadata} from '../validators/reportRequestValidator.js';
+import {validateReportTemplateId, validateTemplateFilename, validateTemplateUploadMetadata} from '../validators/reportRequestValidator.js';
 import {authorizeTemplateAccess} from './reportAccessService.js';
 import {inspectReportJob} from './reportExecutionService.js';
 import * as storage from './reportStorageService.js';
 
-function publicTemplate({id, name, manifest}: TemplateMetadata) {
-    return {id, name, manifest, graphs: graphs.filter(graph => manifest.graphs.includes(graph.id))
+function publicTemplate({id, name, originalFilename, manifest}: TemplateMetadata) {
+    return {id, name, originalFilename, manifest, graphs: graphs.filter(graph => manifest.graphs.includes(graph.id))
         .map(({id, label}) => ({id, label}))};
 }
 
@@ -34,14 +34,14 @@ export async function getTemplate(id: string, actor: ReportActor) {
     return publicTemplate(await getRevision(id, actor));
 }
 
-async function persistVersion(buffer: Buffer, createdBy: string | null, signal: AbortSignal) {
+async function persistVersion(buffer: Buffer, originalFilename: string, createdBy: string | null, signal: AbortSignal) {
     const manifest = await inspectReportJob(buffer, signal);
     signal.throwIfAborted();
     const id = randomUUID();
     await repository.reserveUpload(id);
     try {
         const storageKey = await storage.uploadTemplate(id, buffer);
-        const metadata = {id, storageKey, createdBy, manifest, name: config.name, sha256: hashTemplate(buffer),
+        const metadata = {id, storageKey, createdBy, originalFilename, manifest, name: config.name, sha256: hashTemplate(buffer),
             generator: config.generator, contract: config.contract};
         signal.throwIfAborted();
         await repository.insertTemplate(metadata, createdBy === null);
@@ -53,16 +53,16 @@ async function persistVersion(buffer: Buffer, createdBy: string | null, signal: 
     }
 }
 
-export async function uploadTemplate(buffer: Buffer, name: unknown, actor: ReportActor, signal: AbortSignal) {
+export async function uploadTemplate(buffer: Buffer, name: unknown, originalFilename: unknown, actor: ReportActor, signal: AbortSignal) {
     authorizeTemplateAccess(actor);
     validateTemplateUploadMetadata(name);
-    return persistVersion(buffer, actor.id, signal);
+    return persistVersion(buffer, validateTemplateFilename(originalFilename), actor.id, signal);
 }
 
 // CLI only. A missing actor is never accepted by the HTTP upload path.
-export async function seedInitialTemplate(buffer: Buffer) {
+export async function seedInitialTemplate(buffer: Buffer, originalFilename: string) {
     if ((await repository.listTemplates()).length) return;
-    return persistVersion(buffer, null, new AbortController().signal);
+    return persistVersion(buffer, validateTemplateFilename(originalFilename), null, new AbortController().signal);
 }
 
 export async function loadTemplateForGeneration(id: string, actor: ReportActor) {

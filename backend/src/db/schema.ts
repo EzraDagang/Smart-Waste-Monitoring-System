@@ -19,6 +19,7 @@ import type {GenerationMetadata, TemplateManifest} from '../types/report.js';
 export const reportTemplates = pgTable('report_templates', {
     id: uuid('id').primaryKey(),
     name: text('name').notNull(),
+    originalFilename: text('original_filename'),
     storageKey: text('storage_key').unique().notNull(),
     sha256: text('sha256').notNull(),
     manifest: jsonb('manifest').$type<TemplateManifest>().notNull(),

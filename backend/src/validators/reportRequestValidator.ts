@@ -14,6 +14,13 @@ export function validateTemplateUploadMetadata(name: unknown) {
     return name;
 }
 
+export function validateTemplateFilename(filename: unknown): string {
+    if (typeof filename !== 'string' || !/\.docx$/i.test(filename) ||
+        /[\\/\x00-\x1f\x7f]/.test(filename) || Buffer.byteLength(filename, 'utf8') > 1024)
+        throw new ApplicationError('INVALID_TEMPLATE_FILENAME', 'Use a valid .docx filename.', 400);
+    return filename;
+}
+
 export function validateGenerateReportRequest(body: unknown): ReportGenerateInput {
     if (!body || typeof body !== 'object' || Array.isArray(body) ||
         Object.keys(body).some(k => !['templateId', 'year', 'captions'].includes(k)))

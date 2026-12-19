@@ -2,6 +2,7 @@ import type {ReportServices, Template} from '../types/report';
 
 const annualTemplate: Template = {
     id: 'sample-annual', name: 'Annual Report',
+    originalFilename: 'annual-report.docx',
     graphs: [{id: 'monthly-waste', label: 'Monthly waste'}],
 };
 
@@ -11,12 +12,13 @@ export default function createMockReportServices(): ReportServices {
     const originals = new Map<string, File>();
     return {
         async listReportTemplates() {return [current];},
+        async listReportYears() {return [2024, 2023];},
         async getReportTemplate(id) {
             if (current.id !== id) throw new Error('The current Annual Report template has changed. Please try again.');
             return current;
         },
         async uploadReportTemplate(file) {
-            const revision = {...annualTemplate, id: crypto.randomUUID()};
+            const revision = {...annualTemplate, id: crypto.randomUUID(), originalFilename: file.name};
             originals.set(revision.id, file);
             current = revision;
             return revision;

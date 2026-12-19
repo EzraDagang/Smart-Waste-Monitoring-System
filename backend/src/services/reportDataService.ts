@@ -1,10 +1,19 @@
-import {and, eq, gte, gt, lt, sql} from 'drizzle-orm';
+import {and, desc, eq, gte, gt, lt, sql} from 'drizzle-orm';
 import {db} from '../config/databaseConnection.js';
-import {reportConfig} from '../config/reportConfig.js';
+import {currentReportYear, reportConfig} from '../config/reportConfig.js';
 import {wasteSubmissions as w} from '../db/schema.js';
 import type {ReportDataset, ReportFilters, ReportRecord} from '../types/report.js';
 import {ApplicationError} from '../utils/applicationError.js';
 import {aggregateMonthlyMetrics, buildReportTableRows, calculateReportTotals, normalizeReportRecords} from '../utils/reportCalculations.js';
+
+export async function listReportYears(): Promise<number[]> {
+    const year = sql<number>`extract(year from ${w.date})::integer`;
+    const rows = await db.selectDistinct({year}).from(w)
+        .where(and(eq(w.status, 'Approved'), gte(w.date, reportConfig.minYear + '-01-01'),
+            lt(w.date, (currentReportYear() + 1) + '-01-01')))
+        .orderBy(desc(year));
+    return rows.map(row => row.year);
+}
 
 export async function fetchApprovedReportRecords({year}: ReportFilters) {
     return db.transaction(async tx => {

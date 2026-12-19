@@ -19,6 +19,9 @@ has no staff creator. The migration adds Reports to existing admin and super_adm
 permission entries and creates a private report-templates bucket. Restart the backend
 and sign in again to refresh permissions. If the migration was applied separately, the
 same setup command can still import the initial template.
+Setup also applies the filename migration. The download section displays the original
+filename of each new revision. Older staff uploads need to be uploaded again if their
+original filename was never recorded.
 
 Workflow
 --------
@@ -29,7 +32,8 @@ from generation. Upload a .docx of at most 10 MiB.
 The server validates and trial-renders the entire version before promoting it.
 Previous versions stay private. Only the latest default appears in the list.
 The selected template ID pins generation to that revision even if another user uploads.
-Generate Annual Report takes a reporting year from 2000 through the current Malaysian year.
+Generate Annual Report lists years from 2000 through the current Malaysian year
+that contain at least one approved submission, newest first.
 It downloads a Word file. Open it in Word and refresh the entire table of contents and
 page fields if prompted. Check pagination, especially after changing margins or images.
 The existing historical text and any numbers outside the tokens remain as authored.
@@ -42,6 +46,8 @@ repeat in the main body, headers or footers. The reporting year input is still r
 {{month_year}} is the Malaysian month and year when the dataset is read.
 {{food_waste}} is the sum of open-air and anaerobic food waste.
 {{green_waste}}, {{textile_waste}} and {{recyclables}} are yearly category weights.
+{{total_waste_diversion}} is the annual total across all five categories, with the
+same value as {{diversion_total_total}}. It can be used independently of the table.
 Weights are expressed in kilograms with thousands separators and two decimal places.
 Keep any unit labels outside the placeholders.
 

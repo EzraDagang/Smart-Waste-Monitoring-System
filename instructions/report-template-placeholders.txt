@@ -65,6 +65,10 @@ TOTAL TOKENS:
 {{diversion_total_food_waste_open_air}}
 {{diversion_total_total}}
 
+OPTIONAL STANDALONE SCALAR
+{{total_waste_diversion}} holds the same annual grand total (kg) as
+{{diversion_total_total}} and can be inserted in normal text without the monthly table.
+
 EXISTING CONTENT
 Previously single-brace scalar placeholders now use the standardized double-brace syntax above.
 The month-column heading is Month ({{year}}).

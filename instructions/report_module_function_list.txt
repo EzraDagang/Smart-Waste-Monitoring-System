@@ -54,7 +54,8 @@ Location for A01-A09: frontend/src/pages/Reports.tsx
 [x] A04 current-template synchronization: automatically load the default revision on open/upload;
     load its graph and placeholder metadata.
     Calls useReports.loadTemplate().
-[x] A05 handleYearChange(year): update reporting-year input.
+[x] A05 handleYearChange(year): update the reporting-year dropdown selection.
+    Available years come from the approved submissions year list.
 [-] A06 Caption editing removed.
 [x] A07 handleGenerateReport(): validate UI inputs, prevent duplicate submission,
     request generation, save returned DOCX and show success/error feedback.
@@ -79,7 +80,7 @@ Location: frontend/src/components/reports/ReportPlaceholderReference.tsx
 
 Location for A12-A15: frontend/src/hooks/useReports.ts
 [x] A12 useReports(): own template queries/mutations and loading/error states.
-    Calls listReportTemplates() initially; exposes actions below.
+    Calls listReportTemplates() and listReportYears() initially; exposes actions below.
 [x] A13 loadTemplate(id): invoke getReportTemplate(id); set selected metadata.
 [x] A14 uploadTemplate(file, name): invoke uploadReportTemplate(); invalidate
     template list after successful upload.
@@ -98,6 +99,7 @@ B. FRONTEND HTTP AND DOWNLOAD FUNCTIONS (NEW)
 --------------------------------------------
 Location for B01-B04: frontend/src/services/reportService.ts
 [x] B01 listReportTemplates(): GET /reports/templates -> array containing only the current Annual Report revision (or empty before first upload).
+    Includes the original document filename for the download section, when recorded.
 [x] B02 getReportTemplate(id): GET /reports/templates/:templateId -> metadata,
     placeholder manifest and supported graphs (not public storage URL).
 [x] B03 uploadReportTemplate(file, name): multipart POST /reports/templates.
@@ -120,12 +122,15 @@ Location: frontend/src/utils/reportDownload.ts
 Location: frontend/src/services/reportService.ts
 [x] B08 downloadReportTemplate(id): authenticated GET /reports/templates/:templateId/download
     -> original DOCX Blob and server filename. Reuse apiFetchBlob() and B07 for saving.
+[x] B09 listReportYears(): authenticated GET /reports/years -> selectable years
+    containing approved submissions.
 
 C. BACKEND ROUTES, AUTHORIZATION AND CONTROLLERS
 -----------------------------------------------
 Location: backend/src/routes/reportRouter.ts (NEW)
 [x] C01 reportRouter: Express router registration (not a standalone function).
     GET  /templates             -> isStaff -> listTemplates controller
+    GET  /years                 -> isStaff -> listReportYears controller
     GET  /templates/:templateId -> isStaff -> getTemplate controller
     GET  /templates/:templateId/download -> isStaff -> downloadTemplate controller
     POST /templates             -> isStaff -> reportUpload middleware
@@ -181,7 +186,7 @@ Location for D01-D04: backend/src/services/reportTemplateService.ts
     metadata only, excluding internal storage credentials/paths.
 [x] D02 getTemplate(id,actor): validateReportTemplateId(); repository.getTemplate();
     authorizeTemplateAccess(); return usable template metadata/manifest.
-[x] D03 uploadTemplate(file,name,actor): validateTemplateArchive() ->
+[x] D03 uploadTemplate(file,name,originalFilename,actor): validateTemplateArchive() ->
     inspectTemplatePlaceholders() -> validateTemplateManifest() -> hashTemplate()
     -> storage.uploadTemplate() -> repository.insertTemplate(). If metadata insert
     fails, remove uploaded object; record cleanup failure for later retry.
@@ -209,7 +214,7 @@ Location for D06-D08: backend/src/services/reportStorageService.ts
 Location for D09-D11: backend/src/repositories/reportTemplateRepository.ts
 [x] D09 listTemplates(): query the single current Annual Report revision; retained old versions are excluded from the UI list.
 [x] D10 getTemplate(id): fetch one active/usable metadata row or throw 404.
-[x] D11 insertTemplate(metadata): persist ID, name, object key, hash, creator,
+[x] D11 insertTemplate(metadata): persist ID, name, original filename, object key, hash, creator,
     created time, manifest, contract version and pinned generator compatibility. Insert the immutable revision and promote it as the sole default in one transaction; rollback leaves the previous default intact.
 
 Location: backend/src/utils/reportTemplateHash.ts
@@ -256,7 +261,7 @@ Location for E08-E11: backend/src/validators/reportPlaceholderValidator.ts
 
 F. DATA RETRIEVAL AND CALCULATIONS (NEW)
 ---------------------------------------
-Location for F01-F02: backend/src/services/reportDataService.ts
+Location for F01-F02 and F08: backend/src/services/reportDataService.ts
 [x] F01 fetchApprovedReportRecords(filters,context): select allowlisted required
     fields; Approved status; [year-01-01, next-year-01-01) date bounds; stable order;
     page through all results up to explicit report limits. Check errors, resource
@@ -266,6 +271,8 @@ Location for F01-F02: backend/src/services/reportDataService.ts
     normalizeReportRecords() -> aggregateMonthlyMetrics() ->
     calculateReportTotals() -> buildReportTableRows(); return one canonical dataset
     used by scalar fields, tables and every graph.
+[x] F08 listReportYears(): select distinct approved submission years within
+    the supported reporting range, sorted newest first.
 
 Location for F03-F07: backend/src/utils/reportCalculations.ts
 [x] F03 normalizeReportRecords(records): validate numeric values/date formats;

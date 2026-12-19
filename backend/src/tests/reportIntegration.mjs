@@ -61,7 +61,8 @@ async function testReports() {
             food_waste_compost_open_air numeric default 5);
         insert into waste_submissions(date,status) select '2024-01-01','Approved' from generate_series(1,1001);
         insert into waste_submissions(date,status) values ('2024-12-31','Approved'),('2024-02-01','Pending'),
-            ('2024-02-01','Rejected'),('2023-12-31','Approved'),('2025-01-01','Approved');
+            ('2024-02-01','Rejected'),('2023-12-31','Approved'),('2025-01-01','Approved'),
+            ('2022-01-01','Pending'),('2021-01-01','Rejected'),('1999-12-31','Approved'),('9999-01-01','Approved');
     `).simple();
     const setup = () => promisify(execFile)(process.execPath, ['db/seed/setupReports.mjs']);
     await setup();
@@ -73,16 +74,19 @@ async function testReports() {
     const request = (path, init = {}) => fetch(url + path, {...init, headers: {Authorization: 'Bearer test', ...init.headers}});
     assert.equal((await fetch(url + '/templates')).status, 401);
     assert.equal((await request('/templates')).status, 403);
+    assert.equal((await request('/years')).status, 403);
     role = 'admin';
+    assert.deepEqual(await (await request('/years')).json(), [2025, 2024, 2023]);
     const list = async () => (await request('/templates')).json();
     const [first] = await list();
+    assert.equal(first.originalFilename, 'UM Zero Waste Campaign annual report template - updated placeholders.docx');
     const source = await readFile('../UM Zero Waste Campaign annual report template - updated placeholders.docx');
     const download = async id => Buffer.from(await (await request('/templates/' + id + '/download')).arrayBuffer());
     assert((await download(first.id)).equals(source));
     const upload = async bytes => {
         const body = new FormData();
         body.append('name', 'Annual Report');
-        body.append('file', new Blob([bytes]), 'revision.docx');
+        body.append('file', new Blob([bytes]), 'Révision annuelle.docx');
         return request('/templates', {body, method: 'POST'});
     };
     const bad = await upload(Buffer.from('not a Word file'));
@@ -93,10 +97,13 @@ async function testReports() {
     assert.equal(uploaded.status, 201, JSON.stringify(next));
     assert.notEqual(next.id, first.id);
     assert.equal(next.storageKey, undefined);
+    assert.equal(next.originalFilename, 'Révision annuelle.docx');
     assert.equal((await list())[0].id, next.id);
+    assert.equal((await list())[0].originalFilename, next.originalFilename);
     assert((await download(first.id)).equals(source));
     await setup();
     assert.equal((await list())[0].id, next.id);
+    assert.equal((await list())[0].originalFilename, next.originalFilename);
     const generate = () => request('/generate', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({templateId: next.id, year: 2024})});
     const result = await generate();

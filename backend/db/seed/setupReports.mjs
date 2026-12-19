@@ -1,5 +1,7 @@
 import 'dotenv/config';
 import {readFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {basename} from 'node:path';
 import postgres from 'postgres';
 import {seedInitialTemplate} from '../../dist/services/reportTemplateService.js';
 import {inspectReportJob} from '../../dist/services/reportExecutionService.js';
@@ -17,7 +19,9 @@ async function setupReports() {
             const migration = new URL('../migrations/20261219_report_module.sql', import.meta.url);
             await sql.unsafe(await readFile(migration, 'utf8')).simple();
         }
-        const version = await seedInitialTemplate(buffer);
+        const filenameMigration = new URL('../migrations/20261219_report_template_filename.sql', import.meta.url);
+        await sql.unsafe(await readFile(filenameMigration, 'utf8')).simple();
+        const version = await seedInitialTemplate(buffer, basename(fileURLToPath(source)));
         console.log(version ? 'Initial Annual Report template installed.' : 'Existing Annual Report default preserved.');
     } finally {
         await sql.end();

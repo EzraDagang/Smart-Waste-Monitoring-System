@@ -13,6 +13,7 @@ router.use(isStaff, (_req, res, next) => {
     next();
 });
 router.get('/templates', controller.listTemplates);
+router.get('/years', controller.listReportYears);
 router.get('/templates/:templateId', controller.getTemplate);
 router.get('/templates/:templateId/download', controller.downloadTemplate);
 router.post('/templates', reportRequestGuard, reportGenerationGuard,

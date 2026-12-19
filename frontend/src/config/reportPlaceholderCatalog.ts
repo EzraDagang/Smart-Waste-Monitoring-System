@@ -7,6 +7,7 @@ export const scalarPlaceholders = [
     {key: 'green_waste', description: 'Annual green waste composted in open-air piles (kg).'},
     {key: 'textile_waste', description: 'Annual textile waste recycled or reused (kg).'},
     {key: 'recyclables', description: 'Annual recyclable materials collected (kg).'},
+    {key: 'total_waste_diversion', description: 'For normal text. Annual waste diversion grand total across all five categories (kg).'},
 ];
 
 export const graphPlaceholders = [
@@ -34,7 +35,10 @@ export const tablePlaceholders = [
         key: 'diversion_row_' + key, description: 'Monthly row — ' + label + '.',
     })),
     ...diversionColumns.slice(1).map(({key, label}) => ({
-        key: 'diversion_total_' + key, description: 'TOTAL row — ' + label + '.',
+        key: 'diversion_total_' + key,
+        description: key === 'total'
+            ? 'For table only. Annual waste diversion grand total (kg). Use {{total_waste_diversion}} for normal text.'
+            : 'For table only. TOTAL row — ' + label + '.',
     })),
 ];
 

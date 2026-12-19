@@ -2,6 +2,7 @@ import type {Request, RequestHandler, Response} from 'express';
 import {reportConfig} from '../config/reportConfig.js';
 import * as templateService from '../services/reportTemplateService.js';
 import * as reportService from '../services/reportService.js';
+import {listReportYears as fetchReportYears} from '../services/reportDataService.js';
 import type {ReportActor} from '../types/report.js';
 import {ApplicationError} from '../utils/applicationError.js';
 import {validateGenerateReportRequest, validateReportTemplateId} from '../validators/reportRequestValidator.js';
@@ -18,12 +19,16 @@ function attachment(res: Response, file: {buffer: Buffer, filename: string}) {
 export const listTemplates: RequestHandler = async (req, res) => {
     res.json(await templateService.listTemplates(actor(req)));
 };
+export const listReportYears: RequestHandler = async (req, res) => {
+    actor(req);
+    res.json(await fetchReportYears());
+};
 export const getTemplate: RequestHandler = async (req, res) => {
     res.json(await templateService.getTemplate(validateReportTemplateId(req.params.templateId), actor(req)));
 };
 export const uploadTemplate: RequestHandler = async (req, res) => {
-    const {buffer, name} = res.locals.reportUpload;
-    const version = await templateService.uploadTemplate(buffer, name, actor(req), res.locals.reportSignal);
+    const {buffer, name, originalFilename} = res.locals.reportUpload;
+    const version = await templateService.uploadTemplate(buffer, name, originalFilename, actor(req), res.locals.reportSignal);
     res.status(201).json(version);
 };
 export const downloadTemplate: RequestHandler = async (req, res) => {
