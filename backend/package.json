@@ -6,6 +6,7 @@
     "dev": "nodemon",
     "dev:once": "tsx src/server.ts",
     "db:seed": "tsx db/seed/runSeeder.ts",
+    "reports:setup": "npm run build && node db/seed/setupReports.mjs",
     "build": "tsc",
     "start": "node dist/server.js",
     "test": "vitest run src/tests"
@@ -17,16 +18,24 @@
   "description": "",
   "dependencies": {
     "@faker-js/faker": "^10.4.0",
+    "@napi-rs/canvas": "1.2.1",
     "@supabase/supabase-js": "^2.107.0",
+    "@types/busboy": "1.5.5",
     "@types/node-cron": "^3.0.11",
+    "@types/yauzl": "3.4.0",
+    "@xmldom/xmldom": "0.9.12",
+    "busboy": "1.6.0",
     "cors": "^2.8.6",
+    "docx": "9.9.0",
     "dotenv": "^17.4.2",
     "drizzle-orm": "^0.45.4",
     "express": "^5.2.1",
+    "jszip": "3.10.1",
     "node-cron": "^4.2.1",
     "postgres": "^3.4.9",
     "smart-waste-monitoring-system": "file:..",
-    "uuid": "^14.0.3"
+    "uuid": "^14.0.3",
+    "yauzl": "3.4.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",

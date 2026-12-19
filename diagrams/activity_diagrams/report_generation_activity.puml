@@ -1,26 +1,42 @@
 @startuml
-|Authorized User|
+|Staff|
 start
-:Access Report Module;
-:Select Report Template;
-:Set Data Filters (Date Range, Area, etc.);
-
-|System|
-:Retrieve Filtered Waste Data;
-:Map Data to Template Components (Charts, Tables);
-:Compile Report Preview;
-
-|Authorized User|
-:Review Report Preview;
-:Select Export Format (PDF/XLSX);
-:Click Export;
-
-|System|
-:Generate Output File;
-:Save Generated Report Log to Database;
-:Provide Download Link;
-
-|Authorized User|
-:Download File;
+:Open Reports;
+|Backend|
+:Verify staff access;
+:Return the current Annual Report version;
+|Staff|
+if (Update template?) then (yes)
+    :Download the original DOCX;
+    :Edit in Word and upload;
+    |Backend|
+    :Validate package and placeholders;
+    :Trial-render the DOCX in a worker;
+    if (Valid?) then (yes)
+        :Store a new private object;
+        :Save revision and promote in one transaction;
+    else (no)
+        :Return an error and preserve the previous default;
+        stop
+    endif
+    |Staff|
+    :Load the new version;
+endif
+:Choose a reporting year and generate;
+|Backend|
+:Validate request and reserve capacity;
+:Record generation and start worker;
+:Verify template integrity;
+:Read approved records in a consistent snapshot;
+:Build six charts, monthly rows and totals;
+:Patch and validate Word document;
+if (Successful?) then (yes)
+    :Record generation metadata;
+    |Staff|
+    :Download editable DOCX;
+else (no)
+    |Backend|
+    :Record failure and return a safe error;
+endif
 stop
 @enduml

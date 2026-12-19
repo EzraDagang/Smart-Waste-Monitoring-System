@@ -58,14 +58,14 @@ let events: string[];
 type ReadResult = { data: unknown; error?: unknown; count?: number | null };
 function readQuery(result: ReadResult, rejection?: Error) {
     const chain = {
-        select: vi.fn(), eq: vi.fn(), order: vi.fn(), range: vi.fn(),
+        select: vi.fn(), eq: vi.fn(), order: vi.fn(), range: vi.fn(), returns: vi.fn(),
         gt: vi.fn(), lt: vi.fn(), gte: vi.fn(), lte: vi.fn(), ilike: vi.fn(),
         // Error envelopes resolve; transport failures reject. Both paths matter.
         then(resolve: (value: ReadResult) => unknown, reject: (reason: Error) => unknown) {
             return (rejection ? Promise.reject(rejection) : Promise.resolve(result)).then(resolve, reject);
         },
     };
-    for (const method of ['select', 'eq', 'order', 'range', 'gt', 'lt', 'gte', 'lte', 'ilike'] as const) {
+    for (const method of ['select', 'eq', 'order', 'range', 'returns', 'gt', 'lt', 'gte', 'lte', 'ilike'] as const) {
         chain[method].mockReturnValue(chain);
     }
     vi.mocked(supabaseClient.from).mockReturnValue(chain as never);
@@ -713,63 +713,144 @@ describe('DataManagementService', () => {
     describe('getSummaryByYear', () => {
         const yearData = [row, { ...otherRow, date: '2025-01-20' }, { ...row, date: '2025-02-10' }];
 
-        it('TC-57: Fetches approved records inside requested year', async () => {
+        it('fetches approved records in the year, using input columns only and stable pagination', async () => {
             const q = readQuery({ data: yearData });
             await service.getSummaryByYear('2025');
-            expect(supabaseClient.from).toHaveBeenCalledWith('waste_submissions');
-            expect(q.select).toHaveBeenCalledWith('*');
+            expect(q.select).toHaveBeenCalledWith('id,date,wet_waste_mix,dry_waste_landscape,food_waste_compost_open_air,food_waste_anaerobic_digestion,green_waste_compost_open_air,textile_waste_recycled_reused,waste_separated_collected,used_cooking_oil');
             expect(q.eq).toHaveBeenCalledWith('status', 'Approved');
             expect(q.gte).toHaveBeenCalledWith('date', '2025-01-01');
             expect(q.lte).toHaveBeenCalledWith('date', '2025-12-31');
+            expect(q.order).toHaveBeenCalledWith('id', { ascending: true });
+            expect(q.range).toHaveBeenCalledWith(0, 499);
         });
 
-        // Preserve the existing snapshot name and its numeric output.
-        it('TC-59: Correctly sums all metrics per month (snapshot)', async () => {
+        it('derives monthly and annual weights despite inconsistent stored totals', async () => {
             readQuery({ data: yearData });
             const result = await service.getSummaryByYear('2025');
             expect(result).toMatchSnapshot();
-            expect(result[0]).toMatchObject({
-                foodWaste: 30, greenWaste: 22, textileWaste: 4, recyclables: 30,
-                wetWaste: 14, dryWaste: 6, wasteComposted: 24, wasteToLandfill: 8,
-                greenWasteOpenAir: 16, foodWasteAnaerobic: 10, foodWasteOpenAir: 20,
+            expect(result.months[0]).toMatchObject({
+                foodWaste: 30, greenWaste: 16, textileWaste: 4, recyclables: 30,
+                wetWaste: 14, dryWaste: 6, wasteComposted: 80, wasteToLandfill: 20,
+                greenWasteOpenAir: 16, foodWasteAnaerobic: 10, foodWasteOpenAir: 20, totalWeight: 80,
             });
+            expect(result.totals).toEqual({ categories: { foodWaste: 45, greenWaste: 24, textileWaste: 6, recyclables: 45 }, grandTotal: 120 });
         });
 
-        it('TC-58/71: Empty year returns twelve ordered months with zero metrics', async () => {
+        it('returns twelve ordered zero months for an empty year', async () => {
             readQuery({ data: [] });
             const result = await service.getSummaryByYear('2025');
-            expect(result.map(month => month.month)).toEqual([
+            expect(result.months.map(month => month.month)).toEqual([
                 'January', 'February', 'March', 'April', 'May', 'June',
                 'July', 'August', 'September', 'October', 'November', 'December',
             ]);
-            result.forEach((month, index) => {
+            result.months.forEach((month, index) => {
                 expect(month.monthIndex).toBe(index);
                 for (const [key, value] of Object.entries(month)) {
                     if (key !== 'month' && key !== 'monthIndex') expect(value).toBe(0);
                 }
             });
+            expect(result.totals.grandTotal).toBe(0);
         });
 
-        it('TC-60: Parses numeric strings; null, missing and invalid metrics contribute zero', async () => {
-            readQuery({ data: [{ date: '2025-01-15', food_waste_compost_open_air: null,
-                food_waste_anaerobic_digestion: 'invalid', wet_waste_mix: '2.5' }] });
+        it('supports numeric strings and missing input weights without derived columns', async () => {
+            readQuery({ data: [{ date: '2025-01-15', food_waste_compost_open_air: null, wet_waste_mix: '2.5' }] });
             const result = await service.getSummaryByYear('2025');
-            expect(result[0]).toMatchObject({ foodWaste: 0, wetWaste: 2.5, greenWaste: 0 });
+            expect(result.months[0]).toMatchObject({ foodWaste: 0, wetWaste: 2.5, greenWaste: 0, wasteToLandfill: 2.5 });
         });
 
-        it('TC-61/95: Skips invalid dates and aggregates January/December boundaries', async () => {
-            readQuery({ data: [
-                { ...row, date: 'invalid' }, { ...row, date: '2025-01-01' }, { ...row, date: '2025-12-31' },
-            ] });
+        it('rejects malformed input weights', async () => {
+            readQuery({ data: [{ ...row, food_waste_anaerobic_digestion: 'invalid' }] });
+            await expect(service.getSummaryByYear('2025')).rejects.toMatchObject({ statusCode: 400 });
+        });
+
+        it('uses UTC January/December boundaries and skips invalid dates', async () => {
+            readQuery({ data: [{ ...row, date: 'invalid' }, { ...row, date: '2025-01-01' }, { ...row, date: '2025-12-31' }] });
             const result = await service.getSummaryByYear('2025');
-            expect(result[0].foodWaste).toBe(15);
-            expect(result[11].foodWaste).toBe(15);
-            expect(result.slice(1, 11).every(month => month.foodWaste === 0)).toBe(true);
+            expect(result.months[0]!.foodWaste).toBe(15);
+            expect(result.months[11]!.foodWaste).toBe(15);
+            expect(result.months.slice(1, 11).every(month => month.foodWaste === 0)).toBe(true);
         });
 
-        it.each(['envelope', 'rejection'])('TC-62: Propagates Supabase %s errors', async mode => {
-            readQuery({ data: null, error: mode === 'envelope' ? failure : null },
-                mode === 'rejection' ? failure : undefined);
+        it('totals only requested categories, deduplicating selection and excluding oil', async () => {
+            readQuery({ data: [{ ...row, used_cooking_oil: 999 }] });
+            const result = await service.getSummaryByYear('2025', ['textileWaste', 'textileWaste']);
+            expect(result.months[0]!.totalWeight).toBe(2);
+            expect(result.totals).toEqual({ categories: { textileWaste: 2 }, grandTotal: 2 });
+        });
+
+        it('supports public subsets and no enabled categories', async () => {
+            readQuery({ data: [row] });
+            const subset = await service.getSummaryByYear('2025', ['foodWasteOpenAir', 'greenWasteOpenAir']);
+            expect(subset.totals.grandTotal).toBe(18);
+            const empty = await service.getSummaryByYear('2025', []);
+            expect(empty.totals).toEqual({ categories: {}, grandTotal: 0 });
+            expect(empty.months.every(month => month.totalWeight === 0)).toBe(true);
+        });
+
+        it('gives equivalent totals for diversion and treatment breakdowns', async () => {
+            readQuery({ data: [row] });
+            const result = await service.getSummaryByYear('2025', ['foodWasteOpenAir', 'foodWasteAnaerobic', 'greenWasteOpenAir', 'textileWaste', 'recyclables']);
+            expect(result.months[0]!.totalWeight).toBe(40);
+            expect(result.totals.grandTotal).toBe(40);
+        });
+
+        it('reads past the first page and maintains decimal precision', async () => {
+            const q = readQuery({ data: [] });
+            const first = Array.from({ length: 500 }, () => ({ date: '2025-01-01', textile_waste_recycled_reused: '0.01' }));
+            q.then = (resolve, reject) => Promise.resolve(q.range.mock.calls.length === 1 ? { data: first } : { data: [first[0]] }).then(resolve, reject);
+            const result = await service.getSummaryByYear('2025', ['textileWaste']);
+            expect(q.range.mock.calls).toEqual([[0, 499], [500, 999]]);
+            expect(result.totals.grandTotal).toBe(5.01);
+            expect(result.months[0]!.totalWeight).toBe(5.01);
+        });
+
+        it('preloads annual category totals and every tab total in one yearly read', async () => {
+            const q = readQuery({ data: yearData });
+            const result = await service.getSummaryByYear('2025');
+            expect(q.range).toHaveBeenCalledTimes(1);
+            expect(result.categoryTotals).toEqual({ foodWaste: 45, greenWaste: 24, textileWaste: 6, recyclables: 45,
+                greenWasteOpenAir: 24, foodWasteAnaerobic: 15, foodWasteOpenAir: 30 });
+            for (const tab of ['diversion', 'recycled', 'breakdown'] as const) {
+                expect(result.breakdowns[tab].grandTotal).toBe(120);
+                expect(result.breakdowns[tab].monthlyTotals).toEqual([80, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            }
+        });
+
+        it('precomputes public totals excluding hidden categories in each tab', async () => {
+            readQuery({ data: yearData });
+            const result = await service.getSummaryByYear('2025', undefined, {
+                diversion: ['foodWasteOpenAir'], recycled: ['textileWaste', 'recyclables'], breakdown: [],
+            });
+            expect(result.breakdowns.diversion.grandTotal).toBe(30);
+            expect(result.breakdowns.diversion.monthlyTotals[0]).toBe(20);
+            expect(result.breakdowns.recycled.grandTotal).toBe(51);
+            expect(result.breakdowns.breakdown.grandTotal).toBe(0);
+            expect(result.breakdowns.breakdown.monthlyTotals.every(total => total === 0)).toBe(true);
+        });
+
+        it('counts each food waste treatment once when a legacy diversion selection overlaps', async () => {
+            readQuery({ data: yearData });
+            const result = await service.getSummaryByYear('2025', undefined, {
+                diversion: ['foodWaste', 'foodWasteAnaerobic', 'foodWasteOpenAir'],
+            });
+            expect(result.breakdowns.diversion.grandTotal).toBe(45);
+            expect(result.breakdowns.diversion.monthlyTotals[0]).toBe(30);
+        });
+
+        it.each([null, [], 'invalid', { bad: [] }, { diversion: ['unknown'] }, { recycled: null }])(
+            'rejects invalid breakdown groups %j before fetching', async groups => {
+                await expect(service.getSummaryByYear('2025', undefined, groups)).rejects.toMatchObject({ statusCode: 400 });
+                expect(supabaseClient.from).not.toHaveBeenCalled();
+            });
+
+        it('rejects invalid categories and years before fetching', async () => {
+            await expect(service.getSummaryByYear('2025', ['usedCookingOil'])).rejects.toMatchObject({ statusCode: 400 });
+            await expect(service.getSummaryByYear('bad')).rejects.toMatchObject({ statusCode: 400 });
+            expect(supabaseClient.from).not.toHaveBeenCalled();
+        });
+
+        it.each(['envelope', 'rejection'])('propagates Supabase %s errors', async mode => {
+            readQuery({ data: null, error: mode === 'envelope' ? failure : null }, mode === 'rejection' ? failure : undefined);
             await expect(service.getSummaryByYear('2025')).rejects.toBe(failure);
         });
     });

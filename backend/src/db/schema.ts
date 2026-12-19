@@ -1,4 +1,5 @@
 import {
+  integer,
   pgTable,
   pgEnum,
   uuid,
@@ -13,6 +14,39 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+import type {GenerationMetadata, TemplateManifest} from '../types/report.js';
+
+export const reportTemplates = pgTable('report_templates', {
+    id: uuid('id').primaryKey(),
+    name: text('name').notNull(),
+    originalFilename: text('original_filename'),
+    storageKey: text('storage_key').unique().notNull(),
+    sha256: text('sha256').notNull(),
+    manifest: jsonb('manifest').$type<TemplateManifest>().notNull(),
+    contract: integer('contract').notNull(),
+    generator: text('generator').notNull(),
+    createdBy: uuid('created_by'),
+    createdAt: timestamp('created_at', {withTimezone: true}).notNull().defaultNow(),
+});
+export const reportDefault = pgTable('report_default', {
+    singleton: boolean('singleton').primaryKey().default(true),
+    templateId: uuid('template_id').notNull().references(() => reportTemplates.id),
+});
+export const reportPendingUploads = pgTable('report_pending_uploads', {
+    id: uuid('id').primaryKey(),
+    createdAt: timestamp('created_at', {withTimezone: true}).notNull().defaultNow(),
+});
+export const reportGenerations = pgTable('report_generations', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    actorId: uuid('actor_id').notNull(),
+    templateId: uuid('template_id').notNull().references(() => reportTemplates.id),
+    year: integer('year').notNull(),
+    status: text('status').notNull().default('running'),
+    startedAt: timestamp('started_at', {withTimezone: true}).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', {withTimezone: true}),
+    errorCode: text('error_code'),
+    metadata: jsonb('metadata').$type<GenerationMetadata>(),
+});
 
 // Enum types matching the database CHECK constraints and USER-DEFINED types
 export const submissionStatusEnum = pgEnum('Waste Submission Status', ['Approved', 'Rejected', 'Pending']);

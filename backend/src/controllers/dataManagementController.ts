@@ -1,12 +1,26 @@
 import type {NextFunction, Request, Response} from "express";
+import { ApplicationError } from "../utils/applicationError.js";
 import dataManagementServices from "../services/dataManagementService.js";
 
 export const getSummary = async (req: Request, res: Response, next: NextFunction) => {
     const { year } = req.query;
 
     try {
+        const { categories, breakdowns } = req.query;
+        if ((year !== undefined && typeof year !== 'string') ||
+            (categories !== undefined && typeof categories !== 'string') ||
+            (breakdowns !== undefined && typeof breakdowns !== 'string')) {
+            throw new ApplicationError('VALIDATION_ERROR', 'year, categories and breakdowns must be strings', 400);
+        }
+        let breakdownSelection: unknown;
+        if (breakdowns !== undefined) {
+            try { breakdownSelection = JSON.parse(breakdowns as string); }
+            catch { throw new ApplicationError('VALIDATION_ERROR', 'breakdowns must be valid JSON', 400); }
+        }
         const summary = await dataManagementServices.getSummaryByYear(
-            (year as string) || new Date().getFullYear().toString()
+            year || new Date().getFullYear().toString(),
+            categories === undefined ? undefined : categories === '' ? [] : categories.split(','),
+            breakdownSelection
         );
         res.json(summary);
     } catch (error: any) {

@@ -12,6 +12,7 @@ import { SubmissionDetails } from '../pages/SubmissionDetails';
 import { SubmissionView } from '../pages/SubmissionView';
 import { AuditLogs } from '../pages/AuditLogs';
 import { ManageAccounts } from '../pages/ManageAccounts';
+import Reports from '../pages/Reports';
 import Login from '../pages/Login';
 import ForgotPassword from '../pages/ForgotPassword';
 import ResetPassword from '../pages/ResetPassword';
@@ -34,6 +35,8 @@ const AppRoutes = () => {
                 return 'Data Submission';
             case '/approve':
                 return 'Submission Review';
+            case '/reports':
+                return 'Reports';
             case '/data':
                 return 'Data Management';
             case '/kpi':
@@ -106,6 +109,7 @@ const AppRoutes = () => {
                     <Route path="/approve/batch/:batchId" element={<SubmissionDetails />} />
                 </Route>
 
+                <Route element={<ProtectedRoute requiredPermission="Reports" />}><Route path="/reports" element={<Reports />} /></Route>
                 {/* DATA MANAGEMENT ACCESS */}
                 <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.DATA_MANAGEMENT} />}>
                     <Route path="/data" element={<DataManagement />} />

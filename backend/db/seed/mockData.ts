@@ -65,16 +65,16 @@ export const generateWasteDatasetByRange = (startYear: number = 2020, endYear: n
         // Logical mass balances matching your system guidelines
         const wetWaste = parseFloat((Math.random() * 50 + 15).toFixed(2));
         const dryWaste = parseFloat((Math.random() * 20 + 2).toFixed(2));
-        const foodOpenAir = parseFloat((wetWaste * 0.4).toFixed(2));
-        const foodAnaerobic = parseFloat((wetWaste * 0.4).toFixed(2));
-        const greenCompost = parseFloat((dryWaste * 0.6).toFixed(2));
-        const textileRecycled = parseFloat((Math.random() * 4).toFixed(2));
-        const cookingOil = parseFloat((Math.random() * 10).toFixed(2));
-        const aerobic = parseFloat((foodOpenAir + greenCompost).toFixed(2));
+        const foodOpenAir = parseFloat((Math.random() * 45 + 15).toFixed(2));
+        const foodAnaerobic = parseFloat((Math.random() * 36 + 15).toFixed(2));
+        const greenCompost = parseFloat((Math.random() * 47 + 15).toFixed(2));
+        const textileRecycled = parseFloat((Math.random() * 10).toFixed(2));
+        const cookingOil = parseFloat((Math.random() * 4).toFixed(2));
+        const separatedCollected = parseFloat((Math.random() * 20).toFixed(2));
+        const aerobic = foodOpenAir;
         const anaerobic = foodAnaerobic;
-        const totalComposted = parseFloat((aerobic + anaerobic).toFixed(2));
-        const separatedCollected = parseFloat((foodOpenAir + foodAnaerobic + greenCompost + textileRecycled).toFixed(2));
-        const toLandfill = parseFloat(Math.max(0, (wetWaste + dryWaste) - totalComposted).toFixed(2));
+        const totalComposted = parseFloat((foodOpenAir + foodAnaerobic + greenCompost + textileRecycled + separatedCollected).toFixed(2));
+        const toLandfill = parseFloat((wetWaste + dryWaste).toFixed(2));
 
         const timestamp = trackingDate.toISOString().replace('T', ' ').substring(0, 23) + '+00';
 
@@ -97,7 +97,7 @@ export const generateWasteDatasetByRange = (startYear: number = 2020, endYear: n
             waste_to_landfill: toLandfill,
             main_disposal_method: methods[Math.floor(Math.random() * methods.length)] as string,
             main_collection_area: area,
-            data_resource: Math.random() > 0.3 ? 'Manual Entry' : 'Automated',
+            data_resource: Math.random() > 0.3 ? 'Form Submission' : 'Manual Entry',
             status: 'Approved',
             reviewed_by: `Admin_${faker.string.numeric(2)}`,
             submitted_by: `User_${faker.string.numeric(2)}`

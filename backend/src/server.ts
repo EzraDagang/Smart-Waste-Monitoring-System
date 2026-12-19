@@ -13,6 +13,7 @@ import AIRouter from "./routes/AIRouter.js";
 import submissionAnomalyRouter from "./routes/submissionAnomalyRouter.js";
 import kpiRouter from "./routes/kpiRouter.js";
 import collectionRouter from "./routes/collectionRouter.js";
+import reportRouter from "./routes/reportRouter.js";
 import {supabaseClient} from "./config/databaseConnection.js";
 import {requestLogger} from "./middleware/requestLogger.js";
 import {errorHandler} from "./middleware/errorHandler.js";
@@ -42,9 +43,10 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 realtimeService.init()
-app.use(cors());
-app.use(express.json());
+app.use(cors({exposedHeaders: ['Content-Disposition']}));
 app.use(requestLogger)
+app.use('/api/reports', reportRouter);
+app.use(express.json());
 app.use( "/api/submissions/",submissionRouter);
 app.use( "/api/data-management/", dataManagementRouter);
 app.use( "/api/audit/", auditRouter);

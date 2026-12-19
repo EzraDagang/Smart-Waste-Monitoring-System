@@ -2,14 +2,10 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { getConfig, updateConfig } from '../services/configService';
 import { useNotification } from '../context/NotificationContext';
+import { normalizePublicDashboardCategories, wasteDiversionCategories } from '../utils/dashboardSummary';
 
 const CATEGORIES = {
-    diversion: [
-        { key: 'foodWaste', label: 'Food Waste' },
-        { key: 'greenWaste', label: 'Green Waste' },
-        { key: 'textileWaste', label: 'Textile Waste' },
-        { key: 'recyclables', label: 'Recyclable Materials' }
-    ],
+    diversion: wasteDiversionCategories,
     recycled: [
         { key: 'recyclables', label: 'Material Separated & Collected' },
         { key: 'textileWaste', label: 'Textile Waste Recycled/Reused' },
@@ -74,8 +70,9 @@ const PublicTransparency: React.FC = () => {
             try {
                 const data = await getConfig('public_transparency_config');
                 if (data) {
-                    setConfig(data);
-                    setSavedConfig(data);
+                    const normalizedConfig = { ...data, enabled_categories: normalizePublicDashboardCategories(data.enabled_categories) };
+                    setConfig(normalizedConfig);
+                    setSavedConfig(normalizedConfig);
                 }
             } catch (error) {
                 console.error('Failed to fetch config:', error);

@@ -1,58 +1,53 @@
 @startuml
 !theme plain
 autonumber
-skinparam {
-    BackgroundColor White
-    ArrowColor Black
-    BorderColor Black
-    ParticipantPadding 20
-}
+actor Staff
+participant Reports
+participant "Report API" as API
+database PostgreSQL as DB
+participant "Private Storage" as Storage
+participant Worker
 
-actor "Authorized User" as User
-participant "Frontend" as Frontend
-participant "ReportService" as ReportService
-participant "DataManagement\nServices" as DataService
-database "Supabase DB" as DB
-participant "File Storage\n(Supabase Storage)" as Storage
-
-User -> Frontend: Selects Template & Filters, clicks "Export Report"
-activate Frontend
-
-Frontend -> ReportService: POST /api/reports/generate\n{ template_id, filters, format }
-activate ReportService
-
-par Fetch Data and Template Concurrently
-    ReportService -> DB: Fetch ReportTemplate config
-    activate DB
-    DB --> ReportService: Return Template Layout JSON
-    deactivate DB
-else
-    ReportService -> DataService: Fetch data based on filters
-    activate DataService
-    DataService -> DB: Query 'waste_submissions'
-    activate DB
-    DB --> DataService: Return matching records
-    deactivate DB
-    DataService --> ReportService: Return filtered data
-    deactivate DataService
+Staff -> Reports: Open Reports
+Reports -> API: List current template and load metadata
+API -> DB: Get default revision
+DB --> API: Version and manifest
+API --> Reports: Staff-visible metadata
+opt Download and update template
+    Reports -> API: Request original DOCX
+    API -> Storage: Read immutable version
+    API --> Reports: Integrity-checked DOCX
+    Staff -> Reports: Upload revised template
+    Reports -> API: Multipart file and name
+    API -> Worker: Validate and trial-render
+    Worker --> API: Manifest or validation error
+    opt Valid template
+        API -> DB: Reserve upload
+        API -> Storage: Write new private object
+        API -> DB: Insert version and promote atomically
+        alt Promotion succeeds
+            API --> Reports: New version metadata
+        else Promotion fails
+            API -> Storage: Remove uncommitted object
+            API --> Reports: Safe error
+        end
+    end
 end
-
-ReportService -> ReportService: Map data to Template components\n(Charts, Tables)
-ReportService -> ReportService: Compile & Generate File (PDF/XLSX buffer)
-
-ReportService -> Storage: Upload generated file
-activate Storage
-Storage --> ReportService: Return secure file_url
-deactivate Storage
-
-ReportService -> DB: Insert GeneratedReport log\n{ template_id, url, format }
-activate DB
-DB --> ReportService: Success
-deactivate DB
-
-ReportService --> Frontend: Return GeneratedReport { file_url }
-deactivate ReportService
-
-Frontend --> User: Trigger browser file download
-deactivate Frontend
+Staff -> Reports: Choose year
+Reports -> API: Generate with version ID and year
+API -> DB: Start generation record
+API -> Worker: Run bounded job
+Worker -> Storage: Retrieve and verify original
+Worker -> DB: Page through approved submissions
+Worker -> Worker: Aggregate, render, patch and validate
+alt Success
+    Worker --> API: DOCX and metadata
+    API -> DB: Record success
+    API --> Reports: DOCX attachment
+    Reports --> Staff: Save Word document
+else Failure, cancellation or timeout
+    API -> Worker: Terminate
+    API -> DB: Record failure
+    API --> Reports: Safe error if connected
+end
 @enduml
