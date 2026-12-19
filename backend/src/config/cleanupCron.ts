@@ -3,6 +3,7 @@ import { supabaseClient, db } from './databaseConnection.js';
 import { sql, lt, inArray } from 'drizzle-orm';
 import { auditLogs, wasteSubmissionsRecovery } from '../db/schema.js';
 import { LogLevels, logService } from '../utils/logger.js';
+import {reconcileReportArtifacts} from '../services/reportMaintenanceService.js';
 
 export const setupCleanupCron = () => {
     // Schedule to run every day at midnight
@@ -12,6 +13,8 @@ export const setupCleanupCron = () => {
         const thirtyDaysAgo = new Date();
         thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
+        void reconcileReportArtifacts().catch(() =>
+            logService('cleanup-cron', 'reconcileReportArtifacts', LogLevels.ERROR, 'Report cleanup failed.'));
         await cleanupRecords(thirtyDaysAgo);
         await cleanupColumn(thirtyDaysAgo)
 

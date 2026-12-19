@@ -3,13 +3,12 @@ import {useEffect, useRef, useState} from 'react';
 
 import type {ReportsState} from '../types/report';
 import useReports from '../hooks/useReports';
-import createMockReportServices from '../services/mockReportService';
 import {saveReportDownload} from '../utils/reportDownload';
 import ReportTemplateUpload from '../components/reports/ReportTemplateUpload';
-import GraphCaptionEditor from '../components/reports/GraphCaptionEditor';
+import ReportPlaceholderReference from '../components/reports/ReportPlaceholderReference';
 
-// Temporary UI limits for mock reports.
-const limits = {maxTemplateBytes: 10 * 1024 * 1024, maxCaptionLength: 500, minYear: 2000, maxYear: new Date().getFullYear()};
+const limits = {maxTemplateBytes: 10 * 1024 * 1024, minYear: 2000,
+    maxYear: Number(new Intl.DateTimeFormat('en', {timeZone: 'Asia/Kuala_Lumpur', year: 'numeric'}).format())};
 type Template = Awaited<ReturnType<ReportsState['loadTemplate']>>;
 type Limits = typeof limits;
 // A09: convenience checks only; the backend must inspect the actual archive.
@@ -24,7 +23,7 @@ function validateTemplateFileClientSide(file: File | null, maxBytes: number): st
 
 // A08: the backend must independently repeat these checks.
 function validateReportForm(
-    values: { templateId: string; year: string; captions: Record<string, string> },
+    values: { templateId: string; year: string },
     template: Template | null,
     limits: Limits,
 ): string[] {
@@ -37,20 +36,12 @@ function validateReportForm(
         errors.push(`Enter a reporting year from ${limits.minYear} to ${limits.maxYear}.`);
     }
 
-    const supported = new Set(template?.graphs?.map(graph => graph.id) ?? []);
-
-    for (const [id, caption] of Object.entries(values.captions)) {
-        if (!supported.has(id)) errors.push(`Unsupported graph caption: ${id}.`);
-        if (caption.length > limits.maxCaptionLength) errors.push(`Caption for ${id} exceeds ${limits.maxCaptionLength} characters.`);
-    }
     return errors;
 }
 
-// A01: mock data only until real report services are implemented.
 export default function Reports() {
     const [activeTab, setActiveTab] = useState<'generate' | 'update'>('generate');
-    const [reportServices] = useState(createMockReportServices);
-    const reports = useReports(reportServices);
+    const reports = useReports();
     const [file, setFile] = useState<File | null>(null);
 
     const [uploadError, setUploadError] = useState('');
@@ -60,8 +51,6 @@ export default function Reports() {
     const template = loaded.id === templateId ? loaded.template : null;
     const loadingTemplate = Boolean(templateId && loaded.id !== templateId);
     const [year, setYear] = useState('');
-    const [captionInput, setCaptionInput] = useState<{id: string; values: Record<string, string>}>({id: '', values: {}});
-    const captions = captionInput.id === templateId ? captionInput.values : {};
     const [errors, setErrors] = useState<string[]>([]);
     const [success, setSuccess] = useState('');
     const [generating, setGenerating] = useState(false);
@@ -136,25 +125,17 @@ export default function Reports() {
         setSuccess('');
     }
 
-    // A06
-    function handleCaptionChange(graphId: string, text: string) {
-        if (!template?.graphs?.some(graph => graph.id === graphId)) return;
-        setCaptionInput({id: templateId, values: {...captions, [graphId]: text}});
-        setErrors([]);
-        setSuccess('');
-    }
-
     // A07: a ref also prevents duplicate calls before React rerenders.
     async function handleGenerateReport() {
         if (generationLock.current || uploadLock.current || downloadLock.current || loadingTemplate) return;
-        const validation = validateReportForm({templateId, year, captions}, template, limits);
+        const validation = validateReportForm({templateId, year}, template, limits);
         setErrors(validation);
         setSuccess('');
         if (validation.length) return;
         generationLock.current = true;
         setGenerating(true);
         try {
-            const result = await reports.generateReport({templateId, year: Number(year), captions: {...captions}});
+            const result = await reports.generateReport({templateId, year: Number(year)});
             saveReportDownload(result.blob, result.filename);
             setSuccess('Report generated. Download requested.');
         } catch (error) {
@@ -167,8 +148,7 @@ export default function Reports() {
 
     return (
         <div className="reports-page">
-        <p className="reports-mock-notice" role="note">Mock mode — one Annual Report template. Uploaded revisions become the default in this session; reload restores the sample. Report generation is not connected.</p>
-            <p className="reports-description">Download the current Annual Report template, upload a revised version, or enter a reporting year and graph captions.</p>
+            <p className="reports-description">Generate an Annual Report from approved submissions or update the Word template.</p>
 
             <div className="reports-tabs" role="tablist" aria-label="Report actions">
                 {([
@@ -193,6 +173,9 @@ export default function Reports() {
             </div>
 
             {reports.error && <p className="reports-feedback reports-error" role="alert">{reports.error}</p>}
+            {!reports.isLoading && !reports.error && !templateId &&
+                <p role="status">Upload the first Annual Report template in the Download/Update tab to enable generation.</p>}
+            {loaded.id === templateId && loaded.error && <p className="reports-feedback reports-error" role="alert">{loaded.error}</p>}
             <div id="reports-panel-generate" role="tabpanel" aria-labelledby="reports-tab-generate"
                 hidden={activeTab !== 'generate'}>
             <form className="dashboard-card reports-generation" onSubmit={event => {
@@ -202,7 +185,6 @@ export default function Reports() {
                 <fieldset disabled={generating} className="reports-fields">
                     <legend className="reports-section-title">Generate Annual Report</legend>
 
-                    {loaded.id === templateId && loaded.error && <p className="reports-feedback reports-error" role="alert">{loaded.error}</p>}
                     {reports.isLoading && <p role="status">Loading templates…</p>}
                     {loadingTemplate && <p role="status">Loading template fields…</p>}
                     <label className="form-group reports-field">Reporting year
@@ -210,9 +192,6 @@ export default function Reports() {
                                max={limits.maxYear}
                                step="1" value={year} onChange={event => handleYearChange(event.target.value)}/>
                     </label>
-                    <GraphCaptionEditor graphs={template?.graphs ?? []} captions={captions}
-                                        maxLength={limits.maxCaptionLength} disabled={loadingTemplate || generating}
-                                        onCaptionChange={handleCaptionChange}/>
                     <button className="btn-action btn-approve reports-primary" type="submit"
                             disabled={reports.isLoading || loadingTemplate || uploading || reports.isDownloadingTemplate || !template}>
                         {generating ? 'Generating…' : 'Generate and download DOCX'}
@@ -233,6 +212,7 @@ export default function Reports() {
                     </div>
                 <ReportTemplateUpload file={file} error={uploadError} pending={uploading || generating || reports.isDownloadingTemplate}
                     onFileChange={handleTemplateFileChange} onUpload={handleUploadTemplate}/>
+                <ReportPlaceholderReference/>
             </div>
             {errors.length > 0 && <ul className="reports-feedback reports-error" role="alert">{errors.map(error => <li key={error}>{error}</li>)}</ul>}
             {success && <p className="reports-feedback reports-success" role="status">{success}</p>}

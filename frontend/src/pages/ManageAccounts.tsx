@@ -14,8 +14,8 @@ export const ManageAccounts: React.FC = () => {
     // Data State
     const [accounts, setAccounts] = useState<any[]>([]);
     const [rolesData, setRolesData] = useState<any[]>([
-        { name: 'Super Admin', value: 'super_admin', permissions: ['Dashboard', 'Data Submission', 'Submission Review', 'Data Management', 'Audit Logs', 'Public Transparency', 'Accounts & Roles'] },
-        { name: 'Admin', value: 'admin', permissions: ['Dashboard', 'Submission Review', 'Data Management', 'Audit Logs', 'Public Transparency'] },
+        { name: 'Super Admin', value: 'super_admin', permissions: ['Dashboard', 'Data Submission', 'Submission Review', 'Data Management', 'Audit Logs', 'Public Transparency', 'Accounts & Roles', 'Reports'] },
+        { name: 'Admin', value: 'admin', permissions: ['Dashboard', 'Submission Review', 'Data Management', 'Audit Logs', 'Public Transparency', 'Reports'] },
         { name: 'PTJ', value: 'ptj', permissions: ['Data Submission'] }
     ]);
 
@@ -36,6 +36,7 @@ export const ManageAccounts: React.FC = () => {
     // Available permissions to choose from
     const availablePermissions = [
         'Dashboard',
+        'Reports',
         'Data Submission',
         'Submission Review',
         'Data Management',

@@ -3,7 +3,7 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import type {GenerateInput, ReportServices, Template} from '../types/report';
 import {reportServices} from '../services/reportService';
 
-// A12: default to HTTP services; the mock page supplies its own adapter.
+// A12: use the authenticated HTTP services by default.
 export default function useReports(services: ReportServices = reportServices) {
     const queryClient = useQueryClient();
     const instanceId = useId();

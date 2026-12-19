@@ -64,9 +64,10 @@ export const isStaff = async (req: Request, res: Response, next: NextFunction): 
             return;
         }
 
-        (req as any).user = user;
+        req.user = user;
+        req.staffRole = data.role;
         next();
-    } catch (error: any) {
-        res.status(500).json({ error: error.message });
+    } catch {
+        res.status(500).json({ error: 'Staff authentication unavailable.' });
     }
 };

@@ -1,10 +1,9 @@
 type Graph = { id: string; label: string };
 export type Template = {
     id: string; name: string; graphs: readonly Graph[];
-    // Opaque until the backend placeholder catalogue is implemented.
     manifest?: Readonly<Record<string, unknown>>;
 };
-export type GenerateInput = { templateId: string; year: number; captions: Record<string, string> };
+export type GenerateInput = { templateId: string; year: number };
 export type Download = { blob: Blob; filename: string };
 export type UploadProps = {
     file: File | null; error: string; pending: boolean;

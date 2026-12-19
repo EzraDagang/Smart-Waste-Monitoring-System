@@ -151,6 +151,80 @@
 .reports-success { background: var(--accent-bg); color: var(--text); border: 1px solid var(--accent-border); }
 .reports-page ul.reports-feedback { padding-left: 2.25rem; }
 
+.reports-placeholder-reference p {
+    font-size: .875rem;
+    line-height: 1.6;
+    margin: .75rem 0;
+}
+
+.reports-placeholder-reference details {
+    border-top: 1px solid var(--border);
+    padding: 1rem 0;
+}
+
+.reports-placeholder-reference summary {
+    cursor: pointer;
+    color: var(--text-h);
+    font-weight: 600;
+}
+
+.reports-placeholder-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    gap: .75rem;
+    list-style: none;
+    padding: 0;
+    margin: 1rem 0 0;
+}
+
+.reports-placeholder-list li {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: .75rem;
+    border: 1px solid var(--border);
+    border-radius: .5rem;
+    padding: .75rem;
+}
+
+.reports-placeholder-list li > div { min-width: 0; }
+.reports-placeholder-list code {
+    display: block;
+    overflow-wrap: anywhere;
+    font-size: .8125rem;
+    color: var(--text-h);
+}
+.reports-placeholder-list p { margin: .375rem 0 0; }
+
+.reports-copy-button {
+    flex-shrink: 0;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: .375rem;
+    color: var(--text);
+    cursor: pointer;
+    font: inherit;
+    font-size: .8125rem;
+    padding: .375rem .625rem;
+}
+.reports-copy-button:hover { background: var(--social-bg); }
+.reports-copy-feedback:empty { margin: 0; }
+.reports-copy-feedback { color: var(--text-h); }
+.reports-sample-table-scroll { overflow-x: auto; margin: 1rem 0; }
+.reports-sample-table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: .8125rem;
+}
+.reports-sample-table th, .reports-sample-table td {
+    border: 1px solid var(--border);
+    text-align: left;
+    padding: .625rem;
+    min-width: 130px;
+    overflow-wrap: anywhere;
+}
+.reports-sample-table th { background: var(--social-bg); }
+
 @media (max-width: 640px) {
     .reports-page .dashboard-card { padding: 1rem; }
     .reports-page .reports-primary { width: 100%; }

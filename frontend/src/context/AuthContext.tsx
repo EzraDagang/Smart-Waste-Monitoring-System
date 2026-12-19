@@ -61,8 +61,8 @@ export const AuthProvider= ({children} : AuthProviderProps) => {
 
             // Fallbacks if config fails
             const fallbacks: Record<string, string[]> = {
-                'super_admin': ['Dashboard', 'Data Submission', 'Submission Review', 'Data Management', 'Audit Logs', 'Public Transparency', 'Accounts & Roles'],
-                'admin': ['Dashboard', 'Submission Review', 'Data Management', 'Audit Logs', 'Public Transparency'],
+                'super_admin': ['Dashboard', 'Data Submission', 'Submission Review', 'Data Management', 'Audit Logs', 'Public Transparency', 'Accounts & Roles', 'Reports'],
+                'admin': ['Dashboard', 'Submission Review', 'Data Management', 'Audit Logs', 'Public Transparency', 'Reports'],
                 'ptj': ['Data Submission']
             };
             return fallbacks[roleValue] || [];
@@ -73,10 +73,6 @@ export const AuthProvider= ({children} : AuthProviderProps) => {
             let perms: string[] = [];
             if (userRole) {
                 perms = await fetchPermissions(userRole);
-                // Local access for the mock Reports UI until remote permissions are configured.
-                if (['admin', 'super_admin'].includes(userRole)) {
-                    perms = [...new Set([...perms, 'Reports'])];
-                }
             }
 
             // ✅ All states update at the exact same moment once all async fetches complete

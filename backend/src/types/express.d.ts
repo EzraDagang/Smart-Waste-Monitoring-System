@@ -4,6 +4,7 @@ declare global {
     namespace Express {
         interface Request {
             user?: User;
+            staffRole?: 'admin' | 'super_admin';
         }
     }
 }
