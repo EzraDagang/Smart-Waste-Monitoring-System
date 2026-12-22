@@ -3,8 +3,10 @@ import cron from 'node-cron';
 import { db, supabaseClient } from '../../config/databaseConnection.js';
 import { LogLevels, logService } from '../../utils/logger.js';
 import { setupCleanupCron } from '../../config/cleanupCron.js';
+import { reconcileReportArtifacts } from '../../services/reportMaintenanceService.js';
 
 vi.mock('node-cron', () => ({ default: { schedule: vi.fn() } }));
+vi.mock('../../services/reportMaintenanceService.js', () => ({ reconcileReportArtifacts: vi.fn() }));
 vi.mock('../../config/databaseConnection.js', () => ({
     db: { transaction: vi.fn() },
     supabaseClient: { from: vi.fn() },
@@ -42,6 +44,7 @@ describe('setupCleanupCron', () => {
         await runScheduledCleanup();
 
         expect(from).toHaveBeenCalledWith('waste_columns');
+        expect(reconcileReportArtifacts).toHaveBeenCalledOnce();
         expect(log).toHaveBeenCalledWith(
             'cleanup-cron', 'cleanupRecords', LogLevels.ERROR,
             'Failed to clean up recovery records',

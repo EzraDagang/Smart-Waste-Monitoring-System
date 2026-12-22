@@ -1,3 +1,4 @@
+import type { DashboardBreakdownSelection, DashboardCategoryKey, DashboardSummary } from '../types/dashboardSummary';
 import { apiFetch } from "./apiFetch.ts";
 import type { ColumnType } from "../types/FieldConfig.ts";
 import type {Filter} from "../types/Filter.ts";
@@ -12,8 +13,11 @@ export const getAllData = async (page?: number, pageSize?: number, filters?: Fil
     return apiFetch(`/data-management/${query}`);
 };
 
-export const getSummaryByYear = async (year: string) => {
-    return apiFetch(`/data-management/summary?year=${year}`);
+export const getSummaryByYear = async (year: string, categories?: DashboardCategoryKey[], breakdowns?: DashboardBreakdownSelection): Promise<DashboardSummary> => {
+    const params = new URLSearchParams({ year });
+    if (categories !== undefined) params.set('categories', categories.join(','));
+    if (breakdowns !== undefined) params.set('breakdowns', JSON.stringify(breakdowns));
+    return apiFetch(`/data-management/summary?${params}`);
 };
 
 export const addData = async (data: any) => {

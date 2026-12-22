@@ -1,0 +1,62 @@
+Question
+Greetings Dr. @Dr , apologies for the after hours message, feel free to reply whenever it is convenient.
+
+I would like to kindly seek clarification regarding the weight calculations for the following waste categories based on the excel sheet that you shared previously.
+
+Based on my understanding of the Excel sheet and the UMZWC report, the values for items 1–8 are recorded directly without any calculations, while the values for items 9–13 are derived as follows:
+
+1. WET_WASTE_MIX
+2. DRY_WASTE_LANDSCAPE
+3. FOOD_WASTE_COMPOST_OPEN AIR PILES
+4. FOOD_WASTE_DIGESTED_ANAEROBIC_DIGESTION
+5. GREEN_WASTE_COMPOST_OPEN_AIR_PILES
+6. TEXTILE_WASTE_RECYCLED/REUSED
+7. USED_COOKING_OIL
+8. WASTE/MATERIAL_SEPARATED & COLLECTED
+
+9. AEROBIC_COMPOSTING (KG) = FOOD_WASTE_COMPOST_OPEN AIR PILES
+10. ANAEROBIC_COMPOSTING (KG) = FOOD_WASTE_DIGESTED_ANAEROBIC_DIGESTION
+
+11. WASTE_SENT_TO_LANDFILL (KG) = sum of
+- WET_WASTE_MIX
+- DRY_WASTE_LANDSCAPE
+
+12. WASTE_COMPOSTED/RECYCLED (KG) = sum of
+- FOOD_WASTE_COMPOST_OPEN AIR PILES
+- GREEN_WASTE_COMPOST_OPEN_AIR_PILES
+- TEXTILE_WASTE_RECYCLED/REUSED
+- FOOD_WASTE_DIGESTED_ANAEROBIC_DIGESTION
+- WASTE/MATERIAL_SEPARATED & COLLECTED
+
+13. YEARLY_TOTAL_BY_COMPOSTING & RECYCLING = sum of all monthly (WASTE_COMPOSTED/RECYCLED) for respective year
+
+May I confirm whether my understanding is correct?
+
+
+Answer
+All correct
+
+Question:
+I would also like to seek clarification on the following points to ensure that our weight calculations are accurate and to avoid double counting:
+
+1. *Wet Waste and Dry Landscape Waste:* Are the values recorded under WET_WASTE_MIX and DRY_WASTE_LANDSCAPE exclusively for waste sent to the landfill? Do these values exclude waste that is sent for composting or recycling?
+
+2. *Waste/Material Separated & Collected:* Does WASTE/MATERIAL_SEPARATED & COLLECTED exclude the waste recorded under the following categories, or is there an overlap?
+   - FOOD_WASTE_COMPOST_OPEN AIR PILES
+   - FOOD_WASTE_DIGESTED_ANAEROBIC_DIGESTION
+   - GREEN_WASTE_COMPOST_OPEN_AIR_PILES
+   - TEXTILE_WASTE_RECYCLED/REUSED
+
+3. *Used Cooking Oil:* Is the exclusion of USED_COOKING_OIL from the WASTE_COMPOSTED/RECYCLED (KG) calculation intentional? Should its weight be included when calculating the overall total waste weight on our system's dashboard?
+
+4. *Aerobic Composting:* Should AEROBIC_COMPOSTING (KG) consist only of FOOD_WASTE_COMPOST_OPEN AIR PILES, or should it also include GREEN_WASTE_COMPOST_OPEN_AIR_PILES?
+
+Thank you for your time and clarification, Dr 😁
+
+
+
+Answer:
+1. Yes, they exclude waste sent for composting and recycling
+2. Yes, they exclude those categories and should not overlap. This is because WASTE/MATERIAL_SEPARATED & COLLECTED refers to boxes, plastic, paper etc (i.e. non-food/non-green things)
+3. Used cooking oil is separate because it is not counted as waste for UMZWC purposes. For total waste, omit cooking oil and focus on the clearly defined "waste"
+4. Keep aerobic composting only for FOOD_WASTE_COMPOST, the reason being that GREEN_WASTE_COMPOST uses different (and longer) composting process compared to food waste

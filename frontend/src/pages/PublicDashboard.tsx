@@ -1,3 +1,5 @@
+import { normalizePublicDashboardCategories, selectDashboardSummary, wasteDiversionCategories } from '../utils/dashboardSummary';
+import type { DashboardBreakdownSelection, DashboardCategoryKey, DashboardSummary } from '../types/dashboardSummary';
 import React, { useMemo, useEffect, useState, useRef } from 'react';
 import '../styles/App.css';
 import { getSummaryByYear } from '../services/dataManagementService.ts';
@@ -12,13 +14,8 @@ import { useNotification } from '../context/NotificationContext';
 type MainTab = 'diversion' | 'recycled' | 'breakdown';
 type SubTab = 'table' | 'graph';
 
-const CATEGORIES_DATA = {
-    diversion: [
-        { key: 'foodWaste', label: 'Food Waste' },
-        { key: 'greenWaste', label: 'Green Waste' },
-        { key: 'textileWaste', label: 'Textile Waste' },
-        { key: 'recyclables', label: 'Recyclable Materials' }
-    ],
+const CATEGORIES_DATA: Record<MainTab, { key: DashboardCategoryKey; label: string }[]> = {
+    diversion: wasteDiversionCategories,
     recycled: [
         { key: 'recyclables', label: 'Material Separated & Collected' },
         { key: 'textileWaste', label: 'Textile Waste Recycled/Reused' },
@@ -38,7 +35,7 @@ const CATEGORIES_DATA = {
 const PublicDashboard: React.FC = () => {
     const { showToast } = useNotification();
     const [config, setConfig] = useState<any>(null);
-    const [summaryData, setSummaryData] = useState<any[]>([]);
+    const [summary, setSummary] = useState<DashboardSummary | null>(null);
     const [selectedYear, setSelectedYear] = useState<string>(new Date().getFullYear().toString());
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -57,7 +54,7 @@ const PublicDashboard: React.FC = () => {
                 if (!data || !data.is_published) {
                     setError('This dashboard is not publicly available.');
                 } else {
-                    setConfig(data);
+                    setConfig({ ...data, enabled_categories: normalizePublicDashboardCategories(data.enabled_categories) });
                     // Set initial active tab based on what's enabled
                     if (data.enabled_tabs.length > 0) {
                         setActiveMainTab(data.enabled_tabs[0]);
@@ -75,18 +72,6 @@ const PublicDashboard: React.FC = () => {
         fetchConfig();
     }, []);
 
-    useEffect(() => {
-        if (!config) return;
-        setLoading(true);
-        getSummaryByYear(selectedYear).then(summary => {
-            setSummaryData(summary);
-            setLoading(false);
-        }).catch(err => {
-            console.error("Failed to fetch dashboard data:", err);
-            setLoading(false);
-        });
-    }, [selectedYear, config]);
-
     const categories = useMemo(() => {
         if (!config) return [];
         const allCats = CATEGORIES_DATA[activeMainTab] || [];
@@ -94,9 +79,26 @@ const PublicDashboard: React.FC = () => {
         return allCats.filter(c => enabledForTab.includes(c.key));
     }, [activeMainTab, config]);
 
+    const visibleCategories = categories.filter(c => selectedCategory === 'all' || c.key === selectedCategory);
+    const view = selectDashboardSummary(summary, activeMainTab, selectedCategory);
+    const summaryData = view.months;
+    // All enabled tab selections are sent together, independently of the active view.
+    const breakdownQuery = useMemo(() => {
+        if (!config) return null;
+        return JSON.stringify(Object.fromEntries(Object.entries(CATEGORIES_DATA).map(([tab, choices]) => [tab,
+            choices.filter(c => (config.enabled_categories[tab] || []).includes(c.key)).map(c => c.key),
+        ])));
+    }, [config]);
     useEffect(() => {
-        setSelectedCategory('all');
-    }, [activeMainTab]);
+        if (breakdownQuery === null) return;
+        let cancelled = false;
+        setLoading(true);
+        getSummaryByYear(selectedYear, undefined, JSON.parse(breakdownQuery) as DashboardBreakdownSelection)
+            .then(result => { if (!cancelled) setSummary(result); })
+            .catch(err => { if (!cancelled) { setSummary(null); setError(err.message || 'Failed to load dashboard data.'); } })
+            .finally(() => { if (!cancelled) setLoading(false); });
+        return () => { cancelled = true; };
+    }, [selectedYear, breakdownQuery]);
 
     const years = useMemo(() => {
         if (!config) return [];
@@ -156,12 +158,9 @@ const PublicDashboard: React.FC = () => {
 
     const renderTable = () => {
         const title = `${getActiveTitle()} - ${selectedYear}`;
-        const columnKeys = categories.map(c => c.key);
-        const totals = columnKeys.reduce((acc, key) => {
-            acc[key] = summaryData.reduce((sum, row) => sum + (row[key] || 0), 0);
-            return acc;
-        }, {} as Record<string, number>);
-        const grandTotal = Object.values(totals).reduce((sum, val) => sum + val, 0);
+        const columnKeys = visibleCategories.map(c => c.key);
+        const totals = view.categories;
+        const grandTotal = view.grandTotal;
 
         return (
             <>
@@ -169,7 +168,7 @@ const PublicDashboard: React.FC = () => {
                     <thead>
                         <tr style={{ textAlign: 'left', borderBottom: '2px solid var(--border)' }}>
                             <th style={{ padding: '0.6rem', fontSize: '0.9rem' }}>Month ({selectedYear})</th>
-                            {categories.map((cat, i) => (
+                            {visibleCategories.map((cat, i) => (
                                 <th key={i} style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{cat.label} (kg)</th>
                             ))}
                             <th style={{ padding: '0.6rem', fontWeight: 700, fontSize: '0.9rem' }}>Total (kg)</th>
@@ -177,15 +176,15 @@ const PublicDashboard: React.FC = () => {
                     </thead>
                     <tbody>
                         {summaryData.map((row, idx) => {
-                            const rowTotal = columnKeys.reduce((sum, key) => sum + (row[key] || 0), 0);
+                            const rowTotal = row.totalWeight;
                             return (
                                 <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
                                     <td style={{ padding: '0.6rem', fontWeight: 600, fontSize: '0.9rem' }}>{row.month}</td>
                                     {columnKeys.map(key => (
-                                        <td key={key} style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row[key].toFixed(1)}</td>
+                                        <td key={key} style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row[key].toFixed(2)}</td>
                                     ))}
                                     <td style={{ padding: '0.6rem', fontWeight: 700, color: 'var(--sidebar-primary)', fontSize: '0.9rem' }}>
-                                        {rowTotal.toFixed(1)}
+                                        {rowTotal.toFixed(2)}
                                     </td>
                                 </tr>
                             );
@@ -195,10 +194,10 @@ const PublicDashboard: React.FC = () => {
                         <tr style={{ backgroundColor: '#f8fafc', fontWeight: 700 }}>
                             <td style={{ padding: '0.6rem', fontSize: '0.9rem' }}>TOTAL</td>
                             {columnKeys.map(key => (
-                                <td key={key} style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{totals[key].toFixed(1)}</td>
+                                <td key={key} style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{(totals[key] ?? 0).toFixed(2)}</td>
                             ))}
                             <td style={{ padding: '0.6rem', color: 'var(--sidebar-primary)', fontSize: '0.9rem' }}>
-                                {grandTotal.toFixed(1)}
+                                {grandTotal.toFixed(2)}
                             </td>
                         </tr>
                     </tfoot>
@@ -216,7 +215,7 @@ const PublicDashboard: React.FC = () => {
 
         const CustomTooltip = ({ active, payload, label }: any) => {
             if (active && payload && payload.length) {
-                const total = payload.reduce((sum: number, entry: any) => sum + (entry.value || 0), 0);
+                const total: number = payload[0].payload.totalWeight;
                 return (
                     <div style={{ 
                         backgroundColor: 'rgba(255, 255, 255, 0.96)', 
@@ -230,7 +229,7 @@ const PublicDashboard: React.FC = () => {
                         {payload.map((entry: any, index: number) => (
                             <div key={index} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', marginBottom: '0.25rem' }}>
                                 <span style={{ color: entry.color }}>{entry.name}:</span>
-                                <span style={{ fontWeight: 600 }}>{entry.value.toFixed(1)} kg</span>
+                                <span style={{ fontWeight: 600 }}>{entry.value.toFixed(2)} kg</span>
                             </div>
                         ))}
                         {selectedCategory === 'all' && (
@@ -239,7 +238,7 @@ const PublicDashboard: React.FC = () => {
                                 display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: 'var(--sidebar-primary)'
                             }}>
                                 <span>Total Weight:</span>
-                                <span>{total.toFixed(1)} kg</span>
+                                <span>{total.toFixed(2)} kg</span>
                             </div>
                         )}
                     </div>
@@ -257,10 +256,10 @@ const PublicDashboard: React.FC = () => {
                     <BarChart data={summaryData} margin={{ top: 10, right: 30, left: 40, bottom: 60 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} />
                         <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                        <YAxis label={{ value: 'Weight (kg)', angle: -90, position: 'insideLeft', offset: -10, style: { fontSize: 11 } }} tick={{ fontSize: 11 }} />
+                        <YAxis tickFormatter={(value: number) => value.toFixed(2)} label={{ value: 'Weight (kg)', angle: -90, position: 'insideLeft', offset: -10, style: { fontSize: 11 } }} tick={{ fontSize: 11 }} />
                         <Tooltip content={<CustomTooltip />} />
                         <Legend wrapperStyle={{ fontSize: 11, paddingTop: 20 }} />
-                        {categories.map((cat, index) => {
+                        {visibleCategories.map((cat, index) => {
                             if (selectedCategory !== 'all' && selectedCategory !== cat.key) return null;
                             return (
                                 <Bar 
@@ -327,17 +326,17 @@ const PublicDashboard: React.FC = () => {
                     {/* Main Tabs */}
                     <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', backgroundColor: '#fafafa' }}>
                         {config.enabled_tabs.includes('diversion') && (
-                            <button style={tabButtonStyle(activeMainTab === 'diversion')} onClick={() => setActiveMainTab('diversion')}>
+                            <button style={tabButtonStyle(activeMainTab === 'diversion')} onClick={() => { setActiveMainTab('diversion'); setSelectedCategory('all'); }}>
                                 Waste Diversion
                             </button>
                         )}
                         {config.enabled_tabs.includes('recycled') && (
-                            <button style={tabButtonStyle(activeMainTab === 'recycled')} onClick={() => setActiveMainTab('recycled')}>
+                            <button style={tabButtonStyle(activeMainTab === 'recycled')} onClick={() => { setActiveMainTab('recycled'); setSelectedCategory('all'); }}>
                                 Recycled & Treated
                             </button>
                         )}
                         {config.enabled_tabs.includes('breakdown') && (
-                            <button style={tabButtonStyle(activeMainTab === 'breakdown')} onClick={() => setActiveMainTab('breakdown')}>
+                            <button style={tabButtonStyle(activeMainTab === 'breakdown')} onClick={() => { setActiveMainTab('breakdown'); setSelectedCategory('all'); }}>
                                 Monthly Breakdown
                             </button>
                         )}
