@@ -58,7 +58,12 @@ function filtersOf(call: AnalyticalCall) {
     if ('scope' in call.args) filters.push(call.args.scope);
     if (call.name === 'compareWaste') filters.push(call.args.baseline, call.args.comparison);
     if (call.name === 'getKpiPerformance') filters.push(call.args);
-    if (call.name === 'requestClarification' && call.args.known) filters.push(call.args.known);
+    if (call.name === 'requestClarification') {
+        if (call.args.known) filters.push(call.args.known);
+        if (call.args.comparisonYears) {
+            for (const year of Object.values(call.args.comparisonYears)) filters.push({ period: { kind: 'year', year } });
+        }
+    }
     if (call.name === 'filterWasteByThreshold' && call.args.options.applyTo === 'percentageChange') {
         filters.push({ period: call.args.options.baselinePeriod });
     }
@@ -146,7 +151,9 @@ function mergeFollowUp(previous: AnalyticalCall, current: AnalyticalCall, questi
             } });
         }
     }
-    if (current.name !== previous.name && current.name !== 'getWasteSummary') return current;
+    const years = previous.name === 'requestClarification' && previous.args.fields.includes('metric')
+        ? previous.args.comparisonYears : undefined;
+    if (!years && current.name !== previous.name && current.name !== 'getWasteSummary') return current;
     if (yearOnly && 'scope' in previous.args && previous.args.scope.period.kind === 'year' &&
         !(previous.name === 'filterWasteByThreshold' && previous.args.options.applyTo === 'percentageChange')) {
         const period = { kind: 'year', year: Number(replacement) };
@@ -157,10 +164,18 @@ function mergeFollowUp(previous: AnalyticalCall, current: AnalyticalCall, questi
     if (replacement.startsWith('total ')) return current;
     let metric;
     try {
-        metric = resolveWasteMetric(replacement);
+        // Here the pending question explicitly requested a category, not a disposal filter.
+        metric = years && replacement === 'anaerobic digestion' ? 'foodWasteAnaerobic' : resolveWasteMetric(replacement);
     } catch (error) {
         if (error instanceof ApplicationError) return current;
         throw error;
+    }
+    if (years && previous.name === 'requestClarification' &&
+        (current.name === 'compareWaste' || current.name === 'getWasteSummary')) {
+        const side = (year: number) => ({ ...previous.args.known, metric, period: { kind: 'year', year } });
+        return parseToolCall('compareWaste', {
+            baseline: side(years.baseline), comparison: side(years.comparison), aggregation: current.args.aggregation,
+        });
     }
     if (previous.name === 'compareWaste') {
         const { baseline, comparison, aggregation } = previous.args;
@@ -173,6 +188,42 @@ function mergeFollowUp(previous: AnalyticalCall, current: AnalyticalCall, questi
         return parseToolCall(previous.name, { ...previous.args, scope: { ...previous.args.scope, metric } });
     }
     return current;
+}
+
+// Only infer a pair from a short year answer when the previous prompt explicitly
+// asked for two periods. A dash in an ordinary summary may mean an inclusive range.
+function comparisonFields(call: Clarification, question: string, previous?: AnalyticalCall) {
+    const args = call.args;
+    const fields = new Set(args.fields);
+    const text = normalize(question);
+    const comparing = /\b(?:compare|comparing|comparison)\b/.test(text);
+    const timeComparison = comparing && !/\b(?:and|with|versus|vs|areas?|ptjs?|locations?|categories|\d{4})\b/.test(text);
+    const prior = previous?.name === 'requestClarification' ? previous.args : undefined;
+    const askedBoth = prior?.fields.includes('baselinePeriod') && prior.fields.includes('comparisonPeriod');
+    const years = Array.from(text.matchAll(/\b(?:19|20)\d{2}\b(?!-\d{2}\b|\s*(?:kg\b|%|submissions?\b))/g), m => Number(m[0]));
+    const shortAnswer = askedBoth && fields.has('metric') &&
+        /^\d{4}\s*(?:[-\u2013\u2014]|and|vs\.?|versus)\s*\d{4}\b/.test(text);
+    if (shortAnswer && years.length === 2 && years[0] !== years[1]) {
+        args.comparisonYears = { baseline: Math.min(...years), comparison: Math.max(...years) };
+    } else if (args.comparisonYears) {
+        const { baseline, comparison } = args.comparisonYears;
+        if ((!comparing && !askedBoth) || years.length !== 2 || baseline === comparison ||
+            !years.includes(baseline) || !years.includes(comparison)) delete args.comparisonYears;
+    }
+    if (args.comparisonYears) {
+        if (args.known) delete args.known.period;
+        fields.delete('period');
+        fields.delete('baselinePeriod');
+        fields.delete('comparisonPeriod');
+        if (!fields.size) fields.add('intent');
+    } else if ((timeComparison && fields.has('period')) ||
+        (fields.has('baselinePeriod') && fields.has('comparisonPeriod'))) {
+        fields.delete('period');
+        fields.add('baselinePeriod');
+        fields.add('comparisonPeriod');
+        if (args.known) delete args.known.period;
+    }
+    args.fields = [...fields];
 }
 
 // Clarification parameters can become trusted context on the next turn. Do not
@@ -249,7 +300,10 @@ export function validateInterpretation(raw: { name: unknown; args: unknown }[], 
     const control = calls.find(call => call.name === 'requestClarification' || call.name === 'handleUnsupportedRequest');
     if (control) {
         if (calls.length !== 1) return invalidToolCall();
-        if (control.name === 'requestClarification') checkKnown(control, question, previous, now);
+        if (control.name === 'requestClarification') {
+            comparisonFields(control, question, previous);
+            checkKnown(control, question, previous, now);
+        }
         return calls;
     }
     if (/\b(?:tonnes?|tons?|pounds?|lbs?|litres?|liters?|grams?)\b/i.test(question) &&

@@ -10,7 +10,10 @@ vi.mock('../../config/databaseConnection.js', async () => {
     const tx = drizzle(database);
     return { db: { transaction: vi.fn(callback => callback(tx)) } };
 });
-vi.mock('../../utils/logger.js', () => ({}));
+const diagnostic = vi.hoisted(() => vi.fn());
+vi.mock('../../utils/logger.js', () => ({
+    logService: diagnostic, LogLevels: { INFO: 'info', WARN: 'warn', ERROR: 'error' },
+}));
 
 const request = vi.fn<typeof fetch>();
 const session = { user: { id: 'private-staff-id' } as User, userRole: 'admin' };
@@ -24,6 +27,7 @@ const question = 'How much landfill waste was recorded in 2025?';
 beforeEach(() => {
     database.mockReset().mockResolvedValue({ rows: [] });
     request.mockReset();
+    diagnostic.mockClear();
     vi.stubGlobal('fetch', request);
     vi.stubEnv('GEMINI_API_KEY', 'test-only-key');
     vi.stubEnv('GEMINI_MODEL', 'gemini-fixture');
@@ -31,6 +35,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
 });
@@ -140,6 +145,8 @@ describe('Gemini adapter and approved data pipeline', () => {
     it('validates the entire batch before any data access', async () => {
         reply(summary, { ...ranking, args: { ...ranking.args, limit: -1 } });
         await expect(runAssistantQuery(session, question)).rejects.toMatchObject({ errorType: 'INVALID_TOOL_CALL' });
+        expect(request).toHaveBeenCalledOnce();
+        expect(diagnostic.mock.lastCall![4]).toEqual({ category: 'invalid_tool_call' });
         expect(database).not.toHaveBeenCalled();
     });
 
@@ -158,15 +165,70 @@ describe('Gemini adapter and approved data pipeline', () => {
         expect(request).not.toHaveBeenCalled();
     });
 
-    it.each([[429, 'LLM_RATE_LIMIT'], [504, 'LLM_TIMEOUT'], [500, 'LLM_UNAVAILABLE']] as const)(
-        'sanitizes provider error %i and prevents retries', async (status, errorType) => {
-            request.mockResolvedValue(Response.json({ error: { message: 'private diagnostic data', code: status } }, { status }));
+    it.each([
+        [400, 'LLM_UNAVAILABLE', 'request', 1], [401, 'LLM_UNAVAILABLE', 'access', 1],
+        [403, 'LLM_UNAVAILABLE', 'access', 1], [429, 'LLM_RATE_LIMIT', 'rate_limit', 1],
+        [504, 'LLM_TIMEOUT', 'timeout', 2], [500, 'LLM_UNAVAILABLE', 'provider', 2],
+    ] as const)('sanitizes provider error %i and limits attempts', async (status, errorType, category, attempts) => {
+            request.mockImplementation(async () => Response.json({
+                error: { message: 'private diagnostic data', code: status, status: 'untrusted-body' },
+            }, { status }));
             await expect(runAssistantQuery(session, question)).rejects.toMatchObject({
                 errorType, message: expect.not.stringContaining('private diagnostic'),
             });
-            expect(request).toHaveBeenCalledTimes(1);
+            expect(request).toHaveBeenCalledTimes(attempts);
+            expect(diagnostic).toHaveBeenCalledTimes(attempts);
+            const first = diagnostic.mock.calls[0]![4];
+            expect(first).toMatchObject({ category, status, attempt: 1, retry: attempts > 1, elapsedMs: expect.any(Number) });
+            expect(diagnostic.mock.lastCall![4]).toMatchObject({ requestId: first.requestId, attempt: attempts, retry: false });
+            expect(JSON.stringify(diagnostic.mock.calls)).not.toMatch(/private|untrusted|test-only-key|landfill|waste_submissions/i);
             expect(database).not.toHaveBeenCalled();
         });
+
+    it('recovers from a transient connection reset while logging only allowlisted codes', async () => {
+        request.mockRejectedValueOnce(new TypeError('fetch failed: private', { cause: { code: 'ECONNRESET', detail: question } }));
+        reply(summary);
+        await runAssistantQuery(session, question);
+        expect(request).toHaveBeenCalledTimes(2);
+        expect(request.mock.calls[1]![1]?.body).toEqual(request.mock.calls[0]![1]?.body);
+        expect(diagnostic.mock.calls[0]![4]).toMatchObject({ network: 'ECONNRESET', retry: true, category: 'network' });
+        expect(diagnostic.mock.lastCall![4]).toMatchObject({ attempt: 2, requestId: diagnostic.mock.calls[0]![4].requestId });
+        expect(JSON.stringify(diagnostic.mock.calls)).not.toMatch(/private|landfill|test-only-key/i);
+        expect(database).toHaveBeenCalledTimes(2);
+    });
+
+    it('never retries unknown SDK errors or records their supplied codes or messages', async () => {
+        request.mockRejectedValueOnce(Object.assign(new Error('private provider text'), { code: 'private-code' }));
+        await expect(runAssistantQuery(session, question)).rejects.toMatchObject({ errorType: 'LLM_UNAVAILABLE' });
+        expect(request).toHaveBeenCalledOnce();
+        expect(diagnostic.mock.lastCall![4]).toMatchObject({ category: 'sdk', retry: false });
+        expect(JSON.stringify(diagnostic.mock.calls)).not.toContain('private');
+    });
+
+    it('does not start a second attempt near the shared 20-second deadline', async () => {
+        let clock = 0;
+        vi.spyOn(performance, 'now').mockImplementation(() => clock);
+        request.mockImplementationOnce(async () => {
+            clock = 19_900;
+            return Response.json({ error: { code: 504 } }, { status: 504 });
+        });
+        await expect(runAssistantQuery(session, question)).rejects.toMatchObject({ errorType: 'LLM_TIMEOUT' });
+        expect(request).toHaveBeenCalledOnce();
+        expect(diagnostic.mock.lastCall![4]).toMatchObject({ elapsedMs: 19_900, retry: false });
+    });
+
+    it('discards a late response even if the transport ignored cancellation', async () => {
+        let clock = 0;
+        vi.spyOn(performance, 'now').mockImplementation(() => clock);
+        request.mockImplementationOnce(async () => {
+            clock = 20_001;
+            return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ functionCall: summary }] } }] });
+        });
+        await expect(runAssistantQuery(session, question)).rejects.toMatchObject({ errorType: 'LLM_TIMEOUT' });
+        expect(request).toHaveBeenCalledOnce();
+        expect(diagnostic.mock.lastCall![4]).toMatchObject({ category: 'timeout', retry: false });
+        expect(database).not.toHaveBeenCalled();
+    });
 
     it('rejects incomplete responses and free-form answers', async () => {
         for (const candidate of [
@@ -177,6 +239,8 @@ describe('Gemini adapter and approved data pipeline', () => {
             request.mockResolvedValueOnce(Response.json({ candidates: [candidate] }));
             await expect(runAssistantQuery(session, question)).rejects.toMatchObject({ errorType: 'INVALID_TOOL_CALL' });
         }
+        expect(request).toHaveBeenCalledTimes(3);
+        expect(diagnostic.mock.lastCall![4]).toMatchObject({ category: 'invalid_response' });
         expect(database).not.toHaveBeenCalled();
     });
 
@@ -194,6 +258,34 @@ describe('Gemini adapter and approved data pipeline', () => {
 });
 
 describe('analytical argument checks', () => {
+    it('keeps one shared period for area or category comparisons', () => {
+        const call = { name: 'requestClarification', args: { fields: ['period'] } };
+        for (const text of ['Compare food waste at FSKTM and Engineering', 'Compare food waste vs landfill']) {
+            expect(validateInterpretation([call], text)).toEqual([call]);
+        }
+    });
+
+    it('does not turn a range into two whole years or save invented years', () => {
+        const known = { period: { kind: 'range', startDate: '2022-01-01', endDate: '2025-12-31' } };
+        const args = { fields: ['metric'], comparisonYears: { baseline: 2022, comparison: 2025 } };
+        const name = 'requestClarification';
+        expect(validateInterpretation([{ name, args: { ...args, known } }], '2022 - 2025. How much waste?'))
+            .toEqual([{ name, args: { fields: ['metric'], known } }]);
+        expect(validateInterpretation([{ name, args }], 'Compare waste in 2025'))
+            .toEqual([{ name, args: { fields: ['metric'] } }]);
+        expect(validateInterpretation([{ name, args }], 'Compare 2022 and 2025')).toEqual([{ name, args }]);
+    });
+
+    it('only infers a year pair in a reply to a request for both periods', () => {
+        const prior = parseToolCall('requestClarification', { fields: ['baselinePeriod', 'comparisonPeriod', 'metric'] });
+        const call = { name: 'requestClarification', args: { fields: ['metric'] } };
+        expect(validateInterpretation([call], '2022-2025', prior)[0]?.args)
+            .toMatchObject({ comparisonYears: { baseline: 2022, comparison: 2025 } });
+        for (const text of ['2022-2022', '2022-2025 kg', '2022-2025 or 2026', '2022-01-01 to 2025-12-31']) {
+            expect(validateInterpretation([call], text, prior)).toEqual([call]);
+        }
+    });
+
     it('preserves both comparison periods on a metric-only follow-up even if the model chose a summary', () => {
         const baseline = { ...scope, period: { kind: 'year', year: 2024 } };
         const previous = parseToolCall('compareWaste', { baseline, comparison: scope, aggregation });

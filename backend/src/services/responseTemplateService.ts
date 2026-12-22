@@ -297,7 +297,21 @@ export function buildAssistantReply(outcome: QueryOutcome): AssistantReply {
     const common = { success: true, generatedAt: new Date().toISOString() } as const;
     switch (outcome.status) {
         case 'CLARIFICATION_REQUIRED': {
-            const questions = [...new Set(outcome.call.args.fields)].map(field => prompts[field]);
+            const fields = new Set<Field>(outcome.call.args.fields);
+            const questions: string[] = [];
+            if (fields.has('baselinePeriod') && fields.has('comparisonPeriod')) {
+                fields.delete('baselinePeriod');
+                fields.delete('comparisonPeriod');
+                fields.delete('period');
+                questions.push(fields.delete('metric')
+                    ? 'Which waste category would you like to compare, and between which two reporting periods?'
+                    : 'Which two reporting periods would you like to compare?');
+            } else if (fields.has('period') && fields.has('metric')) {
+                fields.delete('metric');
+                fields.delete('period');
+                questions.push('Which waste category and reporting period should I use?');
+            }
+            for (const field of fields) questions.push(prompts[field]);
             if (outcome.matches?.length) questions.push(outcome.matches.join(' or ') + '?');
             return { ...common, ...outcome, message: questions.join(' ') };
         }

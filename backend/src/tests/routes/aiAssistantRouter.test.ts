@@ -198,13 +198,26 @@ describe('assistant HTTP boundary', () => {
 
     it.each([[429, 429, 'LLM_RATE_LIMIT'], [504, 504, 'LLM_TIMEOUT'], [500, 503, 'LLM_UNAVAILABLE']] as const)(
         'sanitizes provider failures (%i) and releases the active slot', async (code, status, expected) => {
-            gemini.mockResolvedValueOnce(Response.json({ error: { message: 'private', code } }, { status: code }))
-                .mockResolvedValueOnce(providerResponse(unsupported));
+            const attempts = code === 429 ? 1 : 2;
+            for (let i = 0; i < attempts; i++) {
+                gemini.mockResolvedValueOnce(Response.json({ error: { message: 'private', code } }, { status: code }));
+            }
+            gemini.mockResolvedValueOnce(providerResponse(unsupported));
             expect(await post()).toMatchObject({ status, data: { code: expected } });
+            expect(historyStore.appendTurn).not.toHaveBeenCalled();
             expect((await post()).status).toBe(200);
-            expect(gemini).toHaveBeenCalledTimes(2);
+            expect(gemini).toHaveBeenCalledTimes(attempts + 1);
             expect(database).not.toHaveBeenCalled();
         });
+
+    it('recovers from one provider failure without duplicating analytics or saved messages', async () => {
+        gemini.mockResolvedValueOnce(Response.json({ error: { code: 503 } }, { status: 503 }))
+            .mockResolvedValueOnce(providerResponse(summary));
+        expect((await post()).status).toBe(200);
+        expect(gemini).toHaveBeenCalledTimes(2);
+        expect(historyStore.appendTurn).toHaveBeenCalledOnce();
+        expect(database).toHaveBeenCalledTimes(2);
+    });
 
     it('rejects missing configuration, invalid model output and invalid date ranges', async () => {
         gemini.mockResolvedValueOnce(providerResponse({ name: 'private', args: {} }))
@@ -273,6 +286,56 @@ describe('conversation HTTP boundary', () => {
     const rerunUrl = () => messagesUrl() + '/' + messageId + '/rerun';
     const headers = { Authorization: 'Bearer admin-owner' };
     const saved = { model: 'original-model', status: 'SUCCESS', analyses: [{ ...summary, result: { private: 123 } }] };
+
+    const comparisonPrompt = 'Which waste category would you like to compare, and between which two reporting periods?';
+    it.each([false, true])('combines repeated comparison prompts with prior trend = %s', async continued => {
+        const trend = { name: 'getWasteTrend', args: { scope: { metric: 'foodWaste', period },
+            aggregation: { method: 'sum' }, interval: 'month' } } as const;
+        vi.mocked(historyStore.loadContext).mockResolvedValue({ id: conversationId, turnCount: 1, context: trend });
+        for (const fields of [
+            ['baselinePeriod', 'comparisonPeriod', 'metric'],
+            ['metric', 'baselinePeriod', 'comparisonPeriod', 'aggregation'],
+            ['period', 'metric', 'metric'],
+        ]) {
+            gemini.mockResolvedValueOnce(providerResponse({ name: 'requestClarification', args: { fields } }));
+            const response = await post({ question: 'compare question', ...(continued && { conversationId }) });
+            expect(response.data).toMatchObject({ status: 'CLARIFICATION_REQUIRED', message: comparisonPrompt +
+                (fields.includes('aggregation') ? ' Do you want a total, count, average, minimum or maximum?' : '') });
+            const input = JSON.parse(String(gemini.mock.lastCall![1]?.body)).contents[0].parts[0].text;
+            expect(JSON.parse(input).previous).toEqual(continued ? trend : undefined);
+        }
+        expect(database).not.toHaveBeenCalled();
+    });
+
+    it('keeps both years through an unrecognised category and a category-only correction', async () => {
+        const known = { period: { kind: 'range', startDate: '2022-01-01', endDate: '2025-12-31' } };
+        gemini.mockResolvedValueOnce(providerResponse({ name: 'requestClarification', args: { fields: ['period', 'metric'] } }))
+            .mockResolvedValueOnce(providerResponse({ name: 'requestClarification', args: { fields: ['metric'], known } }))
+            .mockResolvedValueOnce(providerResponse(summary));
+        function continueFromLastTurn(turnCount: number) {
+            const context = vi.mocked(historyStore.appendTurn).mock.lastCall![4];
+            vi.mocked(historyStore.loadContext).mockResolvedValue({ id: conversationId, turnCount, context });
+            return context;
+        }
+        expect((await post({ question: 'compare waste' })).data).toMatchObject({ message: comparisonPrompt });
+        continueFromLastTurn(1);
+        expect((await post({ conversationId, question: '2022 - 2025. anaerobic respiration' })).data)
+            .toMatchObject({ status: 'CLARIFICATION_REQUIRED', message: 'Which waste category should I use?' });
+        const previous = continueFromLastTurn(2);
+        expect(previous).toMatchObject({ args: { fields: ['metric'], comparisonYears: { baseline: 2022, comparison: 2025 } } });
+        expect(previous).not.toHaveProperty('args.known.period');
+        expect(database).not.toHaveBeenCalled();
+        database.mockResolvedValueOnce({ rows: [] })
+            .mockResolvedValueOnce({ rows: [['2022-01-01', null, '1', '1000', '1000', '1000', false]] })
+            .mockResolvedValueOnce({ rows: [['2025-01-01', null, '1', '1200', '1200', '1200', false]] });
+        const result = await post({ conversationId, question: 'anaerobic digestion' });
+        const input = JSON.parse(String(gemini.mock.lastCall![1]?.body)).contents[0].parts[0].text;
+        expect(JSON.parse(input).previous).toEqual(previous);
+        expect(result.data).toMatchObject({ status: 'SUCCESS', analyses: [{ name: 'compareWaste', args: {
+            baseline: { metric: 'foodWasteAnaerobic', period: { kind: 'year', year: 2022 } },
+            comparison: { metric: 'foodWasteAnaerobic', period },
+        }, result: { change: { percentageChange: 20 } } }] });
+    });
 
     it('starts fresh on omission and stores one validated call alongside the complete snapshot', async () => {
         gemini.mockResolvedValueOnce(providerResponse(summary));

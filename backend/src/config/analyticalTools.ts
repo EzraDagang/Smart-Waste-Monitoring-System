@@ -94,8 +94,12 @@ export const analyticalTools = {
         parameters: z.strictObject({ title: entity, period: period.optional() }),
     },
     requestClarification: {
-        description: 'Identify missing or ambiguous fields. Retain explicitly supplied filters in known.',
-        parameters: z.strictObject({ fields: z.array(field).min(1).max(field.options.length), known: scope.partial().optional() }),
+        description: 'Identify missing fields. Retain explicit filters in known. For two separate years being compared, use comparisonYears.',
+        parameters: z.strictObject({
+            fields: z.array(field).min(1).max(field.options.length),
+            known: scope.partial().optional(),
+            comparisonYears: z.strictObject({ baseline: year, comparison: year }).optional(),
+        }),
     },
     handleUnsupportedRequest: {
         description: 'Decline questions outside descriptive analysis of approved UMZWC waste records.',

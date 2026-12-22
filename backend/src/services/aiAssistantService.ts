@@ -1,6 +1,7 @@
 import { parseToolCall } from '../config/analyticalTools.js';
 import type { AnalyticalCall, FilterEdit } from '../config/analyticalTools.js';
 import { ApplicationError } from '../utils/applicationError.js';
+import { logService, LogLevels } from '../utils/logger.js';
 import { reportingDate } from '../utils/reportingPeriodResolver.js';
 import { correctFilters, validateInterpretation, validateSavedAnalysis } from '../validators/analyticalQueryValidator.js';
 import { interpretQuestion } from './llmService.js';
@@ -67,7 +68,15 @@ export async function interpretAnalysis(session: StaffSession, question: string,
     const { model, calls } = await interpretQuestion({
         question: question.trim(), today: reportingDate(now), ...(context && { previous: context }),
     });
-    return { model, calls: validateInterpretation(calls, question, context, now) };
+    try {
+        return { model, calls: validateInterpretation(calls, question, context, now) };
+    } catch (error) {
+        if (error instanceof ApplicationError && error.errorType === 'INVALID_TOOL_CALL') {
+            logService('aiAssistantService', 'interpretAnalysis', LogLevels.WARN, 'Rejected Gemini tool call',
+                { category: 'invalid_tool_call' });
+        }
+        throw error;
+    }
 }
 
 export async function runAssistantQuery(session: StaffSession, question: string, previous?: AnalyticalCall) {

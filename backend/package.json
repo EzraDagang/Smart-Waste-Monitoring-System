@@ -7,6 +7,7 @@
     "dev:once": "tsx src/server.ts",
     "db:seed": "tsx db/seed/runSeeder.ts",
     "reports:setup": "npm run build && node db/seed/setupReports.mjs",
+    "assistant:clarification": "npm run build && node src/tests/clarificationCheck.mjs",
     "build": "tsc",
     "start": "node dist/server.js",
     "test": "vitest run src/tests"
