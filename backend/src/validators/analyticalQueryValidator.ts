@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { invalidToolCall, maxAnalyticalCalls, parseToolCall } from '../config/analyticalTools.js';
-import type { AnalyticalCall } from '../config/analyticalTools.js';
+import type { AnalyticalCall, FilterEdit } from '../config/analyticalTools.js';
 import { comparisonDimension, requiredDimension } from '../utils/analyticalCalculations.js';
 import { resolveReportingPeriod } from '../utils/reportingPeriodResolver.js';
 import type { ReportingPeriod } from '../utils/reportingPeriodResolver.js';
@@ -94,6 +94,33 @@ export function validateSavedAnalysis(snapshot: unknown, now = new Date()) {
         }
     }
     throw new ApplicationError('RERUN_UNAVAILABLE', 'This message has no compatible saved analysis. Ask a new question.', 422);
+}
+
+export function correctFilters(call: ReturnType<typeof validateSavedAnalysis>['calls'][number] | undefined,
+    { scope, baseline }: FilterEdit): AnalyticalCall {
+    const invalid = () => new ApplicationError('VALIDATION_ERROR', 'Check the filters for this analysis.', 400);
+    if (!call) throw invalid();
+    let args;
+    if (call.name === 'compareWaste') {
+        if (!baseline) throw invalid();
+        args = { ...call.args, baseline, comparison: scope };
+    } else if (call.name === 'filterWasteByThreshold' && call.args.options.applyTo === 'percentageChange') {
+        if (!baseline || Object.keys(baseline).length !== 1) throw invalid();
+        args = { scope, options: { ...call.args.options, baselinePeriod: baseline.period } };
+    } else {
+        if (baseline) throw invalid();
+        args = call.name === 'getKpiPerformance' ? { title: call.args.title, ...scope } : { ...call.args, scope };
+    }
+    let updated;
+    try {
+        updated = parseToolCall(call.name, args);
+    } catch {
+        throw invalid();
+    }
+    const now = new Date();
+    for (const { period } of filtersOf(updated)) if (period) resolveReportingPeriod(period, now);
+    validateOperation(updated, now);
+    return updated;
 }
 
 const relativePhrases = {

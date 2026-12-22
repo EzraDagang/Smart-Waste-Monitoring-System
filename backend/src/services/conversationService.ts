@@ -1,4 +1,4 @@
-import { parseToolCall, type AnalyticalCall } from '../config/analyticalTools.js';
+import { parseToolCall, type AnalyticalCall, type FilterEdit } from '../config/analyticalTools.js';
 import type { AssistantReply, SavedAssistantReply } from '../types/aiAssistant.js';
 import { runAssistantQuery, rerunAssistantQuery } from './aiAssistantService.js';
 import { appendTurn, loadContext, loadRerun, type ConversationState } from './conversationStore.js';
@@ -30,9 +30,11 @@ export async function askInConversation(session: StaffSession, question: string,
     return save(session, state, question, buildAssistantReply(outcome));
 }
 
-export async function rerunInConversation(session: StaffSession, conversationId: string, messageId: string) {
+export async function rerunInConversation(session: StaffSession, conversationId: string, messageId: string, edit?: FilterEdit) {
     const state = await loadContext(session, conversationId);
     const original = await loadRerun(session, conversationId, messageId);
-    const outcome = await rerunAssistantQuery(session, original.reply);
-    return save(session, state, original.question, buildAssistantReply(outcome), messageId);
+    const outcome = await rerunAssistantQuery(session, original.reply, edit);
+    const reply = buildAssistantReply(outcome);
+    if (edit) reply.edited = true;
+    return save(session, state, original.question, reply, messageId);
 }

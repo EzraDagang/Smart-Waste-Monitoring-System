@@ -373,6 +373,55 @@ describe('conversation HTTP boundary', () => {
         expect(historyStore.appendTurn).not.toHaveBeenCalled();
     });
 
+    it('runs only the selected analysis with validated edited filters and preserves its original snapshot', async () => {
+        const snapshot = { ...saved, analyses: [summary, { ...summary, args: {
+            scope, aggregation: { method: 'average', per: 'submission' },
+        } }] };
+        const changed = { metric: 'foodWaste', collectionArea: 'FSKTM', dataResource: 'Manual Entry',
+            period: { kind: 'range', startDate: '2024-03-01', endDate: '2024-04-30' } };
+        vi.mocked(historyStore.loadRerun).mockResolvedValue({ question, reply: snapshot });
+        database.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [['Faculty (FSKTM)']] })
+            .mockResolvedValueOnce({ rows: [['2024-03-02', null, '2', '750', '350', '400', false]] });
+        const response = await post({ edit: { index: 1, scope: changed } }, undefined, '', rerunUrl());
+        expect(response.data).toMatchObject({ status: 'SUCCESS', edited: true, analyses: [{
+            name: 'getWasteSummary', args: { scope: changed, aggregation: { method: 'average', per: 'submission' } },
+            result: { result: { value: 3.75 } },
+        }] });
+        expect(database.mock.lastCall![1]).toEqual(['Approved', '2024-03-01', '2024-04-30', 'Faculty (FSKTM)', 'Manual Entry']);
+        expect(snapshot.analyses[1]?.args.scope).toEqual(scope);
+        expect(gemini).not.toHaveBeenCalled();
+    });
+
+    it('rejects invalid edits without letting the client select a tool, owner or arbitrary filters', async () => {
+        const changed = { metric: 'foodWaste', period: { kind: 'range', startDate: '2024-03-01', endDate: '2024-04-30' } };
+        vi.mocked(historyStore.loadRerun).mockResolvedValue({ question, reply: saved });
+        for (const edit of [
+            { index: 0, scope: changed, name: 'rankWaste' }, { index: 2, scope: changed }, { index: 0, scope: changed, baseline: changed },
+            { index: 0, scope: { ...changed, ownerId: 'someone' } }, { index: 0, scope: { ...changed, metric: 'other' } },
+            { index: 0, scope: { ...changed, period: { ...changed.period, endDate: '2024-01-01' } } },
+        ]) expect((await post({ edit }, undefined, '', rerunUrl())).status).toBe(400);
+        expect(database).not.toHaveBeenCalled();
+        expect(historyStore.appendTurn).not.toHaveBeenCalled();
+        expect(gemini).not.toHaveBeenCalled();
+    });
+
+    it('checks both sides of edited comparisons before querying data', async () => {
+        const comparison = { name: 'compareWaste', args: {
+            baseline: { ...scope, period: { kind: 'year', year: 2024 } }, comparison: scope, aggregation,
+        } };
+        vi.mocked(historyStore.loadRerun).mockResolvedValue({ question, reply: { ...saved, analyses: [comparison] } });
+        const baseline = { metric: scope.metric, period: { kind: 'range', startDate: '2023-01-01', endDate: '2023-12-31' } };
+        const changed = { metric: scope.metric, period: { kind: 'range', startDate: '2024-01-01', endDate: '2024-12-31' } };
+        const edit = { index: 0, baseline, scope: changed };
+        const invalid = { ...edit, scope: { ...changed, metric: 'foodWaste' } };
+        expect((await post({ edit: invalid }, undefined, '', rerunUrl())).status).toBe(400);
+        expect(database).not.toHaveBeenCalled();
+        const result = await post({ edit }, undefined, '', rerunUrl());
+        expect(result.data).toMatchObject({ edited: true, analyses: [{ name: 'compareWaste',
+            args: { baseline, comparison: changed, aggregation } }] });
+        expect(gemini).not.toHaveBeenCalled();
+    });
+
     it('never returns unsaved answers on conflicting or failed writes', async () => {
         gemini.mockImplementation(async () => providerResponse(unsupported));
         vi.mocked(historyStore.appendTurn).mockRejectedValueOnce(new ApplicationError('HISTORY_CONFLICT', 'Conversation changed.', 409))

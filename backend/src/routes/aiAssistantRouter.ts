@@ -16,7 +16,7 @@ router.use((req, res, next) => {
 router.post('/query', express.json({ limit: '16kb', inflate: false }), queryAssistant);
 router.get('/conversations', conversations);
 router.get('/conversations/:conversationId/messages', history);
-router.post('/conversations/:conversationId/messages/:messageId/rerun', express.json({ limit: '1kb', inflate: false }), rerun);
+router.post('/conversations/:conversationId/messages/:messageId/rerun', express.json({ limit: '4kb', inflate: false }), rerun);
 
 // Parser errors may contain the submitted body and database errors can include SQL.
 // Never forward their messages or development-only details to the client.

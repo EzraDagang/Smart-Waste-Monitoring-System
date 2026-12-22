@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { filterEdit } from '../config/analyticalTools.js';
 import { withAssistantLimit } from '../middleware/assistantRequestGuard.js';
 import { askInConversation, rerunInConversation } from '../services/conversationService.js';
 import { conversationHistory, listConversations } from '../services/conversationStore.js';
@@ -16,6 +17,7 @@ const listQuery = z.strictObject({ offset: page.default(0), limit });
 const historyQuery = z.strictObject({ beforeTurn: page.pipe(z.int().positive()).optional(), limit });
 const conversationParams = z.strictObject({ conversationId: z.uuid() });
 const rerunParams = conversationParams.extend({ messageId: z.uuid() });
+const rerunBody = z.strictObject({ edit: filterEdit.optional() });
 
 function session(req: Request) {
     const { user, userRole } = req;
@@ -53,10 +55,11 @@ export async function history(req: Request, res: Response) {
 
 export async function rerun(req: Request, res: Response<AssistantResponse>) {
     const params = rerunParams.safeParse(req.params);
-    if (!params.success || Object.keys(req.query).length || !z.strictObject({}).optional().safeParse(req.body).success) {
+    const body = rerunBody.safeParse(req.body ?? {});
+    if (!params.success || Object.keys(req.query).length || !body.success) {
         return invalidHistoryRequest();
     }
     const staff = session(req);
     const { conversationId, messageId } = params.data;
-    res.json(await withAssistantLimit(staff.user.id, () => rerunInConversation(staff, conversationId, messageId)));
+    res.json(await withAssistantLimit(staff.user.id, () => rerunInConversation(staff, conversationId, messageId, body.data.edit)));
 }

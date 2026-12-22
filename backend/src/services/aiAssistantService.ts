@@ -1,8 +1,8 @@
 import { parseToolCall } from '../config/analyticalTools.js';
-import type { AnalyticalCall } from '../config/analyticalTools.js';
+import type { AnalyticalCall, FilterEdit } from '../config/analyticalTools.js';
 import { ApplicationError } from '../utils/applicationError.js';
 import { reportingDate } from '../utils/reportingPeriodResolver.js';
-import { validateInterpretation, validateSavedAnalysis } from '../validators/analyticalQueryValidator.js';
+import { correctFilters, validateInterpretation, validateSavedAnalysis } from '../validators/analyticalQueryValidator.js';
 import { interpretQuestion } from './llmService.js';
 import type { StaffSession, WasteDataQuery } from './wasteAnalyticsService.js';
 import {
@@ -75,9 +75,10 @@ export async function runAssistantQuery(session: StaffSession, question: string,
     return dispatch(session, model, calls);
 }
 
-export async function rerunAssistantQuery(session: StaffSession, snapshot: unknown) {
+export async function rerunAssistantQuery(session: StaffSession, snapshot: unknown, edit?: FilterEdit) {
     requireStaff(session);
     const { model, calls } = validateSavedAnalysis(snapshot);
+    if (edit) return dispatch(session, model, [correctFilters(calls[edit.index], edit)]);
     return dispatch(session, model, calls);
 }
 

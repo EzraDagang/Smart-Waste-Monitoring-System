@@ -26,6 +26,19 @@ const filters = z.strictObject({
     disposalMethod: z.enum(mainDisposalMethodEnum.enumValues).optional(),
 });
 const scope = filters.extend({ metric });
+
+// A correction can replace only the scope of one saved analysis. Its operation,
+// aggregation, conditions and other arguments always come from the owned snapshot.
+const editScope = filters.extend({
+    metric: metric.optional(),
+    period: z.strictObject({ kind: z.literal('range'), startDate: z.iso.date(), endDate: z.iso.date() }),
+});
+export const filterEdit = z.strictObject({
+    index: z.int().min(0).max(maxAnalyticalCalls - 1),
+    scope: editScope,
+    baseline: editScope.optional(),
+});
+export type FilterEdit = z.output<typeof filterEdit>;
 const dimensions = ['collectionArea', 'dataResource', 'disposalMethod'] as const;
 const groups = [...dimensions, 'day', 'month', 'quarter', 'year'] as const;
 const groupBy = z.enum(groups);
