@@ -1,5 +1,5 @@
 import express, { type ErrorRequestHandler } from 'express';
-import { queryAssistant } from '../controllers/aiAssistantController.js';
+import { conversations, history, queryAssistant, rerun } from '../controllers/aiAssistantController.js';
 import { isStaff } from '../middleware/authMiddleware.js';
 import type { AssistantError } from '../types/aiAssistant.js';
 import { ApplicationError } from '../utils/applicationError.js';
@@ -14,6 +14,9 @@ router.use((req, res, next) => {
 }, isStaff);
 
 router.post('/query', express.json({ limit: '16kb', inflate: false }), queryAssistant);
+router.get('/conversations', conversations);
+router.get('/conversations/:conversationId/messages', history);
+router.post('/conversations/:conversationId/messages/:messageId/rerun', express.json({ limit: '1kb', inflate: false }), rerun);
 
 // Parser errors may contain the submitted body and database errors can include SQL.
 // Never forward their messages or development-only details to the client.
@@ -24,6 +27,10 @@ function publicError(error: unknown): ApplicationError {
             case 'PERMISSION_ERROR':
             case 'FORBIDDEN': return new ApplicationError(error.errorType, 'Administrator access is required.', 403);
             case 'INVALID_QUESTION':
+            case 'INVALID_HISTORY_REQUEST':
+            case 'HISTORY_NOT_FOUND':
+            case 'HISTORY_CONFLICT':
+            case 'RERUN_UNAVAILABLE':
             case 'VALIDATION_ERROR':
             case 'UNKNOWN_COLLECTION_AREA':
             case 'NOT_FOUND':

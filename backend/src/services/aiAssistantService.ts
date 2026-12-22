@@ -2,7 +2,7 @@ import { parseToolCall } from '../config/analyticalTools.js';
 import type { AnalyticalCall } from '../config/analyticalTools.js';
 import { ApplicationError } from '../utils/applicationError.js';
 import { reportingDate } from '../utils/reportingPeriodResolver.js';
-import { validateInterpretation } from '../validators/analyticalQueryValidator.js';
+import { validateInterpretation, validateSavedAnalysis } from '../validators/analyticalQueryValidator.js';
 import { interpretQuestion } from './llmService.js';
 import type { StaffSession, WasteDataQuery } from './wasteAnalyticsService.js';
 import {
@@ -72,6 +72,16 @@ export async function interpretAnalysis(session: StaffSession, question: string,
 
 export async function runAssistantQuery(session: StaffSession, question: string, previous?: AnalyticalCall) {
     const { model, calls } = await interpretAnalysis(session, question, previous);
+    return dispatch(session, model, calls);
+}
+
+export async function rerunAssistantQuery(session: StaffSession, snapshot: unknown) {
+    requireStaff(session);
+    const { model, calls } = validateSavedAnalysis(snapshot);
+    return dispatch(session, model, calls);
+}
+
+async function dispatch(session: StaffSession, model: string, calls: AnalyticalCall[]) {
     const analyses = [];
     for (const call of calls) {
         if (call.name === 'requestClarification') return { status: 'CLARIFICATION_REQUIRED', model, call } as const;

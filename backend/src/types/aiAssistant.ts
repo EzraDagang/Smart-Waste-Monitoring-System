@@ -59,4 +59,10 @@ export interface AssistantError {
 }
 
 export type AssistantReply = PresentedOutcome & { success: true; message: string; generatedAt: string };
-export type AssistantResponse = AssistantReply | AssistantError;
+export type SavedAssistantReply = AssistantReply & {
+    conversationId: string;
+    messageId: string;
+    turn: number;
+    rerunOf: string | null;
+};
+export type AssistantResponse = SavedAssistantReply | AssistantError;

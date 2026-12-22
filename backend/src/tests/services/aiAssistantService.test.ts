@@ -194,6 +194,47 @@ describe('Gemini adapter and approved data pipeline', () => {
 });
 
 describe('analytical argument checks', () => {
+    it('preserves both comparison periods on a metric-only follow-up even if the model chose a summary', () => {
+        const baseline = { ...scope, period: { kind: 'year', year: 2024 } };
+        const previous = parseToolCall('compareWaste', { baseline, comparison: scope, aggregation });
+        expect(validateInterpretation([summary], 'Now show me food waste instead.', previous)).toEqual([{
+            name: 'compareWaste', args: {
+                baseline: { ...baseline, metric: 'foodWaste' }, comparison: { ...scope, metric: 'foodWaste' }, aggregation,
+            },
+        }]);
+    });
+
+    it('respects explicit changes to the area, period, metric and aggregation', () => {
+        const previous = parseToolCall('getWasteSummary', {
+            scope: { ...scope, collectionArea: 'FSKTM' }, aggregation: { method: 'average', per: 'submission' },
+        });
+        const changed = { name: 'getWasteSummary', args: {
+            scope: { metric: 'foodWaste', collectionArea: 'Annex', period: { kind: 'year', year: 2024 } }, aggregation,
+        } };
+        expect(validateInterpretation([changed], 'Total food waste in 2024 at Annex instead', previous)).toEqual([changed]);
+        const total = { ...summary, args: { ...summary.args, scope: { ...scope, metric: 'foodWaste' } } };
+        expect(validateInterpretation([total], 'Total food waste', previous)).toEqual([total]);
+    });
+
+    it('removes invented clarification filters before they can become follow-up context', () => {
+        const known = { metric: 'foodWaste', collectionArea: 'Invented', period };
+        const call = { name: 'requestClarification', args: { fields: ['per'], known } };
+        expect(validateInterpretation([call], 'Average food waste?')).toEqual([{
+            name: call.name, args: { fields: ['per', 'collectionArea', 'period'], known: { metric: 'foodWaste' } },
+        }]);
+        expect(validateInterpretation([call], 'Average food waste?', parseToolCall(summary.name, {
+            scope: known, aggregation,
+        }))).toEqual([call]);
+    });
+
+    it('uses the known metric and collection area when answering a pending period question', () => {
+        const known = { metric: 'foodWaste', collectionArea: 'FSKTM' };
+        const prior = parseToolCall('requestClarification', { fields: ['period'], known });
+        expect(validateInterpretation([summary], '2024', prior)).toEqual([{
+            name: summary.name, args: { aggregation, scope: { ...known, period: { kind: 'year', year: 2024 } } },
+        }]);
+    });
+
     it.each([
         { name: 'constructor', args: {} }, { name: 'getAllSubmissions', args: {} },
         { ...summary, args: { ...summary.args, sql: 'arbitrary' } },

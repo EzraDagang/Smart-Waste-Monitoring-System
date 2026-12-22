@@ -1,9 +1,10 @@
+import { z } from 'zod';
 import { invalidToolCall, maxAnalyticalCalls, parseToolCall } from '../config/analyticalTools.js';
 import type { AnalyticalCall } from '../config/analyticalTools.js';
 import { comparisonDimension, requiredDimension } from '../utils/analyticalCalculations.js';
 import { resolveReportingPeriod } from '../utils/reportingPeriodResolver.js';
 import type { ReportingPeriod } from '../utils/reportingPeriodResolver.js';
-import { assertDisjointMetrics } from '../utils/wasteMetricRegistry.js';
+import { assertDisjointMetrics, resolveWasteMetric } from '../utils/wasteMetricRegistry.js';
 import { validateThreshold } from '../utils/wasteFilters.js';
 import { ApplicationError } from '../utils/applicationError.js';
 
@@ -68,6 +69,33 @@ function normalize(text: string) {
     return text.toLowerCase().trim().replace(/\s+/g, ' ');
 }
 
+// Ignore saved prose, rows and calculated values. Recheck the entire batch against
+// today's registry before dispatch, without asking the model to reinterpret history.
+const savedAnalysis = z.object({
+    status: z.enum(['SUCCESS', 'NO_DATA']),
+    model: z.string().min(1),
+    analyses: z.array(z.object({ name: z.string(), args: z.unknown() })).min(1).max(maxAnalyticalCalls),
+});
+
+export function validateSavedAnalysis(snapshot: unknown, now = new Date()) {
+    const parsed = savedAnalysis.safeParse(snapshot);
+    if (parsed.success) {
+        try {
+            const calls = parsed.data.analyses.map(({ name, args }) => {
+                const call = parseToolCall(name, args);
+                if (call.name === 'requestClarification' || call.name === 'handleUnsupportedRequest') return invalidToolCall();
+                for (const { period } of filtersOf(call)) if (period) resolveReportingPeriod(period, now);
+                validateOperation(call, now);
+                return call;
+            });
+            return { model: parsed.data.model, calls };
+        } catch (error) {
+            if (!(error instanceof ApplicationError)) throw error;
+        }
+    }
+    throw new ApplicationError('RERUN_UNAVAILABLE', 'This message has no compatible saved analysis. Ask a new question.', 422);
+}
+
 const relativePhrases = {
     thisYear: /\b(this|current) year\b/i, lastYear: /\blast year\b/i,
     thisMonth: /\b(this|current) month\b/i, lastMonth: /\b(last|previous) month\b/i,
@@ -76,6 +104,76 @@ const relativePhrases = {
     pastSixMonths: /\b(past|last|rolling) (6|six) months\b/i,
     previousTwelveMonths: /\b(previous|last|past) (12|twelve) (complete |completed |calendar )?months\b/i,
 };
+
+// For a single explicit replacement, preserve the rest of the validated operation
+// even if the interpreter dropped a filter. Leave broader requests to normal validation.
+function mergeFollowUp(previous: AnalyticalCall, current: AnalyticalCall, question: string): AnalyticalCall {
+    const replacement = normalize(question).replace(/^(?:now )?(?:what about |how about |show me |use |for )?/, '')
+        .replace(/[.?!]+$/, '').replace(/ instead$/, '').trim();
+    const yearOnly = /^(?:19|20)\d{2}$/.test(replacement);
+    if (previous.name === 'requestClarification' && 'scope' in current.args) {
+        const { known, fields } = previous.args;
+        if (known && fields.length === 1 && fields[0] === 'period' && yearOnly) {
+            return parseToolCall(current.name, { ...current.args, scope: {
+                ...current.args.scope, ...known, period: { kind: 'year', year: Number(replacement) },
+            } });
+        }
+    }
+    if (current.name !== previous.name && current.name !== 'getWasteSummary') return current;
+    if (yearOnly && 'scope' in previous.args && previous.args.scope.period.kind === 'year' &&
+        !(previous.name === 'filterWasteByThreshold' && previous.args.options.applyTo === 'percentageChange')) {
+        const period = { kind: 'year', year: Number(replacement) };
+        return parseToolCall(previous.name, { ...previous.args, scope: { ...previous.args.scope, period } });
+    }
+    // "Total food waste" also names a registry alias, but "total" explicitly
+    // changes the aggregation if the previous answer was an average.
+    if (replacement.startsWith('total ')) return current;
+    let metric;
+    try {
+        metric = resolveWasteMetric(replacement);
+    } catch (error) {
+        if (error instanceof ApplicationError) return current;
+        throw error;
+    }
+    if (previous.name === 'compareWaste') {
+        const { baseline, comparison, aggregation } = previous.args;
+        if (baseline.metric === comparison.metric && aggregation.method !== 'count') {
+            return { name: 'compareWaste', args: {
+                baseline: { ...baseline, metric }, comparison: { ...comparison, metric }, aggregation,
+            } };
+        }
+    } else if ('scope' in previous.args && 'metric' in previous.args.scope) {
+        return parseToolCall(previous.name, { ...previous.args, scope: { ...previous.args.scope, metric } });
+    }
+    return current;
+}
+
+// Clarification parameters can become trusted context on the next turn. Do not
+// carry a fabricated area or date forward merely because it appeared in "known".
+function checkKnown(call: Clarification, question: string, previous: AnalyticalCall | undefined, now: Date) {
+    const { known, fields } = call.args;
+    if (!known) return;
+    const prior = previous ? filtersOf(previous) : [];
+    const area = known.collectionArea && normalize(known.collectionArea);
+    if (area && (fields.includes('collectionArea') || (!normalize(question).includes(area) &&
+        !prior.some(filter => filter.collectionArea && normalize(filter.collectionArea) === area)))) {
+        delete known.collectionArea;
+        if (!fields.includes('collectionArea')) fields.push('collectionArea');
+    }
+    if (known.period) {
+        const period = resolveReportingPeriod(known.period, now);
+        const inherited = prior.some(filter => {
+            if (!filter.period) return false;
+            const range = resolveReportingPeriod(filter.period, now);
+            return range.startDate === period.startDate && range.endDate === period.endDate;
+        });
+        const dateOnly: Clarification = { name: call.name, args: { fields, known: { period: known.period } } };
+        if (fields.includes('period') || inconsistentField(question, [dateOnly], inherited ? previous : undefined, now) === 'period') {
+            delete known.period;
+            if (!fields.includes('period')) fields.push('period');
+        }
+    }
+}
 
 // Cross-check unambiguous literal dates and entity names independently of the interpreter.
 function inconsistentField(question: string, calls: AnalyticalCall[], previous: AnalyticalCall | undefined, now: Date) {
@@ -124,9 +222,7 @@ export function validateInterpretation(raw: { name: unknown; args: unknown }[], 
     const control = calls.find(call => call.name === 'requestClarification' || call.name === 'handleUnsupportedRequest');
     if (control) {
         if (calls.length !== 1) return invalidToolCall();
-        if (control.name === 'requestClarification' && control.args.known?.period) {
-            resolveReportingPeriod(control.args.known.period, now);
-        }
+        if (control.name === 'requestClarification') checkKnown(control, question, previous, now);
         return calls;
     }
     if (/\b(?:tonnes?|tons?|pounds?|lbs?|litres?|liters?|grams?)\b/i.test(question) &&
@@ -134,6 +230,11 @@ export function validateInterpretation(raw: { name: unknown; args: unknown }[], 
         return [{ name: 'handleUnsupportedRequest', args: { reason: 'unsupportedUnit' } }];
     }
     for (const call of calls) validateOperation(call, now);
+    if (previous && calls.length === 1) {
+        const merged = mergeFollowUp(previous, calls[0]!, question);
+        if (merged !== calls[0]) validateOperation(merged, now);
+        calls[0] = merged;
+    }
     const conflict = inconsistentField(question, calls, previous, now);
     return conflict ? [clarification(conflict, calls)] : calls;
 }

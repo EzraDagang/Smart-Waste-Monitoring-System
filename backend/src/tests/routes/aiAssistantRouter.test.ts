@@ -5,7 +5,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import router from '../../routes/aiAssistantRouter.js';
 import { requestLogger } from '../../middleware/requestLogger.js';
 import type { AssistantResponse } from '../../types/aiAssistant.js';
+import * as historyStore from '../../services/conversationStore.js';
+import { ApplicationError } from '../../utils/applicationError.js';
 
+vi.mock('../../services/conversationStore.js', () => ({
+    loadContext: vi.fn(), appendTurn: vi.fn(), loadRerun: vi.fn(), listConversations: vi.fn(), conversationHistory: vi.fn(),
+}));
+const conversationId = '9dae3ae8-4e69-489b-be90-eb5093682751';
+const messageId = 'a840e8aa-36fb-4049-adb5-903e9aa2dbc2';
 const { database, log } = vi.hoisted(() => ({ database: vi.fn(), log: vi.fn() }));
 vi.mock('../../utils/logger.js', () => ({
     logService: vi.fn(), logController: (_req: unknown, _res: unknown, _level: unknown, message: string) => log(message),
@@ -29,7 +36,7 @@ let server: Server;
 let endpoint: string;
 let user = 0;
 const question = 'Landfill waste in 2025';
-const period = { kind: 'year', year: 2025 };
+const period = { kind: 'year', year: 2025 } as const;
 const scope = { metric: 'wasteToLandfill', period };
 const aggregation = { method: 'sum' };
 const summary = { name: 'getWasteSummary', args: { scope, aggregation } };
@@ -49,6 +56,9 @@ afterAll(async () => {
 });
 beforeEach(() => {
     user++;
+    vi.resetAllMocks();
+    vi.mocked(historyStore.appendTurn).mockResolvedValue({ conversationId, messageId, turn: 1, rerunOf: null });
+    vi.mocked(historyStore.loadContext).mockResolvedValue({ id: conversationId, turnCount: 1, context: null });
     log.mockClear();
     database.mockReset().mockResolvedValue({ rows: [] });
     vi.stubGlobal('fetch', gemini.mockReset());
@@ -68,8 +78,8 @@ function providerResponse(...calls: unknown[]) {
     }] });
 }
 
-async function post(body: unknown = { question }, token = 'admin-' + user, query = '') {
-    const response = await httpFetch(endpoint + query, {
+async function post(body: unknown = { question }, token = 'admin-' + user, query = '', path = endpoint) {
+    const response = await httpFetch(path + query, {
         method: 'POST', headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
         body: typeof body === 'string' ? body : JSON.stringify(body),
     });
@@ -254,5 +264,120 @@ describe('assistant HTTP boundary', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+});
+
+describe('conversation HTTP boundary', () => {
+    const conversationsUrl = () => endpoint.replace(/query$/, 'conversations');
+    const messagesUrl = () => conversationsUrl() + '/' + conversationId + '/messages';
+    const rerunUrl = () => messagesUrl() + '/' + messageId + '/rerun';
+    const headers = { Authorization: 'Bearer admin-owner' };
+    const saved = { model: 'original-model', status: 'SUCCESS', analyses: [{ ...summary, result: { private: 123 } }] };
+
+    it('starts fresh on omission and stores one validated call alongside the complete snapshot', async () => {
+        gemini.mockResolvedValueOnce(providerResponse(summary));
+        const response = await post();
+        expect(response.data).toMatchObject({ conversationId, messageId, turn: 1, rerunOf: null });
+        expect(historyStore.loadContext).not.toHaveBeenCalled();
+        expect(historyStore.appendTurn).toHaveBeenCalledWith(
+            expect.objectContaining({ userRole: 'admin' }), undefined, question,
+            expect.objectContaining({ status: 'NO_DATA', model: 'gemini-test' }), summary, undefined);
+        expect(JSON.parse(String(gemini.mock.calls[0]![1]?.body)).contents[0].parts[0].text).not.toContain('previous');
+    });
+
+    it('allows only the owner to continue or rerun and never calls Gemini on a missing conversation', async () => {
+        vi.mocked(historyStore.loadContext).mockRejectedValue(new ApplicationError('HISTORY_NOT_FOUND', 'Conversation or message not found.', 404));
+        expect((await post({ question, conversationId }, 'admin-owner')).status).toBe(404);
+        expect((await post({}, 'admin-owner', '', rerunUrl())).status).toBe(404);
+        expect(historyStore.loadContext).toHaveBeenCalledWith({ user: { id: 'admin-owner' }, userRole: 'admin' }, conversationId);
+        expect(gemini).not.toHaveBeenCalled();
+        expect(historyStore.appendTurn).not.toHaveBeenCalled();
+    });
+
+    it('bounds context and preserves the previous area on a year-only follow-up', async () => {
+        const previous = { name: 'getWasteSummary', args: { scope: {
+            metric: 'foodWaste', period, collectionArea: 'FSKTM',
+        }, aggregation: { method: 'average', per: 'submission' } }, privateResult: 887766 } as const;
+        vi.mocked(historyStore.loadContext).mockResolvedValue({ id: conversationId, turnCount: 1, context: previous });
+        gemini.mockResolvedValueOnce(providerResponse(summary));
+        database.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [['Faculty (FSKTM)']] });
+        const response = await post({ question: 'What about 2024?', conversationId });
+        expect(response.data).toMatchObject({ analyses: [{ args: {
+            scope: { metric: 'foodWaste', period: { year: 2024 }, collectionArea: 'FSKTM' },
+            aggregation: { method: 'average', per: 'submission' },
+        } }] });
+        const input = JSON.parse(String(gemini.mock.calls[0]![1]?.body)).contents[0].parts[0].text;
+        expect(JSON.parse(input).previous).toEqual({ name: previous.name, args: previous.args });
+        expect(input).not.toMatch(/887766|admin-owner|conversationId/);
+        expect(database.mock.lastCall![1]).toContain('Faculty (FSKTM)');
+    });
+
+    it('keeps pending area parameters for clarification and leaves context intact on unsupported turns', async () => {
+        gemini.mockResolvedValueOnce(providerResponse(areaSummary)).mockResolvedValueOnce(providerResponse(unsupported));
+        database.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [['A (FSKTM)'], ['B (FSKTM)']] });
+        expect((await post({ question: 'FSKTM in 2025' })).data.status).toBe('CLARIFICATION_REQUIRED');
+        const context = vi.mocked(historyStore.appendTurn).mock.calls[0]![4];
+        expect(context).toEqual(areaSummary);
+        vi.mocked(historyStore.loadContext).mockResolvedValue({ id: conversationId, turnCount: 1, context });
+        await post({ question: 'Forecast', conversationId });
+        expect(vi.mocked(historyStore.appendTurn).mock.lastCall![4]).toEqual(areaSummary);
+    });
+
+    it('serves authenticated history with bounded pagination and rejects foreign parameters', async () => {
+        vi.mocked(historyStore.listConversations).mockResolvedValue({ conversations: [], nextOffset: null });
+        const conversation = { id: conversationId, title: 'Private', turnCount: 1, createdAt: new Date(), updatedAt: new Date() };
+        vi.mocked(historyStore.conversationHistory).mockResolvedValue({ conversation, messages: [], nextBeforeTurn: null });
+        expect((await httpFetch(conversationsUrl())).status).toBe(401);
+        expect((await httpFetch(messagesUrl(), { headers: { Authorization: 'Bearer ptj' } })).status).toBe(403);
+        for (const suffix of ['?limit=51', '?limit=0', '?ownerId=someone', '?offset=-1']) {
+            expect((await httpFetch(conversationsUrl() + suffix, { headers })).status).toBe(400);
+        }
+        const list = await httpFetch(conversationsUrl() + '?limit=5&offset=2', { headers });
+        expect(await list.json()).toEqual({ success: true, conversations: [], nextOffset: null });
+        expect(historyStore.listConversations).toHaveBeenCalledWith(expect.objectContaining({ user: { id: 'admin-owner' } }), 2, 5);
+        const history = await httpFetch(messagesUrl() + '?beforeTurn=2', { headers });
+        expect(history.status).toBe(200);
+        expect(historyStore.conversationHistory).toHaveBeenCalledWith(expect.anything(), conversationId, 2, 20);
+        expect(gemini).not.toHaveBeenCalled();
+    });
+
+    it('reruns only the saved analysis, ignores old values and makes no provider request', async () => {
+        vi.mocked(historyStore.loadRerun).mockResolvedValue({ question, reply: saved });
+        vi.mocked(historyStore.appendTurn).mockResolvedValue({ conversationId, messageId: 'new', turn: 2, rerunOf: messageId });
+        database.mockResolvedValueOnce({ rows: [] })
+            .mockResolvedValueOnce({ rows: [['2025-02-03', null, '1', '750', '750', '750', false]] });
+        const response = await post({}, 'admin-owner', '', rerunUrl());
+        expect(response.data).toMatchObject({ status: 'SUCCESS', model: 'original-model', rerunOf: messageId,
+            analyses: [{ ...summary, result: { result: { value: 7.5 } } }] });
+        expect(JSON.stringify(response.data)).not.toContain('private');
+        expect(historyStore.appendTurn).toHaveBeenCalledWith(expect.anything(), expect.anything(), question,
+            expect.objectContaining({ status: 'SUCCESS' }), summary, messageId);
+        expect(gemini).not.toHaveBeenCalled();
+    });
+
+    it('rejects injected overrides, non-analytical messages and incompatible saved batches before running any tool', async () => {
+        expect((await post({ args: summary.args }, 'admin-owner', '', rerunUrl())).status).toBe(400);
+        expect(historyStore.loadRerun).not.toHaveBeenCalled();
+        for (const reply of [
+            { status: 'UNSUPPORTED' }, { status: 'CLARIFICATION_REQUIRED' }, { ...saved, analyses: [] },
+            { ...saved, analyses: [summary, unsupported] },
+            { ...saved, analyses: [summary, { name: 'arbitrary', args: {} }] },
+            { ...saved, analyses: Array(4).fill(summary) },
+            { ...saved, analyses: [{ name: 'getWasteComposition', args: { scope: { period }, categories: ['wetWaste', 'wasteToLandfill'] } }] },
+        ]) {
+            vi.mocked(historyStore.loadRerun).mockResolvedValueOnce({ question, reply });
+            expect(await post({}, 'admin-owner', '', rerunUrl())).toMatchObject({ status: 422, data: { code: 'RERUN_UNAVAILABLE' } });
+        }
+        expect(database).not.toHaveBeenCalled();
+        expect(gemini).not.toHaveBeenCalled();
+        expect(historyStore.appendTurn).not.toHaveBeenCalled();
+    });
+
+    it('never returns unsaved answers on conflicting or failed writes', async () => {
+        gemini.mockImplementation(async () => providerResponse(unsupported));
+        vi.mocked(historyStore.appendTurn).mockRejectedValueOnce(new ApplicationError('HISTORY_CONFLICT', 'Conversation changed.', 409))
+            .mockRejectedValueOnce(new Error('private database details'));
+        expect((await post({ question, conversationId })).status).toBe(409);
+        expect((await post()).status).toBe(500);
     });
 });
