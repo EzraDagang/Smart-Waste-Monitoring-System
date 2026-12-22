@@ -7,6 +7,8 @@ import { resolveReportingPeriod } from '../utils/reportingPeriodResolver.js';
 import type { ReportingPeriod } from '../utils/reportingPeriodResolver.js';
 import { resolveWasteMetric, wasteMetrics } from '../utils/wasteMetricRegistry.js';
 import type { WasteStream } from '../utils/wasteMetricRegistry.js';
+import { compareWasteData, rankWasteData, requiredDimension, summarizeWaste } from '../utils/analyticalCalculations.js';
+import type { Aggregation, RankingOptions } from '../utils/analyticalCalculations.js';
 
 const streamColumns = {
     wet_waste_mix: submissions.wetWasteMix,
@@ -56,21 +58,23 @@ function checkedInteger(value: string) {
     return number;
 }
 
-// Pass the session populated by isStaff separately from the analytical arguments.
-export async function fetchApprovedWasteData(session: StaffSession, query: WasteDataQuery) {
+type ReadTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type AnalysisScope = Omit<WasteDataQuery, 'groupBy'>;
+
+// Prepare both sides of a comparison before opening a shared, read-only snapshot.
+function prepareQuery(session: StaffSession, query: WasteDataQuery, now: Date) {
     if (!session?.user?.id || (session.userRole !== 'admin' && session.userRole !== 'super_admin')) {
         throw new ApplicationError('FORBIDDEN', 'Staff access required.', 403);
     }
     validateFilters(query);
     const metric = resolveWasteMetric(query.metric);
-    const period = resolveReportingPeriod(query.period);
+    const period = resolveReportingPeriod(query.period, now);
     const columns = wasteMetrics[metric].fields.map(key => streamColumns[key]);
     const weight = sql`(${sql.join(columns, sql` + `)}) * 100`;
     const invalid = sql.join(columns.map(column => sql`${column} is null or ${column} < 0`), sql` or `);
     const approved = eq(submissions.status, 'Approved');
 
-    return db.transaction(async tx => {
-        await tx.execute(sql`SET LOCAL statement_timeout = '15s'`);
+    return async (tx: ReadTransaction) => {
         let collectionArea: string | undefined;
         if (query.collectionArea !== undefined) {
             // Resolve across reporting periods so a known area with no rows in this period stays distinguishable.
@@ -114,7 +118,44 @@ export async function fetchApprovedWasteData(session: StaffSession, query: Waste
             recordCount: observations.reduce((count, row) => count + row.recordCount, 0),
             observations,
         };
+    };
+}
+
+function readSnapshot<T>(read: (tx: ReadTransaction) => Promise<T>) {
+    return db.transaction(async tx => {
+        await tx.execute(sql`SET LOCAL statement_timeout = '15s'`);
+        return read(tx);
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
 }
 
+// Pass the session populated by isStaff separately from the analytical arguments.
+export async function fetchApprovedWasteData(session: StaffSession, query: WasteDataQuery) {
+    return readSnapshot(prepareQuery(session, query, new Date()));
+}
+
 export type WasteDataset = Awaited<ReturnType<typeof fetchApprovedWasteData>>;
+
+function analysisQuery(scope: AnalysisScope, aggregation: Aggregation, ranking?: RankingOptions): WasteDataQuery {
+    const groupBy = requiredDimension(aggregation, ranking);
+    return groupBy ? { ...scope, groupBy } : scope;
+}
+
+export async function getWasteSummary(session: StaffSession, scope: AnalysisScope, aggregation: Aggregation) {
+    const data = await fetchApprovedWasteData(session, analysisQuery(scope, aggregation));
+    return summarizeWaste(data, aggregation);
+}
+
+export async function compareWaste(
+    session: StaffSession, baseline: AnalysisScope, comparison: AnalysisScope, aggregation: Aggregation,
+) {
+    const now = new Date();
+    const readBaseline = prepareQuery(session, analysisQuery(baseline, aggregation), now);
+    const readComparison = prepareQuery(session, analysisQuery(comparison, aggregation), now);
+    const [first, second] = await readSnapshot(async tx => [await readBaseline(tx), await readComparison(tx)] as const);
+    return compareWasteData(first, second, aggregation);
+}
+
+export async function rankWaste(session: StaffSession, scope: AnalysisScope, options: RankingOptions) {
+    const data = await fetchApprovedWasteData(session, analysisQuery(scope, options.aggregation, options));
+    return rankWasteData(data, options);
+}

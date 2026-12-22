@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { User } from '@supabase/supabase-js';
 import { db } from '../../config/databaseConnection.js';
-import { fetchApprovedWasteData } from '../../services/wasteAnalyticsService.js';
+import { compareWaste, fetchApprovedWasteData, getWasteSummary, rankWaste } from '../../services/wasteAnalyticsService.js';
 import type { WasteDataQuery } from '../../services/wasteAnalyticsService.js';
 
 const runQuery = vi.hoisted(() => vi.fn());
@@ -19,6 +19,50 @@ const faculty = 'Faculty of Computer Science and Information Technology (FCSIT/F
 beforeEach(() => {
     vi.clearAllMocks();
     runQuery.mockReset().mockResolvedValue({ rows: [] });
+});
+
+describe('waste analysis service', () => {
+    const sum = { method: 'sum' } as const;
+    const ranking = { aggregation: sum, groupBy: 'collectionArea', sortOrder: 'DESC', limit: 1 } as const;
+
+    it('checks staff access for all three operations', async () => {
+        await expect(getWasteSummary({}, query, sum)).rejects.toMatchObject({ statusCode: 403 });
+        await expect(compareWaste({}, query, query, sum)).rejects.toMatchObject({ statusCode: 403 });
+        await expect(rankWaste({}, query, ranking)).rejects.toMatchObject({ statusCode: 403 });
+        expect(db.transaction).not.toHaveBeenCalled();
+    });
+
+    it('validates both scopes and the ranking options before reading', async () => {
+        await expect(compareWaste(staff, query, { ...query, metric: 'unknown' }, sum)).rejects.toThrow(/metric/);
+        await expect(rankWaste(staff, query, { ...ranking, limit: -1 })).rejects.toThrow(/limit/);
+        await expect(rankWaste(staff, query, {
+            ...ranking, groupBy: 'month', aggregation: { method: 'average', per: 'year' },
+        })).rejects.toThrow(/smaller/);
+        expect(db.transaction).not.toHaveBeenCalled();
+    });
+
+    it('uses a single repeatable read for a comparison', async () => {
+        runQuery.mockResolvedValueOnce({ rows: [] })
+            .mockResolvedValueOnce({ rows: [['2024-01-01', null, '1', '100', '100', '100', false]] })
+            .mockResolvedValueOnce({ rows: [['2025-01-01', null, '1', '150', '150', '150', false]] });
+        const previous = { ...query, period: { kind: 'year', year: 2024 } } as const;
+        const result = await compareWaste(staff, previous, query, sum);
+        expect(db.transaction).toHaveBeenCalledTimes(1);
+        expect(result.change).toEqual({ absoluteChange: 0.5, percentageChange: 50, direction: 'INCREASE' });
+        expect(() => JSON.stringify(result)).not.toThrow();
+    });
+
+    it('chooses the required database dimension for ranking and average per area', async () => {
+        for (const load of [
+            () => getWasteSummary(staff, query, { method: 'average', per: 'collectionArea' }),
+            () => rankWaste(staff, query, ranking),
+        ]) {
+            runQuery.mockResolvedValueOnce({ rows: [] })
+                .mockResolvedValueOnce({ rows: [['2025-01-01', faculty, '1', '100', '100', '100', false]] });
+            expect((await load()).status).toBe('SUCCESS');
+            expect(runQuery.mock.lastCall![0]).toMatch(/group by .*main_collection_area/);
+        }
+    });
 });
 
 describe('approved waste analytics retrieval', () => {

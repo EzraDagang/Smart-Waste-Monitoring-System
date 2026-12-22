@@ -8,7 +8,8 @@ process.env.SUPABASE_URL = 'http://127.0.0.1:54321';
 process.env.SUPABASE_SECRET_KEY = 'local-test-only';
 
 const { db } = await import('../../dist/config/databaseConnection.js');
-const { fetchApprovedWasteData } = await import('../../dist/services/wasteAnalyticsService.js');
+const { fetchApprovedWasteData, getWasteSummary, compareWaste, rankWaste } =
+    await import('../../dist/services/wasteAnalyticsService.js');
 const sql = db.$client;
 const staff = { user: { id: 'fixture' }, userRole: 'admin' };
 const faculty = 'Faculty of Computer Science and Information Technology (FCSIT/FSKTM)';
@@ -58,6 +59,32 @@ try {
     assert.equal(diverted.observations[0].sumHundredths, 4500);
     const empty = await fetchApprovedWasteData(staff, { ...query, period: { kind: 'month', year: 2025, month: 3 } });
     assert.deepEqual(empty.observations, []);
+
+    const sum = { method: 'sum' };
+    const campus = { metric: 'landfill', period };
+    const submissions = await getWasteSummary(staff, query, { method: 'average', per: 'submission' });
+    assert.equal(submissions.result.value, 0.30);
+    const monthly = await getWasteSummary(staff, query, { method: 'average', per: 'month' });
+    assert.equal(monthly.result.value, 0.45);
+    assert.deepEqual(monthly.coverage.observedMonths, ['2025-01', '2025-12']);
+    const perArea = await getWasteSummary(staff, campus, { method: 'average', per: 'collectionArea' });
+    assert.equal(perArea.result.value, 6.45);
+    const yearly = await compareWaste(staff, { ...query, period: { kind: 'year', year: 2024 } }, query, sum);
+    assert.equal(yearly.baseline.result.value, 100);
+    assert.equal(yearly.comparison.result.value, 0.90);
+    assert.equal(yearly.change.percentageChange, -99.1);
+    const byArea = await compareWaste(staff, query, { ...query, collectionArea: 'Other' }, sum);
+    assert.equal(byArea.change.absoluteChange, 11.10);
+    const byCategory = await compareWaste(staff, query, { ...query, metric: 'food waste' }, sum);
+    assert.equal(byCategory.change.percentageChange, 900);
+    const top = await rankWaste(staff, campus, {
+        aggregation: sum, groupBy: 'collectionArea', sortOrder: 'DESC', limit: 1,
+    });
+    assert.deepEqual(top.entries.map(entry => [entry.key, entry.value]), [['Other', 12]]);
+    const bottom = await rankWaste(staff, query, {
+        aggregation: sum, groupBy: 'month', sortOrder: 'ASC', limit: 1,
+    });
+    assert.deepEqual(bottom.entries.map(entry => [entry.key, entry.value]), [['2025-12', 0]]);
     console.log('Waste analytics PostgreSQL checks passed.');
 } finally {
     await sql.end();
