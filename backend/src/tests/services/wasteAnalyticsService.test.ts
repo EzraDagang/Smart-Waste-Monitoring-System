@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { User } from '@supabase/supabase-js';
 import { db } from '../../config/databaseConnection.js';
-import { compareWaste, fetchApprovedWasteData, getWasteSummary, rankWaste } from '../../services/wasteAnalyticsService.js';
+import {
+    compareWaste, fetchApprovedWasteData, filterWasteByThreshold, getKpiPerformance, getWasteComposition,
+    getWasteDistribution, getWasteSummary, getWasteTrend, rankWaste,
+} from '../../services/wasteAnalyticsService.js';
 import type { WasteDataQuery } from '../../services/wasteAnalyticsService.js';
 
 const runQuery = vi.hoisted(() => vi.fn());
@@ -62,6 +65,66 @@ describe('waste analysis service', () => {
             expect((await load()).status).toBe('SUCCESS');
             expect(runQuery.mock.lastCall![0]).toMatch(/group by .*main_collection_area/);
         }
+    });
+});
+
+describe('advanced analytics service', () => {
+    const threshold = { operator: 'gte', value: 5 } as const;
+    const period = query.period;
+    const target = ['1', '2024-01-01T00:00:00Z', 'Annual count', '3', 'submissions', '2025-01-01',
+        '2025-12-31', 'Waste', null, 'count', null, null, 'On Track'];
+
+    it('rejects unauthorised requests before any database access', async () => {
+        const user = { ...staff, userRole: 'ptj' };
+        await expect(getWasteTrend(user, query, 'month')).rejects.toMatchObject({ statusCode: 403 });
+        await expect(getWasteDistribution(user, query, 'collectionArea')).rejects.toMatchObject({ statusCode: 403 });
+        await expect(getWasteComposition(user, { period }, ['landfill', 'food waste'])).rejects.toMatchObject({ statusCode: 403 });
+        await expect(filterWasteByThreshold(user, query, { applyTo: 'submission', threshold }))
+            .rejects.toMatchObject({ statusCode: 403 });
+        await expect(getKpiPerformance(user, 'Count')).rejects.toMatchObject({ statusCode: 403 });
+        expect(db.transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects overlapping categories before querying', async () => {
+        await expect(getWasteComposition(staff, { period }, ['food waste', 'aerobic composting'])).rejects.toThrow(/overlap/);
+        await expect(getWasteComposition(staff, { period }, ['landfill', 'waste to landfill'])).rejects.toThrow(/overlap/);
+        expect(db.transaction).not.toHaveBeenCalled();
+    });
+
+    it('calculates composition with one aggregate query and returns the selected denominator', async () => {
+        runQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [['2', ['100', '300'], false]] });
+        const result = await getWasteComposition(staff, { period }, ['wet waste', 'dry waste']);
+        expect(result).toMatchObject({ denominator: 4, entries: [
+            { key: 'wetWaste', percentage: 25 }, { key: 'dryWaste', percentage: 75 },
+        ] });
+        expect(runQuery).toHaveBeenCalledTimes(2);
+    });
+
+    it('distinguishes no matches from missing measurements for record thresholds', async () => {
+        runQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [['3', '0', false]] });
+        const result = await filterWasteByThreshold(staff, query, { applyTo: 'submission', threshold });
+        expect(result).toMatchObject({ status: 'SUCCESS', recordCount: 3, matchedCount: 0, entries: [] });
+        runQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [['3', '0', true]] });
+        await expect(filterWasteByThreshold(staff, query, { applyTo: 'submission', threshold }))
+            .rejects.toMatchObject({ errorType: 'INVALID_ANALYTICS_DATA' });
+    });
+
+    it('keeps prior progress in the requested KPI window and omits dates without observations', async () => {
+        runQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [target] })
+            .mockResolvedValueOnce({ rows: [['2025-01-01', '2', '2', '2'], ['2025-03-10', '1', '1', '1']] });
+        const result = await getKpiPerformance(staff, 'Annual count', { kind: 'month', year: 2025, month: 3 });
+        expect(result.entries).toMatchObject([{ date: '2025-03-10', value: 3, achieved: true, differenceFromTarget: 0 }]);
+        expect(result.recordCount).toBe(3);
+        expect(runQuery.mock.lastCall![1]).toEqual(['Approved', '2025-01-01', '2025-03-31']);
+    });
+
+    it('requires a single configured KPI and rejects incomplete data', async () => {
+        await expect(getKpiPerformance(staff, 'Unknown')).rejects.toMatchObject({ statusCode: 404 });
+        runQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [target, target] });
+        await expect(getKpiPerformance(staff, 'Annual count')).rejects.toMatchObject({ errorType: 'CLARIFICATION_REQUIRED' });
+        runQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [target] })
+            .mockResolvedValueOnce({ rows: [['2025-01-01', null, '1', '0']] });
+        await expect(getKpiPerformance(staff, 'Annual count')).rejects.toMatchObject({ errorType: 'INVALID_ANALYTICS_DATA' });
     });
 });
 

@@ -63,26 +63,30 @@ function statusFor(value: number, target: typeof kpiTarget.$inferSelect) {
     return value / target.targetValue >= elapsed ? 'On Track' as const : 'Behind' as const;
 }
 
-async function withProgress(target: typeof kpiTarget.$inferSelect) {
+export async function loadKpiHistory(target: typeof kpiTarget.$inferSelect, reader: Pick<typeof db, 'select'> = db,
+    throughDate = target.endDate) {
     if (!validDate(target.startDate) || !validDate(target.endDate) ||
         target.endDate < target.startDate || !withinKpiDateSpan(target.startDate, target.endDate)) {
         throw new ApplicationError('INVALID_KPI_DATE_RANGE', 'KPI target has an invalid date range.', 500);
     }
     // Count submissions as rows; otherwise quote the configured metric column for aggregation.
-    const metric = target.metricKey === 'submissions' ? sql`1` : sql.identifier(target.metricKey!);
+    const metric = target.aggregation === 'count' || target.metricKey === 'submissions' ? sql`1` : sql.identifier(target.metricKey!);
     // Only approved submissions within the KPI period contribute to progress.
     // Optional scope fields narrow the results when they have a value.
     const filters = and(
         eq(wasteSubmissions.status, 'Approved'),
         gte(wasteSubmissions.date, target.startDate),
-        lte(wasteSubmissions.date, target.endDate),
+        lte(wasteSubmissions.date, throughDate < target.endDate ? throughDate : target.endDate),
         target.collectionArea ? eq(wasteSubmissions.mainCollectionArea, target.collectionArea) : undefined,
         target.disposalMethod ? eq(wasteSubmissions.mainDisposalMethod, target.disposalMethod) : undefined,
     );
     // Aggregate each day's matching rows according to the KPI's selected rule.
     const expression = target.aggregation === 'count' ? sql<number>`count(*)` :
         target.aggregation === 'average' ? sql<number>`avg(${metric}::numeric)` : sql<number>`sum(${metric}::numeric)`;
-    const observations = await db.select({ date: wasteSubmissions.date, value: expression, count: sql<number>`count(*)` })
+    const observations = await reader.select({
+        date: wasteSubmissions.date, value: expression, count: sql<number>`count(*)`,
+        measured: sql<number>`count(${metric})`,
+    })
         .from(wasteSubmissions).where(filters).groupBy(wasteSubmissions.date).orderBy(wasteSubmissions.date);
 
     // Build a cumulative chart: sums and counts accumulate daily; averages use
@@ -101,6 +105,11 @@ async function withProgress(target: typeof kpiTarget.$inferSelect) {
     });
     // Include a planned target for every day, but never invent actual observations.
     const historyData = buildKpiHistory(target.startDate, target.endDate, target.targetValue, observedValues, target.aggregation);
+    return { historyData, observations, observedValues };
+}
+
+async function withProgress(target: typeof kpiTarget.$inferSelect) {
+    const { historyData, observedValues } = await loadKpiHistory(target);
     // The most recent observation is the current progress; no observations means zero.
     const currentValue = observedValues.at(-1)?.value ?? 0;
     // Normalize nullable database fields for the API and calculate the live status.

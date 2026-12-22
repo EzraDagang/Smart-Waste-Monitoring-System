@@ -3,9 +3,9 @@ import { ApplicationError } from './applicationError.js';
 import { assertDisjointMetrics } from './wasteMetricRegistry.js';
 
 type Observation = WasteDataset['observations'][number];
-type Dimension = NonNullable<WasteDataset['groupBy']>;
+export type Dimension = NonNullable<WasteDataset['groupBy']>;
 type CalendarUnit = 'day' | 'month' | 'quarter' | 'year';
-type Grouping = CalendarUnit | Dimension;
+export type Grouping = CalendarUnit | Dimension;
 
 export type Aggregation =
     | { method: 'sum' | 'count' }
@@ -34,7 +34,7 @@ function validGroup(group: Grouping) {
 }
 
 // Daily observations can be split by one additional database dimension.
-export function requiredDimension(aggregation: Aggregation, ranking?: RankingOptions): Dimension | undefined {
+export function requiredDimension(aggregation: Aggregation, grouping?: RankingOptions | Grouping): Dimension | undefined {
     switch (aggregation?.method) {
         case 'sum':
         case 'count':
@@ -53,24 +53,26 @@ export function requiredDimension(aggregation: Aggregation, ranking?: RankingOpt
         default: return invalid('Unsupported aggregation.');
     }
     const per = 'per' in aggregation ? aggregation.per : 'submission';
-    if (ranking) {
-        if (!validGroup(ranking.groupBy) || !['ASC', 'DESC'].includes(ranking.sortOrder) ||
-            !Number.isSafeInteger(ranking.limit) || ranking.limit < 1 || ranking.limit > 100) {
+    if (grouping !== undefined) {
+        const groupBy = typeof grouping === 'string' ? grouping : grouping.groupBy;
+        if (!validGroup(groupBy)) return invalid('Unsupported grouping.');
+        if (typeof grouping !== 'string' && (!['ASC', 'DESC'].includes(grouping.sortOrder) ||
+            !Number.isSafeInteger(grouping.limit) || grouping.limit < 1 || grouping.limit > 100)) {
             return invalid('Specify a ranking dimension, direction and limit from 1 to 100.');
         }
-        if (isDimension(per) && isDimension(ranking.groupBy)) {
+        if (isDimension(per) && isDimension(groupBy)) {
             return invalid('Choose a single collection, source or disposal dimension.');
         }
-        if (per !== 'submission' && !isDimension(per) && !isDimension(ranking.groupBy) &&
-            calendarUnits.indexOf(per) >= calendarUnits.indexOf(ranking.groupBy)) {
-            return invalid('Use a smaller time unit within each ranked period.');
+        if (per !== 'submission' && !isDimension(per) && !isDimension(groupBy) &&
+            calendarUnits.indexOf(per) >= calendarUnits.indexOf(groupBy)) {
+            return invalid('Use a smaller time unit within each period.');
         }
-        if (isDimension(ranking.groupBy)) return ranking.groupBy;
+        if (isDimension(groupBy)) return groupBy;
     }
     return isDimension(per) ? per : undefined;
 }
 
-function groupKey(row: Observation, by: Grouping) {
+export function groupKey(row: Pick<Observation, 'date' | 'group'>, by: Grouping) {
     switch (by) {
         case 'day': return row.date;
         case 'month': return row.date.slice(0, 7);
@@ -80,7 +82,7 @@ function groupKey(row: Observation, by: Grouping) {
     }
 }
 
-function checkedSum(left: number, right: number) {
+export function checkedSum(left: number, right: number) {
     const total = left + right;
     if (!Number.isSafeInteger(total) || total < 0) {
         throw new ApplicationError('INVALID_ANALYTICS_DATA', 'Aggregate exceeds the supported range.', 422);
@@ -119,10 +121,10 @@ function aggregate(rows: Observation[], aggregation: Aggregation) {
     return { numerator, denominator, scale, value: numerator / denominator / scale, recordCount, sampleCount };
 }
 
-type Measure = ReturnType<typeof aggregate>;
+export type Measure = ReturnType<typeof aggregate>;
 
 // Cross-multiply before conversion to floating point so close averages and exact ties compare correctly.
-function difference(left: Measure, right: Measure) {
+export function difference(left: Measure, right: Measure) {
     return BigInt(left.numerator) * BigInt(right.denominator) - BigInt(right.numerator) * BigInt(left.denominator);
 }
 
@@ -138,8 +140,8 @@ export function calculateChange(baseline: Measure, comparison: Measure) {
     } as const;
 }
 
-function prepare(data: WasteDataset, aggregation: Aggregation, ranking?: RankingOptions) {
-    const dimension = requiredDimension(aggregation, ranking);
+function prepare(data: WasteDataset, aggregation: Aggregation, grouping?: RankingOptions | Grouping) {
+    const dimension = requiredDimension(aggregation, grouping);
     if (dimension && dimension !== data.groupBy) return invalid('Missing required grouping in the dataset.');
     const rows = dimension ? data.observations.filter(row => row.group?.trim()) : data.observations;
     const recordCount = rows.reduce((sum, row) => checkedSum(sum, row.recordCount), 0);
@@ -200,9 +202,9 @@ export function compareWasteData(first: WasteDataset, second: WasteDataset, aggr
     } as const;
 }
 
-export function rankWasteData(data: WasteDataset, options: RankingOptions) {
-    const { aggregation, groupBy, limit, sortOrder } = options;
-    const { rows, metadata } = prepare(data, aggregation, options);
+export function groupWasteData(data: WasteDataset, aggregation: Aggregation, grouping: Grouping | RankingOptions) {
+    const groupBy = typeof grouping === 'string' ? grouping : grouping.groupBy;
+    const { rows, metadata } = prepare(data, aggregation, grouping);
     const groups = new Map<string, Observation[]>();
     for (const row of rows) {
         const key = groupKey(row, groupBy)!;
@@ -210,7 +212,13 @@ export function rankWasteData(data: WasteDataset, options: RankingOptions) {
         if (group) group.push(row);
         else groups.set(key, [row]);
     }
-    const sorted = Array.from(groups, ([key, observations]) => ({ key, ...aggregate(observations, aggregation) }));
+    const entries = Array.from(groups, ([key, observations]) => ({ key, ...aggregate(observations, aggregation) }));
+    return { ...metadata, groupBy, entries };
+}
+
+export function rankWasteData(data: WasteDataset, options: RankingOptions) {
+    const { limit, sortOrder } = options;
+    const { entries: sorted, ...metadata } = groupWasteData(data, options.aggregation, options);
     sorted.sort((left, right) => {
         const delta = difference(left, right);
         if (delta === 0n) return left.key < right.key ? -1 : 1;
@@ -227,7 +235,7 @@ export function rankWasteData(data: WasteDataset, options: RankingOptions) {
         entries.push({ rank, ...item });
     }
     return {
-        ...metadata, groupBy, limit, sortOrder, tieRule: 'competition' as const,
-        status: entries.length ? 'SUCCESS' as const : 'NO_DATA' as const, groupCount: groups.size, entries,
+        ...metadata, limit, sortOrder, tieRule: 'competition' as const,
+        status: entries.length ? 'SUCCESS' as const : 'NO_DATA' as const, groupCount: sorted.length, entries,
     };
 }
