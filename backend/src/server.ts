@@ -10,6 +10,7 @@ import dataManagementRouter from "./routes/dataManagementRouter.js";
 import auditRouter from "./routes/auditRouter.js";
 import configRouter from "./routes/configRouter.js";
 import AIRouter from "./routes/AIRouter.js";
+import aiAssistantRouter from "./routes/aiAssistantRouter.js";
 import submissionAnomalyRouter from "./routes/submissionAnomalyRouter.js";
 import kpiRouter from "./routes/kpiRouter.js";
 import collectionRouter from "./routes/collectionRouter.js";
@@ -46,6 +47,8 @@ realtimeService.init()
 app.use(cors({exposedHeaders: ['Content-Disposition']}));
 app.use(requestLogger)
 app.use('/api/reports', reportRouter);
+// The assistant handles JSON locally so malformed bodies also receive safe, typed errors.
+app.use('/api/ai-assistant', aiAssistantRouter);
 app.use(express.json());
 app.use( "/api/submissions/",submissionRouter);
 app.use( "/api/data-management/", dataManagementRouter);
