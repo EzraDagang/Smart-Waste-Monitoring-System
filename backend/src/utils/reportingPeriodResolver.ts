@@ -75,8 +75,12 @@ function dateRange(input: ReportingPeriod, today: string) {
     }
 }
 
+export function reportingDate(now = new Date()) {
+    return reportingCalendar.format(now);
+}
+
 export function resolveReportingPeriod(input: ReportingPeriod, now = new Date()) {
-    const today = reportingCalendar.format(now);
+    const today = reportingDate(now);
     const { startDate, endDate } = dateRange(input, today);
     if (!validDate(startDate) || !validDate(endDate) || endDate < startDate) return invalidPeriod();
     return { startDate, endDate, today, timeZone: reportingTimeZone };

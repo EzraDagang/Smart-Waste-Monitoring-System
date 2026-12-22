@@ -41,7 +41,7 @@ export interface WasteDataQuery {
     groupBy?: keyof typeof dimensions;
 }
 
-type StaffSession = Pick<Express.Request, 'user' | 'userRole'>;
+export type StaffSession = Pick<Express.Request, 'user' | 'userRole'>;
 
 const queryKeys = new Set(['metric', 'period', 'collectionArea', 'dataResource', 'disposalMethod', 'groupBy']);
 
@@ -66,7 +66,7 @@ function checkedInteger(value: string) {
 type ReadTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type AnalysisScope = Omit<WasteDataQuery, 'groupBy'>;
 
-function requireStaff(session: StaffSession) {
+export function requireStaff(session: StaffSession) {
     if (!session?.user?.id || (session.userRole !== 'admin' && session.userRole !== 'super_admin')) {
         throw new ApplicationError('FORBIDDEN', 'Staff access required.', 403);
     }

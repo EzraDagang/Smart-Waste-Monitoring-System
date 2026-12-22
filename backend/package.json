@@ -36,7 +36,8 @@
     "postgres": "^3.4.9",
     "smart-waste-monitoring-system": "file:..",
     "uuid": "^14.0.3",
-    "yauzl": "3.4.0"
+    "yauzl": "3.4.0",
+    "zod": "4.4.3"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",

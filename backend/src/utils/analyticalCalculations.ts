@@ -166,7 +166,9 @@ export function summarizeWaste(data: WasteDataset, aggregation: Aggregation) {
     return { ...metadata, status: 'SUCCESS', result: aggregate(rows, aggregation) } as const;
 }
 
-function comparisonDimension(baseline: WasteDataset, comparison: WasteDataset, aggregation: Aggregation) {
+type ComparisonScope = Pick<WasteDataset, 'period' | 'metric' | 'filters'>;
+
+export function comparisonDimension(baseline: ComparisonScope, comparison: ComparisonScope, aggregation: Aggregation) {
     const differentPeriods = baseline.period.startDate !== comparison.period.startDate ||
         baseline.period.endDate !== comparison.period.endDate;
     const differentAreas = baseline.filters.collectionArea !== comparison.filters.collectionArea;
