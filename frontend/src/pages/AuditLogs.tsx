@@ -287,7 +287,7 @@ export const AuditLogs = () => {
                                     <td style={{ width: columnWidths['actions'] || '100px' }}>
                                         {(isRestorable || isExpired || isRestored) &&
                                             <ActionButton
-                                                actionType="approve" size="small" actionName="Restore" pendingLabel="Restoring…"
+                                                actionType="approve" size="small" actionName="Restore"
                                                 disabled={isSubmitting || !isRestorable}
                                                 confirmationMessage={`Are you sure you want to restore ${restoreTarget}?`}
                                                 action={() => runLogAction(async () => {
@@ -301,7 +301,7 @@ export const AuditLogs = () => {
                                         }
                                         {isRestorable &&
                                             <ActionButton
-                                                actionType="reject" size="small" actionName="Delete" pendingLabel="Deleting…"
+                                                actionType="reject" size="small" actionName="Delete"
                                                 disabled={isSubmitting}
                                                 confirmationMessage={`Are you sure you want to permanently delete ${deleteTarget}? This action cannot be undone.`}
                                                 action={() => runLogAction(
