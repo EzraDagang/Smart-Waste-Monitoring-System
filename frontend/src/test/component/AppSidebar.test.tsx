@@ -34,3 +34,23 @@ it('hides Reports for a role without its permission', () => {
     render(<MemoryRouter><Sidebar /></MemoryRouter>);
     expect(screen.queryByRole('link', { name: 'Reports' })).toBeNull();
 });
+
+it('hides the assistant for staff without dashboard access', () => {
+    vi.mocked(useAuth).mockReturnValue({
+        user: null, role: 'admin', permissions: [], isLoading: false, requiresPasswordChange: false,
+    });
+    render(<MemoryRouter><Sidebar /></MemoryRouter>);
+    expect(screen.queryByRole('link', { name: 'AI Assistant' })).toBeNull();
+});
+
+it.each(['admin', 'super_admin', 'ptj', 'truck_driver'])('gates assistant navigation for %s with dashboard access', role => {
+    vi.mocked(useAuth).mockReturnValue({
+        user: null, role, permissions: [PERMISSIONS.DASHBOARD], isLoading: false, requiresPasswordChange: false,
+    });
+    render(<MemoryRouter initialEntries={['/assistant']}><Sidebar /></MemoryRouter>);
+    const link = screen.queryByRole('link', { name: 'AI Assistant' });
+    if (role === 'admin' || role === 'super_admin') {
+        expect(link?.getAttribute('href')).toBe('/assistant');
+        expect(link?.getAttribute('aria-current')).toBe('page');
+    } else expect(link).toBeNull();
+});

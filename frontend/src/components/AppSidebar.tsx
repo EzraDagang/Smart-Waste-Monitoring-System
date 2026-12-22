@@ -1,22 +1,30 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import {Link, useLocation, useNavigate} from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
     faBars, faChartLine, faClipboardCheck, faDatabase, faFileLines, faFileWord, faGauge,
     faGlobe, faList, faRecycle, faRightFromBracket, faTruck, faUser,
-    faUsers, faWrench,
+    faUsers, faWrench, faCommentDots,
 } from '@fortawesome/free-solid-svg-icons';
 import { supabase } from '../config/supabaseClient';
 import { useAuth } from '../context/AuthContext';
-import {PERMISSIONS} from "../constants/permissions.ts";
+import {isAssistantStaff, PERMISSIONS} from "../constants/permissions.ts";
 
 const SIDEBAR_STORAGE_KEY = 'sidebar.collapsed';
+const narrowScreen = globalThis.matchMedia?.('(max-width: 640px)');
+function observeWidth(update: () => void) {
+    narrowScreen?.addEventListener('change', update);
+    return () => narrowScreen?.removeEventListener('change', update);
+}
 
 export const Sidebar = () => {
     const location = useLocation();
     const navigate = useNavigate();
-    const { user, permissions } = useAuth();
-    const [collapsed, setCollapsed] = useState(() => {
+    const { user, role, permissions } = useAuth();
+    const narrow = useSyncExternalStore(observeWidth, () => narrowScreen?.matches ?? false);
+    const compactChat = narrow && location.pathname === '/assistant';
+    const [expanded, setExpanded] = useState(false);
+    const [preference, setCollapsed] = useState(() => {
         try {
             return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true';
         } catch {
@@ -24,7 +32,9 @@ export const Sidebar = () => {
         }
     });
 
+    const collapsed = compactChat ? !expanded : preference;
     const toggleCollapsed = () => {
+        if (compactChat) return setExpanded(!expanded);
         setCollapsed(previous => {
             const next = !previous;
             try {
@@ -38,6 +48,9 @@ export const Sidebar = () => {
 
     const navItems = [
         { name: 'Dashboard', path: '/', permission: PERMISSIONS.DASHBOARD, icon: faGauge },
+        ...(isAssistantStaff(role) ? [
+            { name: 'AI Assistant', path: '/assistant', permission: PERMISSIONS.DASHBOARD, icon: faCommentDots },
+        ] : []),
         { name: 'Data Submission', path: '/submit', permission: PERMISSIONS.DATA_SUBMISSION, icon: faFileLines },
         { name: 'Submission Review', path: '/approve', permission: PERMISSIONS.SUBMISSION_REVIEW, icon: faClipboardCheck },
         { name: 'Data Management', path: '/data', permission: PERMISSIONS.DATA_MANAGEMENT, icon: faDatabase },
@@ -65,7 +78,7 @@ export const Sidebar = () => {
     const userName = user?.user_metadata?.full_name || user?.email || 'User';
 
     return (
-        <aside className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}`}>
+        <aside className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}${compactChat && expanded ? ' wa-nav-open' : ''}`}>
             <div className="sidebar-header">
                 <span aria-hidden="true">♻️</span>
                 {!collapsed && <span>UMZWC</span>}

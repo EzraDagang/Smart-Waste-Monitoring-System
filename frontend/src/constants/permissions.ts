@@ -16,6 +16,9 @@ export const PERMISSIONS = {
 
 export const AVAILABLE_PERMISSIONS = Object.values(PERMISSIONS);
 
+// The assistant is part of dashboard analytics. The API also requires a staff role.
+export const isAssistantStaff = (role: string | null) => role === 'admin' || role === 'super_admin';
+
 export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     super_admin: [
         PERMISSIONS.DASHBOARD,

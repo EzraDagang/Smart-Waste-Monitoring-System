@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ProtectedRoute from '../components/ProtectedRoute';
@@ -21,7 +22,9 @@ import KpiMonitoring from '../pages/KpiMonitoring';
 import CollectionPoint from '../pages/CollectionPoint';
 import CollectionPointPickup from '../pages/CollectionPointPickup';
 import UpdateCollectionLevel from '../pages/UpdateCollectionLevel';
-import { PERMISSIONS } from '../constants/permissions';
+import { isAssistantStaff, PERMISSIONS } from '../constants/permissions';
+
+const AiAssistant = lazy(() => import('../pages/AiAssistant'));
 
 const AppRoutes = () => {
     const { user, role, isLoading, requiresPasswordChange } = useAuth();
@@ -37,6 +40,8 @@ const AppRoutes = () => {
                 return 'Submission Review';
             case '/reports':
                 return 'Reports';
+            case '/assistant':
+                return 'AI Assistant';
             case '/data':
                 return 'Data Management';
             case '/kpi':
@@ -91,6 +96,9 @@ const AppRoutes = () => {
                 {/* DASHBOARD ACCESS */}
                 <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.DASHBOARD} />}>
                     {role !== 'ptj' && <Route path="/" element={<Dashboard />} />}
+                    <Route path="/assistant" element={isAssistantStaff(role)
+                        ? <Suspense fallback={<p role="status">Loading assistant…</p>}><AiAssistant key={user?.id} /></Suspense>
+                        : <Navigate to="/unauthorized" replace />} />
                 </Route>
 
                 {/* DATA SUBMISSION ACCESS */}
