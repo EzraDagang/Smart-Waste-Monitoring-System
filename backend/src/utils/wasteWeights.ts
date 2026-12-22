@@ -8,6 +8,13 @@ export const wasteInputKeys = [
 export type WasteInputKey = typeof wasteInputKeys[number];
 export type WasteWeightInputs = Partial<Record<WasteInputKey, number | string | null>>;
 
+// Shared by the dashboard derivation and database-side assistant queries.
+export const foodWasteInputs = ['food_waste_compost_open_air', 'food_waste_anaerobic_digestion'] as const;
+export const compostedAndRecycledInputs = [
+    ...foodWasteInputs, 'green_waste_compost_open_air', 'textile_waste_recycled_reused', 'waste_separated_collected',
+] as const;
+export const landfillInputs = ['wet_waste_mix', 'dry_waste_landscape'] as const;
+
 /** Database numeric values can arrive as strings. Missing measurements retain the existing zero default. */
 export function weightToHundredths(value: number | string | null | undefined): number {
     if (value == null) return 0;
@@ -26,9 +33,8 @@ export function weightToHundredths(value: number | string | null | undefined): n
 /** Pure derivation from the eight recorded streams; stored derived fields are never consulted. */
 export function deriveWasteWeights(input: WasteWeightInputs) {
     const c = Object.fromEntries(wasteInputKeys.map(key => [key, weightToHundredths(input[key])])) as Record<WasteInputKey, number>;
-    const composted = c.food_waste_compost_open_air + c.food_waste_anaerobic_digestion +
-        c.green_waste_compost_open_air + c.textile_waste_recycled_reused + c.waste_separated_collected;
-    const landfill = c.wet_waste_mix + c.dry_waste_landscape;
+    const composted = compostedAndRecycledInputs.reduce((sum, key) => sum + c[key], 0);
+    const landfill = landfillInputs.reduce((sum, key) => sum + c[key], 0);
     if (!Number.isSafeInteger(composted + landfill)) {
         throw new ApplicationError('VALIDATION_ERROR', 'Waste total is outside the supported range', 400);
     }
