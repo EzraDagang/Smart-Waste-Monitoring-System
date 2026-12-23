@@ -58,6 +58,13 @@ export const activate = async (req: Request, res: Response, next: NextFunction) 
     try { res.json(await collectionService.activate(String(req.params.id))); } catch (error) { next(error); }
 };
 
+export const getDeactivationKpiTargets = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const targets = await collectionService.getDeactivationKpiTargets(String(req.params.id));
+        res.set('Cache-Control', 'no-store').json(targets);
+    } catch (error) { next(error); }
+};
+
 export const deactivate = async (req: Request, res: Response, next: NextFunction) => {
     try { res.json(await collectionService.deactivate(String(req.params.id))); } catch (error) { next(error); }
 };

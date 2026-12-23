@@ -15,6 +15,7 @@ router.delete('/:id/assignments/:userId', isAdmin, controller.unassignUser);
 router.post('/', isAdmin, controller.create);
 router.patch('/:id', isAdmin, controller.updateData);
 router.patch('/:id/activate', isAdmin, controller.activate);
+router.get('/:id/deactivation-kpi-targets', isAdmin, controller.getDeactivationKpiTargets);
 router.patch('/:id/deactivate', isAdmin, controller.deactivate);
 router.delete('/:id', isAdmin, controller.remove);
 router.patch('/:id/level',isPTJ, controller.updateLevel);
