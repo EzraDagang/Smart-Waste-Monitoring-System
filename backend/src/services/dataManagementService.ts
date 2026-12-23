@@ -1,6 +1,6 @@
 import {db, supabaseClient} from "../config/databaseConnection.js";
 import {and, eq, getTableColumns, inArray, sql} from "drizzle-orm";
-import {wasteColumns, wasteSubmissions} from "../db/schema.js";
+import {collectionPoint, wasteColumns, wasteSubmissions} from "../db/schema.js";
 import AuditService from "./auditService.js";
 import type {WasteSubmission} from "../types/wasteSubmission.js";
 import {LogLevels, logService} from "../utils/logger.js";
@@ -30,7 +30,9 @@ class DataManagementService {
             .eq('status', 'Approved')
             .order('date', { ascending: false });
 
-        query = applyFilters(query, filters)
+        query = applyFilters(query, filters, {
+            exactFields: ['id', "collection_point_id", "data_resource"]
+        })
 
         query = applyPagination(query, page, pageSize);
 
@@ -203,7 +205,11 @@ class DataManagementService {
                 same = NumberUtils.equalsNotTypeSensitive(oldData[key], value);
             }
             if (same) continue;
-            log("updateData", LogLevels.DEBUG, `These value is not the same ${typeof oldData[key]} ${oldData[key]}, ${typeof value} ${value}`)
+            log("updateData", LogLevels.DEBUG, `These value changed ${typeof oldData[key]} ${oldData[key]}, ${typeof value} ${value}`, {
+                same,
+                type,
+                key
+            })
             updatePayload[key] = value;
             changedKeys.push(key);
         }
@@ -213,14 +219,34 @@ class DataManagementService {
             return oldData;
         }
 
+        // Resolve audit labels before opening the transaction; the update still stores IDs.
+        const collectionPointLabels = new Map<string, string>();
+        if (changedKeys.includes('collection_point_id')) {
+            const pointIds = [oldData.collection_point_id, updatePayload.collection_point_id]
+                .map(value => Number(value))
+                .filter(value => Number.isSafeInteger(value) && value > 0);
+            if (pointIds.length > 0) {
+                const points = await db.select({
+                    id: collectionPoint.id,
+                    label: collectionPoint.label,
+                }).from(collectionPoint).where(inArray(collectionPoint.id, [...new Set(pointIds)]));
+                points.forEach(point => collectionPointLabels.set(String(point.id), point.label));
+            }
+        }
+
+        const auditValue = (key: string, value: unknown) =>
+            key === 'collection_point_id' && value != null
+                ? collectionPointLabels.get(String(value)) ?? value
+                : value ?? null;
+
         // 3. Construct audit data objects containing ONLY changed fields
         const oldDataForAudit: Record<string, any> = {};
         const newDataForAudit: Record<string, any> = {};
 
         for (const key of changedKeys) {
             const label = columnMap.get(key)?.label || key;
-            oldDataForAudit[label] = oldData[key] ?? null;
-            newDataForAudit[label] = updatePayload[key] ?? null;
+            oldDataForAudit[label] = auditValue(key, oldData[key]);
+            newDataForAudit[label] = auditValue(key, updatePayload[key]);
         }
 
         // 3. Keep ONLY atomic mutations inside the transaction (2 queries total)
@@ -240,7 +266,7 @@ class DataManagementService {
             SET ${setClause}
             WHERE id = ${id}
             RETURNING *
-        `);
+            `);
 
             const updated = (updateResult as unknown as Record<string, any>[])[0];
 

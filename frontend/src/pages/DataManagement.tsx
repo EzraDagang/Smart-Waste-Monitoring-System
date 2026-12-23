@@ -1,6 +1,13 @@
 import {useCallback, useEffect, useState} from 'react';
 import FormInput from '../components/form/FormInput.tsx';
 import FormDropdown from '../components/form/FormDropdown.tsx';
+import FilterDropdown from '../components/filter/FilterDropdown.tsx';
+import CollectionPointFilterDropdown from '../components/filter/CollectionPointFilterDropdown.tsx';
+import FilterFieldDropdown from '../components/filter/FilterFieldDropdown.tsx';
+import FilterOperatorDropdown from '../components/filter/FilterOperatorDropdown.tsx';
+import FilterValueInput from '../components/filter/FilterValueInput.tsx';
+import FilterRemoveButton from '../components/filter/FilterRemoveButton.tsx';
+import EditCell from '../components/dataManagement/EditCell.tsx';
 import FormModal from '../components/form/FormModal.tsx';
 import {addData, deleteData, deleteMultipleData, getAllData, updateData, addColumn, deleteColumn} from '../services/dataManagementService.ts';
 import {toggleFormConfig} from '../services/configService.ts';
@@ -8,11 +15,12 @@ import {useNotification} from '../context/NotificationContext';
 import {type FieldConfig, type ColumnType, formatFieldType, type FormFieldValue} from "../types/FieldConfig.ts";
 import {useColumnConfig} from '../hooks/useColumnConfig.js';
 import {useSessionStorageState} from '../hooks/useSessionStorageState';
+import {useCollectionPoints} from "../hooks/useCollectionPoint.ts";
+import {CollectionPointUtil} from "../utils/collectionPointsUtil.ts";
 
 const FILTERS_STORAGE_KEY = 'dm.filters';
 
 const DataManagement = () => {
-    //TODO make sure to turn this back up to 3 before prod
     const WARNING_COUNTDOWN = 0
 
     const { showToast, showModal } = useNotification();
@@ -30,16 +38,17 @@ const DataManagement = () => {
     const [newRowData, setNewRowData] = useState<any>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [pendingFormField, setPendingFormField] = useState<string | null>(null);
-    const { data: fieldConfigs = [], isLoading, refetchColumnConfig } = useColumnConfig();
+    const {data: fieldConfigs = [], isLoading, syncColumnConfig } = useColumnConfig();
     const [isAddColumnModalOpen, setIsAddColumnModalOpen] = useState(false);
     const [isDeleteColumnModalOpen, setIsDeleteColumnModalOpen] = useState(false);
     const [newColumnConfig, setNewColumnConfig] = useState({colLabel: '', colType: 'text' as ColumnType , defaultValue: "", unit: ""});
     const [selectedColumnToDelete, setSelectedColumnToDelete] = useState('');
+    const collectionPoints= useCollectionPoints();
+
     // Pagination State
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [totalItems, setTotalItems] = useState(0);
-
     const totalPages = Math.ceil(totalItems / pageSize);
 
     const openInsertModal = () => {
@@ -73,7 +82,7 @@ const DataManagement = () => {
                 throw new Error("Please fill the column name")
             }
             await addColumn(newColumnConfig.colLabel, newColumnConfig.colType, newColumnConfig.defaultValue, newColumnConfig.unit);
-            await refetchColumnConfig();
+            await syncColumnConfig();
             await refreshAfterColumnChange();
             setIsAddColumnModalOpen(false);
             showToast(`Successfully added a new column: ${newColumnConfig.colLabel}`);
@@ -94,7 +103,7 @@ const DataManagement = () => {
             throw new Error("No column selected");
 
         await deleteColumn(selectedColumnToDelete);
-        await refetchColumnConfig()
+        await syncColumnConfig()
         await refreshAfterColumnChange(selectedColumnToDelete);
         setIsDeleteColumnModalOpen(false);
     };
@@ -125,7 +134,6 @@ const DataManagement = () => {
         return [
             { key: 'index', label: '#' },
                 ...fieldConfigs,
-            { key: 'actions', label: 'Actions' },
         ];
     }
     const fetchData = useCallback(async () => {
@@ -188,7 +196,7 @@ const DataManagement = () => {
         setPendingFormField(colName);
         try {
             await toggleFormConfig(colName);
-            await refetchColumnConfig();
+            await syncColumnConfig();
             showToast('Configuration updated successfully!');
         } catch (error) {
             console.error("Error updating config:", error);
@@ -236,7 +244,6 @@ const DataManagement = () => {
     };
 
     const handleCancel = () => { if (!isSubmitting) { setModalConfig(null); setCountdown(WARNING_COUNTDOWN); } };
-    const handleDelete = (id: string) => setModalConfig({ isOpen: true, action: 'delete', data: { id }, message: `Are you sure you want to delete record ${id}?` });
     const handleDeleteSelected = () => setModalConfig({ isOpen: true, action: 'deleteMultiple', data: { ids: selectedIds }, message: `Are you sure you want to delete ${selectedIds.length} records?` });
     const handleDeleteColumn = async() => {
         const columnLabel = fieldConfigs.find(f => f.key == selectedColumnToDelete)?.label;
@@ -256,15 +263,17 @@ const DataManagement = () => {
         const oldValue = itemToUpdate[field];
         const fieldConfig = fieldConfigs.find(f => f.key === field);
         const isNumber = fieldConfig?.formattedType === 'number';
-        const newValue = isNumber ? parseFloat(editValue) : editValue;
+        const newValue = fieldConfig?.type === 'boolean'
+            ? editValue === 'true'
+            : isNumber ? parseFloat(editValue) : editValue;
 
         if (oldValue !== newValue && !(isNumber && isNaN(newValue as number) && isNaN(oldValue as number))) {
             setIsSubmitting(true);
             try {
-                await updateData(id, { ...itemToUpdate, [field]: newValue });
+                const savedRow = await updateData(id, { [field]: newValue });
 
-                // Update local state directly to prevent re-fetch and maintain row order
-                const updatedData = data.map(item => item.id === id ? { ...item, [field]: newValue } : item);
+                // Display the value returned by the database, not the unverified input.
+                const updatedData = data.map(item => item.id === id ? savedRow : item);
                 setData(updatedData);
                 setFilteredData(updatedData);
             } catch (error) {
@@ -279,10 +288,11 @@ const DataManagement = () => {
         setEditValue('');
     };
 
-    const handleCellDoubleClick = (id: string, field: FieldConfig, value: string) => {
+    const handleCellDoubleClick = (id: string, field: FieldConfig, value: unknown) => {
         if (!field.isEditable || isSubmitting) return;
         setEditingCell({ id, field });
-        setEditValue(value);
+        const originalValue = value == null ? '' : String(value).trim();
+        setEditValue(field.type === 'boolean' ? originalValue.toLowerCase() : originalValue);
     };
 
     const addFilter = () => setFilters([...filters, { field: '', operator: '', value: '' }]);
@@ -313,189 +323,87 @@ const DataManagement = () => {
         }).format(date)
     }
 
-    const mainCollectionAreaOptions = () => {
-        return (
-            <>
-                <option value="">Select Area</option>
-                <option value="1st Residential College (Kolej Kediaman Tuanku Abdul Rahman)">1st Residential College</option>
-                <option value="2nd Residential College (Kolej Kediaman Tuanku Bahiyah)">2nd Residential College</option>
-                <option value="3rd Residential College (Kolej Kediaman Tuanku Kurshiah)">3rd Residential College</option>
-                <option value="4th Residential College (Kolej Kediaman Bestari)">4th Residential College</option>
-                <option value="5th Residential College (Kolej Kediaman Dayasari)">5th Residential College</option>
-                <option value="6th Residential College (Kolej Kediaman Ibnu Sina)">6th Residential College</option>
-                <option value="7th Residential College (Kolej Kediaman Za'ba)">7th Residential College</option>
-                <option value="8th Residential College (Kolej Kediaman Kinabalu)">8th Residential College</option>
-                <option value="9th Residential College (Kolej Kediaman Tun Syed Zahiruddin)">9th Residential College</option>
-                <option value="10th Residential College (Kolej Kediaman Tun Ahmad Zaidi)">10th Residential College</option>
-                <option value="11th Residential College (Kolej Kediaman Ungku Aziz)">11th Residential College</option>
-                <option value="12th Residential College (Kolej Kediaman Raja Dr. Nazrin Shah)">12th Residential College</option>
-                <option value="13th Residential College (KK13)">13th Residential College</option>
-                <option value="Faculty of Computer Science and Information Technology (FCSIT/FSKTM)">Faculty of Computer Science and Information Technology</option>
-                <option value="Faculty of Engineering">Faculty of Engineering</option>
-                <option value="Faculty of Science">Faculty of Science</option>
-                <option value="Faculty of Medicine">Faculty of Medicine</option>
-                <option value="Faculty of Dentistry">Faculty of Dentistry</option>
-                <option value="Faculty of Pharmacy">Faculty of Pharmacy</option>
-                <option value="Faculty of Law">Faculty of Law</option>
-                <option value="Faculty of Business and Economics">Faculty of Business and Economics</option>
-                <option value="Faculty of Built Environment">Faculty of Built Environment</option>
-                <option value="Faculty of Arts and Social Sciences">Faculty of Arts and Social Sciences</option>
-                <option value="Faculty of Languages and Linguistics">Faculty of Languages and Linguistics</option>
-                <option value="Faculty of Education">Faculty of Education</option>
-                <option value="Academy of Islamic Studies">Academy of Islamic Studies</option>
-                <option value="Academy of Malay Studies">Academy of Malay Studies</option>
-                <option value="Centre for Foundation Studies (PASUM)">Centre for Foundation Studies</option>
-                <option value="Sports and Exercise Sciences Centre">Sports and Exercise Sciences Centre</option>
-                <option value="Cultural Centre (Pusat Kebudayaan)">Cultural Centre</option>
-                <option value="Universiti Malaya Centre for Continuing Education (UMCCeD)">Universiti Malaya Centre for Continuing Education</option>
-                <option value="Chancellery (Pansor)">Chancellery</option>
-                <option value="Universiti Malaya Medical Centre (UMMC/PPUM)">Universiti Malaya Medical Centre</option>
-                <option value="Main Library (Universiti Malaya Library)">Main Library</option>
-                <option value="Institute for Advanced Studies (IAS)">Institute for Advanced Studies</option>
-                <option value="Asia-Europe Institute (AEI)">Asia-Europe Institute</option>
-                <option value="International Institute of Public Policy and Management (INPUMA)">International Institute of Public Policy and Management</option>
-                <option value="Perdanasiswa Complex (Student Affairs Department/HEP)">Perdanasiswa Complex</option>
-                <option value="Dewan Tunku Canselor (DTC)">Dewan Tunku Canselor</option>
-                <option value="UM Arena Complex / Varsity Stadium">UM Arena Complex / Varsity Stadium</option>
-            </>
-        )
-    }
-    const mainDisposalAreaOptions = () => {
-        return (
-            <>
-                <option value="">Select Method</option>
-                <option value="Composting">Composting</option>
-                <option value="Anaerobic Digestion">Anaerobic Digestion</option>
-                <option value="Recycling">Recycling</option>
-                <option value="Landfill">Landfill</option>
-            </>
-        )
-    }
+    const disposalMethodOptions = [
+        { value: '', label: 'Select Method' },
+        { value: 'Composting', label: 'Composting' },
+        { value: 'Anaerobic Digestion', label: 'Anaerobic Digestion' },
+        { value: 'Recycling', label: 'Recycling' },
+        { value: 'Landfill', label: 'Landfill' },
+    ];
+
 
     const renderCellContent = (item: any, column: typeof fieldConfigs[0], index: number) => {
         if (column.key === 'index') return (currentPage - 1) * pageSize + index + 1;
-        if (column.key === 'actions') return <button className="btn-action btn-reject" onClick={() => handleDelete(item.id)} disabled={isSubmitting}>Delete</button>;
 
         if (editingCell?.id === item.id && editingCell?.field.key === column.key) {
-            const type = editingCell?.field.formattedType ?? 'text'
+            const options = editingCell.field.type === 'boolean'
+                ? [
+                    { value: 'true', label: 'True' },
+                    { value: 'false', label: 'False' },
+                ]
+                : column.key === 'main_disposal_method'
+                    ? disposalMethodOptions
+                    : column.key === 'collection_point_id'
+                        ? [
+                            { value: '', label: 'Select Collection Point' },
+                            ...collectionPoints.allPoints.map(point => ({
+                                value: point.id,
+                                label: point.name,
+                                deactivated: !point.isActive,
+                            })),
+                        ]
+                        : undefined;
 
-            if (editingCell?.field.type === "boolean") {
-                return (
-                    <select
-                        name={editingCell?.field.key}
-                        value={editValue}
-                        onChange={(e) => {
-                            const isTrue = e.target.value === 'true';
-                            setEditValue(String(isTrue));
-                        }}
-                        onBlur={() => {
-                            if (!isSubmitting) {
-                                handleEditSave(item.id, column.key);
-                            }
-                        }}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                handleEditSave(item.id, column.key);
-                            }
-                            if (e.key === 'Escape') {
-                                setEditingCell(null);
-                                setEditValue('');
-                            }
-                        }}
-                        autoFocus
-                        disabled={isSubmitting}
-                    >
-                        <option value="true">True</option>
-                        <option value="false">False</option>
-                    </select>
-                );
-            } else if (editingCell?.field.key === "main_collection_area") {
-                return (
-                    <select
-                        name={column.key}
-                        value={editValue}
-                        onChange={(e) => setEditValue(e.target.value)}
-                        onBlur={() => {
-                            if (!isSubmitting) handleEditSave(item.id, column.key);
-                        }}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                handleEditSave(item.id, column.key);
-                            }
-                            if (e.key === 'Escape') {
-                                setEditingCell(null);
-                                setEditValue('');
-                            }
-                        }}
-                        autoFocus
-                        disabled={isSubmitting}
-                    >
-                        {mainCollectionAreaOptions()}
-                    </select>
-                );
-            } else if (editingCell?.field.key === "main_disposal_method") {
-                return (
-                    <select
-                        name={column.key}
-                        value={editValue}
-                        onChange={(e) => setEditValue(e.target.value)}
-                        onBlur={() => {
-                            if (!isSubmitting) handleEditSave(item.id, column.key);
-                        }}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                handleEditSave(item.id, column.key);
-                            }
-                            if (e.key === 'Escape') {
-                                setEditingCell(null);
-                                setEditValue('');
-                            }
-                        }}
-                        autoFocus
-                        disabled={isSubmitting}
-                    >
-                        {mainDisposalAreaOptions()}
-                    </select>
-                );
-            } else {
-                return (
-                    <input
-                        value={editValue}
-                        type={type}
-                        onChange={(e) => setEditValue(e.target.value)}
-                        onBlur={() => !isSubmitting && handleEditSave(item.id, column.key)}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                handleEditSave(item.id, column.key);
-                            }
-                            if (e.key === 'Escape') {
-                                setEditingCell(null);
-                                setEditValue('');
-                            }
-                        }}
-                        autoFocus
-                        disabled={isSubmitting}
-                        style={{
-                            width: "100%"
-                        }}
-                    />
-                );
-            }
+            return (
+                <EditCell
+                    value={editValue}
+                    name={column.key}
+                    inputType={editingCell.field.formattedType ?? 'text'}
+                    options={options}
+                    onSelect={setEditValue}
+                    onDropdownBlur={() => {
+                        if (!isSubmitting) handleEditSave(item.id, column.key);
+                    }}
+                    onEscape={() => {
+                        setEditingCell(null);
+                        setEditValue('');
+                    }}
+                    disabled={isSubmitting}
+                    onChange={(event) => {
+                        const value = event.target.value;
+                        setEditValue(value);
+                    }}
+                    onBlur={() => {
+                        if (!isSubmitting) handleEditSave(item.id, column.key);
+                    }}
+                    onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            handleEditSave(item.id, column.key);
+                        } else if (event.key === 'Escape') {
+                            setEditingCell(null);
+                            setEditValue('');
+                        }
+                    }}
+                />
+            );
         }
 
         const cellValue = item[column.key];
-        const displayValue = cellValue !== null && cellValue !== undefined && cellValue !== ''
+        let displayValue = cellValue !== null && cellValue !== undefined && cellValue !== ''
             ? String(cellValue)
             : '\u00A0'; // Fallback to non-breaking space for empty values
-
+        if(column.key=="updated_at" || column.key=="created_at"){
+            displayValue = isoStringFormattedDateTime(displayValue);
+        }
+        else if(column.key=="collection_point_id"){
+            const point = collectionPoints.allPoints.find(point => point.id === displayValue);
+            return <div onDoubleClick={() => handleCellDoubleClick(item.id, column, cellValue ?? '')}
+                style={{ minHeight: '1.5rem', width: '100%', cursor: column.isEditable ? 'pointer' : 'default' }}>
+                {point?.name ?? ''}{point && !point.isActive && <> <span className="status-badge status-badge--danger status-badge--compact">Deactivated</span></>}
+            </div>;
+        }
         return (
             <div
                 onDoubleClick={() => handleCellDoubleClick(item.id, column, cellValue ?? '')}
@@ -506,7 +414,7 @@ const DataManagement = () => {
                     cursor: column.isEditable ? 'pointer' : "default"
                 }}
             >
-                {column.key=="updated_at" || column.key=="created_at" ? isoStringFormattedDateTime(displayValue) : displayValue}
+                {displayValue}
             </div>
         );
     };
@@ -534,41 +442,46 @@ const DataManagement = () => {
 
         if (field.key === 'main_disposal_method') {
             return (
-                <select
+                <FormDropdown
                     id={`insert-${field.key}`}
+                    label={`${field.label}${field.unit ? ` (${field.unit})` : ''}`}
                     value={displayValue}
                     onChange={(e) => onChange(e.target.value)}
-                    className="form-input"
-                >
-                    {mainDisposalAreaOptions()}
-                </select>
+                    options={[
+                        { value: '', label: 'Select Method' },
+                        { value: 'Composting', label: 'Composting' },
+                        { value: 'Anaerobic Digestion', label: 'Anaerobic Digestion' },
+                        { value: 'Recycling', label: 'Recycling' },
+                        { value: 'Landfill', label: 'Landfill' },
+                    ]}
+                />
             );
         }
 
-        if (field.key === 'main_collection_area') {
+        if (field.key === 'collection_point_id'){
             return (
-                <select
+                <FormDropdown
                     id={`insert-${field.key}`}
+                    label={`${field.label}${field.unit ? ` (${field.unit})` : ''}`}
                     value={displayValue}
                     onChange={(e) => onChange(e.target.value)}
-                    className="form-input"
-                >
-                    {mainCollectionAreaOptions()}
-                </select>
-            );
+                    options={CollectionPointUtil.getDropdownList(collectionPoints.allPoints)}
+                />
+            )
         }
 
         if (field.type === 'boolean') {
             return (
-                <select
+                <FormDropdown
                     id={`insert-${field.key}`}
+                    label={`${field.label}${field.unit ? ` (${field.unit})` : ''}`}
                     value={displayValue}
                     onChange={(e) => onChange(e.target.value)}
-                    className="form-input"
-                >
-                    <option value="true">True</option>
-                    <option value="false">False</option>
-                </select>
+                    options={[
+                        {value: "true", label: "True"},
+                        {value: "false", label: "False"}
+                    ]}
+                />
             );
         }
 
@@ -615,11 +528,8 @@ const DataManagement = () => {
                         {fieldConfigs
                             .filter((c) => c.isPublic)
                             .map((field) => (
-                                field.key === 'main_disposal_method' || field.key === 'main_collection_area' || field.type === 'boolean'
+                                field.type === 'boolean'
                                 ? <div key={field.key} className="form-group">
-                                    <label htmlFor={`insert-${field.key}`} className="form-label" style={{ color: '#000000' }}>
-                                        {field.label}{field.unit ? ` (${field.unit})` : ''}
-                                    </label>
                                     {renderInsertFormField(
                                         field,
                                         newRowData[field.key],
@@ -830,64 +740,59 @@ const DataManagement = () => {
                         const fieldType = field?.type;
                         const formattedFieldType = field?.formattedType;
                         const isNumericalOrDate = formattedFieldType === 'number' || formattedFieldType === 'date';
-                        const showValueInput = filter.field && (!isNumericalOrDate || filter.operator);
+                        const showValueInput = filter.field && (!isNumericalOrDate || filter.operator || filter.field=="collection_point_id");
 
                         return (
                             <div key={index} style={{ marginBottom: '0.5rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                                 {/* Column Select */}
-                                <select
+                                <FilterFieldDropdown
                                     value={filter.field}
-                                    onChange={(e) => updateFilter(index, 'field', e.target.value)}
+                                    onChange={(value) => updateFilter(index, 'field', value)}
                                     style={inputStyle}
-                                >
-                                    <option value="">Select Column</option>
-                                    {fieldConfigs.map(f => (
-                                        <option key={f.key} value={f.key}>{f.label}</option>
-                                    ))}
-                                </select>
+                                    fields={fieldConfigs}
+                                />
 
                                 {/* Operator Select */}
-                                {filter.field && isNumericalOrDate && (
-                                    <select
+                                {filter.field && isNumericalOrDate && filter.field != "collection_point_id" &&(
+                                    <FilterOperatorDropdown
                                         value={filter.operator}
-                                        onChange={(e) => updateFilter(index, 'operator', e.target.value)}
+                                        onChange={(value) => updateFilter(index, 'operator', value)}
                                         style={inputStyle}
-                                    >
-                                        <option value="">Select Operation</option>
-                                        {formattedFieldType === 'date' ? (
-                                            <>
-                                                <option value=">">After</option>
-                                                <option value="<">Before</option>
-                                                <option value="=">On</option>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <option value=">">Greater Than</option>
-                                                <option value="<">Smaller Than</option>
-                                                <option value="=">Equal</option>
-                                            </>
-                                        )}
-                                    </select>
+                                        fieldType={formattedFieldType === 'date' ? 'date' : 'number'}
+                                    />
                                 )}
 
                                 {/* Value Input */}
                                 {showValueInput && (
                                     fieldType === 'boolean' ? (
-                                        <select value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle}>
-                                            <option value="">Select Value</option>
-                                            <option value="true">True</option>
-                                            <option value="false">False</option>
-                                        </select>
-                                    ) : filter.field === 'main_collection_area' ? (
-                                        <select value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle}>
-                                            {mainCollectionAreaOptions()}
-                                        </select>
+                                        <FilterDropdown value={filter.value} onChange={(value) => updateFilter(index, 'value', value)} style={inputStyle}
+                                            options={[
+                                                { value: '', label: 'Select Value' },
+                                                { value: 'true', label: 'True' },
+                                                { value: 'false', label: 'False' },
+                                            ]}
+                                        />
                                     ) : filter.field === 'main_disposal_method' ? (
-                                        <select value={filter.value} onChange={(e) => updateFilter(index, 'value', e.target.value)} style={inputStyle}>
-                                            {mainDisposalAreaOptions()}
-                                        </select>
+                                        <FilterDropdown value={filter.value} onChange={(value) => updateFilter(index, 'value', value)} style={inputStyle} options={disposalMethodOptions} />
+
+                                    ) : filter.field === 'data_resource' ? (
+                                        <FilterDropdown value={filter.value} onChange={(value) => updateFilter(index, 'value', value)} style={inputStyle}
+                                                        options={[
+                                                            {value: "", label: "Select Data Resource"},
+                                                            {value: "Form Submission", label: "Form Submission"},
+                                                            {value: "Manual Entry", label: "Manual Entry"},
+                                                            {value: "Batch Upload", label: "Batch Upload"}
+                                                        ]}
+                                        />
+                                    ) : filter.field === "collection_point_id" ? (
+                                        <CollectionPointFilterDropdown
+                                            value={filter.value}
+                                            onChange={(value) => updateFilter(index, 'value', value)}
+                                            style={inputStyle}
+                                            points={collectionPoints.allPoints}
+                                        />
                                     ) : (
-                                        <input
+                                        <FilterValueInput
                                             type={formattedFieldType === 'date' ? 'date' : formattedFieldType === 'number' ? 'number' : 'text'}
                                             value={filter.value}
                                             onChange={(e) => updateFilter(index, 'value', e.target.value)}
@@ -898,12 +803,7 @@ const DataManagement = () => {
                                 )}
 
                                 {/* Remove Button */}
-                                <img
-                                    src="/circle-minus.png"
-                                    alt="Remove"
-                                    onClick={() => removeFilter(index)}
-                                    style={{ width: '1.5rem', height: '1.5rem', cursor: 'pointer', transition: 'filter 0.2s' }}
-                                />
+                                <FilterRemoveButton onClick={() => removeFilter(index)} />
                             </div>
                         );
                     })}
@@ -925,7 +825,7 @@ const DataManagement = () => {
                                     <tr key={item.id}>
                                         <td><input type="checkbox" checked={selectedIds.includes(item.id)} onChange={() => toggleSelect(item.id)} /></td>
                                         {getAllFields().map(column => (
-                                            <td key={column.key} style={{ width: columnWidths[column.key] || '150px', overflowWrap: 'break-word', wordWrap: 'break-word', whiteSpace: 'normal' }}>
+                                            <td key={column.key} style={{ width: columnWidths[column.key] || '150px', overflowWrap: 'break-word', wordWrap: 'break-word', whiteSpace: 'normal', backgroundColor: editingCell?.id === item.id && editingCell?.field.key === column.key ? 'var(--card)' : undefined }}>
                                                 {renderCellContent(item, column, index)}
                                             </td>
                                         ))}

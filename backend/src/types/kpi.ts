@@ -12,7 +12,7 @@ export type KpiInput = {
     category: string;
     metricKey: string;
     aggregation: KpiAggregation;
-    collectionArea: string;
+    collectionPointId: number | null;
     disposalMethod: KpiDisposalMethod | '';
 };
 

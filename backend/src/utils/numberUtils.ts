@@ -17,8 +17,8 @@ export class NumberUtils {
             logService('NumberUtils', 'toNumber', LogLevels.WARN, 'Invalid numeric value');
             throw new ApplicationError('VALIDATION_ERROR', 'Invalid numeric value', 400);
         }
-        if (typeof value === 'string') {
-            logService('NumberUtils', 'toNumber', LogLevels.DEBUG, 'Converted numeric string');
+    if (typeof value === 'string') {
+            logService('NumberUtils', 'toNumber', LogLevels.DEBUG, `Converted numeric string: ${value}`);
         }
         return number;
     }

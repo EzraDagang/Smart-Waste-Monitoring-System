@@ -126,8 +126,8 @@ export function useRealtimeCache<T>(config: RealtimeCacheConfig<T>) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [cacheKey]);
 
-    // 2. Refresh from network (reads latest cache data or forces fetcher call)
-    const refetch = useCallback(async () => {
+    // Refresh from the API after a local mutation, independent of SSE timing.
+    const sync = useCallback(async () => {
         setSnapshot(prev => ({ ...prev, isLoading: true }));
         try {
             const freshData = await config.fetcher();
@@ -154,7 +154,7 @@ export function useRealtimeCache<T>(config: RealtimeCacheConfig<T>) {
         isLoading: snapshot.isLoading,
         isError: snapshot.error !== null,
         error: snapshot.error,
-        refetch,       // Call to re-run fetcher() API call
+        sync,          // Fetch authoritative data after local changes
         syncWithCache, // Call to pull accumulated background SSE patches into view
     };
 }

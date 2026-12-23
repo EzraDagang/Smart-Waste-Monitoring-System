@@ -1,5 +1,5 @@
 import type { Response } from 'express';
-import { LogLevels, logService } from "../utils/logger.js";
+import { LogLevels, logService } from "../../utils/logger.js";
 
 interface SSEClient {
     id: string;

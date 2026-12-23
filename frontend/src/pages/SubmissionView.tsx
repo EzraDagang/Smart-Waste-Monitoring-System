@@ -2,11 +2,14 @@ import { useParams, Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { getSubmissionById, getBatchSubmissions } from '../services/submissionService.ts';
 import {useColumnConfig} from "../hooks/useColumnConfig.ts";
+import {useCollectionPoints} from "../hooks/useCollectionPoint.ts";
+import {CollectionPointUtil} from "../utils/collectionPointsUtil.ts";
 
 export const SubmissionView = () => {
     const { id, batchId } = useParams<{ id?: string, batchId?: string }>();
     const [submissions, setSubmissions] = useState<any[]>([]);
     const {data: fieldConfig} = useColumnConfig()
+    const collectionPoints = useCollectionPoints();
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -39,6 +42,8 @@ export const SubmissionView = () => {
     const isBatch = submissions.length > 1 || !!batchId;
     const displayFields = fieldConfig.filter(f => !['is_anomaly', 'anomaly_reason'].includes(f.key));
     const status = submissions[0]?.status;
+    const displayCollectionPoint = (value: unknown) =>
+        CollectionPointUtil.getDisplayNameById(collectionPoints.allPoints, String(value ?? '')) || String(value ?? '');
 
     // Define status style map outside component body (stable memory reference)
     const STATUS_STYLES: Record<string, React.CSSProperties> = {
@@ -56,7 +61,7 @@ export const SubmissionView = () => {
         <div className="dashboard-card">
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 <h2 className="green-header" style={{ display: 'flex', alignItems: 'center', margin: 0 }}>
-                    {isBatch ? `Batch Submission View: ${batchId}` : `Submission View: ${submissions[0].main_collection_area}`}
+                    {isBatch ? `Batch Submission View: ${batchId}` : `Submission View: ${displayCollectionPoint(submissions[0].collection_point_id)}`}
                 </h2>
                 {status && (
                     <span style={{
@@ -66,7 +71,7 @@ export const SubmissionView = () => {
                         ...(STATUS_STYLES[status] ?? DEFAULT_STATUS_STYLE)
                     }}>
                 {status}
-</span>
+                    </span>
                 )}
             </div>
 
@@ -84,7 +89,9 @@ export const SubmissionView = () => {
                             {submissions.map((sub, idx) => (
                                 <tr key={sub.id || idx}>
                                     {displayFields.map(field => (
-                                        <td key={field.key}>{sub[field.key]}</td>
+                                        <td key={field.key}>
+                                            {field.key === 'collection_point_id' ? displayCollectionPoint(sub[field.key]) : sub[field.key]}
+                                        </td>
                                     ))}
                                 </tr>
                             ))}
@@ -100,7 +107,11 @@ export const SubmissionView = () => {
                             {displayFields.map(field => (
                                 <tr key={field.key}>
                                     <td><strong>{field.label}</strong></td>
-                                    <td>{String(submissions[0][field.key])}</td>
+                                    <td>
+                                        {field.key === 'collection_point_id'
+                                            ? displayCollectionPoint(submissions[0][field.key])
+                                            : String(submissions[0][field.key])}
+                                    </td>
                                 </tr>
                             ))}
                         </tbody>

@@ -244,7 +244,7 @@
   border: none;
 }
 
-.btn-approve:disabled {
+.btn-approve:disabled:not(.btn-action--pending) {
   background-color: #9ca3af !important; /* Gray color */
   border-color: #9ca3af !important;
   color: #ffffff !important;
@@ -262,6 +262,15 @@
   background-color: #3b82f6;
   color: white;
   border: none;
+}
+
+.btn-action.btn-action--pending:disabled {
+  background-color: #9ca3af;
+  border-color: #9ca3af;
+  color: #111827;
+  cursor: not-allowed;
+  filter: none;
+  opacity: 1;
 }
 
 

@@ -10,7 +10,7 @@ export default function CollectionPointPickup() {
 
     const refresh = useCallback(async () => {
         setLoading(true);
-        try { setPoints(await getCollectionPoints()); setError(''); }
+        try { setPoints((await getCollectionPoints()).filter(point => point.isActive)); setError(''); }
         catch (err) { setError((err as Error).message); }
         finally { setLoading(false); }
     }, []);

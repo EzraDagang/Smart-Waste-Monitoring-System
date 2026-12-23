@@ -7,6 +7,8 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
 import type { SubmissionAnomaly } from "../types/SubmissionAnomaly.ts";
 import {useColumnConfig} from "../hooks/useColumnConfig.ts";
+import {useCollectionPoints} from "../hooks/useCollectionPoint.ts";
+import {CollectionPointUtil} from "../utils/collectionPointsUtil.ts";
 
 const AnomalyTooltip = ({ columnLabel, reasons }: { columnLabel: string; reasons: string[] }) => (
     <span style={{ position: 'relative', display: 'inline-block', marginLeft: '0.25rem' }}>
@@ -49,6 +51,7 @@ export const SubmissionDetails = () => {
     const [submissions, setSubmissions] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const {data: fieldConfigs} = useColumnConfig();
+    const collectionPoints = useCollectionPoints();
     const [anomalies, setAnomalies] = useState<SubmissionAnomaly[]>([]);
 
     useEffect(() => {
@@ -112,11 +115,13 @@ export const SubmissionDetails = () => {
 
     const isBatch = submissions.length > 1 || !!batchId;
     const displayFields = fieldConfigs.filter(f => !['is_anomaly', 'anomaly_reason'].includes(f.key));
+    const displayCollectionPoint = (value: unknown) =>
+        CollectionPointUtil.getDisplayNameById(collectionPoints.allPoints, String(value ?? '')) || String(value ?? '');
 
     return (
         <div className="dashboard-card">
             <h2 className="green-header">
-                {isBatch ? `Batch Submission Review: ${batchId}` : `Submission Review: ${submissions[0].main_collection_area}`}
+                {isBatch ? `Batch Submission Review: ${batchId}` : `Submission Review: ${displayCollectionPoint(submissions[0].collection_point_id)}`}
             </h2>
 
             {isBatch && (
@@ -138,7 +143,7 @@ export const SubmissionDetails = () => {
                                         );
                                         return (
                                             <td key={field.key}>
-                                                {sub[field.key]}
+                                                {field.key === 'collection_point_id' ? displayCollectionPoint(sub[field.key]) : sub[field.key]}
                                                 {cellAnomalies.length > 0 && (
                                                     <AnomalyTooltip columnLabel={field.label} reasons={cellAnomalies.map(a => a.reason)} />
                                                 )}
@@ -175,7 +180,7 @@ export const SubmissionDetails = () => {
                                                 </ul>
                                             ) : (
                                                 <>
-                                                    {String(value)}
+                                                    {field.key === 'collection_point_id' ? displayCollectionPoint(value) : String(value)}
                                                     {cellAnomalies.length > 0 && (
                                                         <AnomalyTooltip columnLabel={field.label} reasons={cellAnomalies.map(a => a.reason)} />
                                                     )}

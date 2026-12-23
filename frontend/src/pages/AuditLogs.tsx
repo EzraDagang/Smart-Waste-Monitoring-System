@@ -10,11 +10,17 @@ import {
 import type {Filter} from "../types/Filter.ts";
 import { useSessionStorageState } from '../hooks/useSessionStorageState';
 import DataContainer from '../components/DataContainer';
+import ActionButton from '../components/ActionButton';
+import FilterDropdown from '../components/filter/FilterDropdown.tsx';
+import FilterFieldDropdown from '../components/filter/FilterFieldDropdown.tsx';
+import FilterOperatorDropdown from '../components/filter/FilterOperatorDropdown.tsx';
+import FilterValueInput from '../components/filter/FilterValueInput.tsx';
+import FilterRemoveButton from '../components/filter/FilterRemoveButton.tsx';
 
 const FILTERS_STORAGE_KEY = 'auditLogs.filters';
 
 export const AuditLogs = () => {
-    const { showToast, showModal } = useNotification();
+    const { showToast } = useNotification();
     const [logs, setLogs] = useState<AuditLog[]>([]);
     const [totalItems, setTotalItems] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
@@ -49,101 +55,16 @@ export const AuditLogs = () => {
         doFetchLogs()
     }, [fetchLogs]);
 
-    const handleRestoreRecord = async (ids: string[], deleteLogId: string) => {
-        if (isSubmitting) return;
-        
-        const count = ids.length;
-        const message = count === 1 ? `restore record ${ids[0]}` : `restore ${count} records`;
-        
-        showModal({
-            title: 'Confirm Restore',
-            message: `Are you sure you want to ${message}?`,
-            onConfirm: async () => {
-                setIsSubmitting(true);
-                try {
-                    await restoreRecords(ids, deleteLogId);
-                    showToast('Records restored successfully!');
-                    await fetchLogs(); // Refresh logs to show the RESTORE action
-                } catch (error) {
-                    console.error('Error restoring records:', error);
-                    showModal({
-                        title: 'Restore Failed',
-                        message: `Failed to restore records: ${(error as Error).message}`,
-                        type: 'error'
-                    });
-                } finally {
-                    setIsSubmitting(false);
-                }
-            }
-        });
-    };
-
-    const handleRestoreColumn = async (columnName: string | undefined, deleteLogId: string) => {
-        if (isSubmitting) return;
-        if(columnName === undefined) {
-            showModal({
-                title: "Restore Failed",
-                message: "Column name is missing",
-                type: "error"
-            })
-            return
+    const runLogAction = async (action: () => Promise<unknown>, successMessage: string) => {
+        if (isSubmitting) return false;
+        setIsSubmitting(true);
+        try {
+            await action();
+            showToast(successMessage);
+            await fetchLogs();
+        } finally {
+            setIsSubmitting(false);
         }
-
-
-        showModal({
-            title: 'Confirm Restore',
-            message: `Are you sure you want to restore column: ${columnName}?`,
-            onConfirm: async () => {
-                setIsSubmitting(true);
-                try {
-                    await restoreColumn(columnName, deleteLogId);
-                    showToast('Records restored successfully!');
-                    await fetchLogs(); // Refresh logs to show the RESTORE action
-                } catch (error) {
-                    console.error('Error restoring records:', error);
-                    showModal({
-                        title: 'Restore Failed',
-                        message: `Failed to restore records: ${(error as Error).message}`,
-                        type: 'error'
-                    });
-                } finally {
-                    setIsSubmitting(false);
-                }
-            }
-        });
-    }
-
-    const handleDelete = async (log: AuditLog) => {
-        if (isSubmitting) return;
-
-        const isRecord = log.actionType === 'DELETE';
-        const target = isRecord ? 'records' : `column "${log.recordId}"`;
-
-        showModal({
-            title: 'Confirm Permanent Deletion',
-            message: `Are you sure you want to permanently delete ${target}? This action cannot be undone.`,
-            onConfirm: async () => {
-                setIsSubmitting(true);
-                try {
-                    if (isRecord) {
-                        await deleteRecordsPermanently(log.id);
-                    } else {
-                        await deleteColumnPermanently(log.id);
-                    }
-                    showToast(`${isRecord ? 'Records' : 'Column'} permanently deleted!`);
-                    await fetchLogs();
-                } catch (error) {
-                    console.error('Error deleting permanently:', error);
-                    showModal({
-                        title: 'Delete Failed',
-                        message: `Failed to delete permanently: ${(error as Error).message}`,
-                        type: 'error'
-                    });
-                } finally {
-                    setIsSubmitting(false);
-                }
-            }
-        });
     };
 
     const addFilter = () => setFilters([...filters, { field: '', operator: '', value: '' }]);
@@ -192,47 +113,23 @@ export const AuditLogs = () => {
         return ids;
     };
 
-    const auditLogsFieldOptions = () =>{
-        return (<>
-            <option value="">Select Column</option>
-            <option value="id">ID</option>
-            <option value="action_type">Action Type</option>
-            <option value="performed_by">User</option>
-            <option value="status">Status</option>
-            <option value="date">Date</option>
-         </>)
-    }
+    const auditLogsFields = [
+        { key: 'id', label: 'ID' },
+        { key: 'action_type', label: 'Action Type' },
+        { key: 'performed_by', label: 'User' },
+        { key: 'status', label: 'Status' },
+        { key: 'date', label: 'Date' },
+    ];
 
-    const operationOptions = () => {
-        return (<>
-            <option value="">Select Operation</option>
-            <option value=">">After</option>
-            <option value="<">Before</option>
-            <option value="=">On</option>
-        </>)
-    }
+    const actionTypeOptions = [
+        { value: '', label: 'Select Action Type' },
+        ...['INSERT', 'UPDATE', 'DELETE', 'DROP COLUMN', 'ADD COLUMN', 'RESTORE'].map(value => ({ value, label: value })),
+    ];
 
-    const actionTypeOptions = () => {
-        return (<>
-            <option value="">Select Action Type</option>
-            <option value="INSERT">INSERT</option>
-            <option value="UPDATE">UPDATE</option>
-            <option value="DELETE">DELETE</option>
-            <option value="DROP COLUMN">DROP COLUMN</option>
-            <option value="ADD COLUMN">ADD COLUMN</option>
-            <option value="RESTORE">RESTORE</option>
-        </>)
-    }
-
-    const statusOptions = () => {
-        return (<>
-            <option value="">Select status</option>
-            <option value="INFO LOG">INFO LOG</option>
-            <option value="RESTORED">RESTORED</option>
-            <option value="EXPIRED">EXPIRED</option>
-            <option value="PENDING RESTORE">PENDING RESTORE</option>
-        </>)
-    }
+    const statusOptions = [
+        { value: '', label: 'Select status' },
+        ...['INFO LOG', 'RESTORED', 'EXPIRED', 'PENDING RESTORE'].map(value => ({ value, label: value })),
+    ];
 
     const getActionTypeColor = (actionType: AuditLogActionType): string => {
         switch (actionType) {
@@ -284,45 +181,41 @@ export const AuditLogs = () => {
                 const isDate = filter.field === 'date';
                 return (
                     <div key={index} style={{ marginBottom: '0.5rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                        <select 
+                        <FilterFieldDropdown
                             value={filter.field} 
-                            onChange={(e) => updateFilter(index, 'field', e.target.value)} 
+                            onChange={(value) => updateFilter(index, 'field', value)}
                             style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
-                        >
-                            {auditLogsFieldOptions()}
-                        </select>
+                            fields={auditLogsFields}
+                        />
 
                         {filter.field && isDate && (
-                            <select 
+                            <FilterOperatorDropdown
                                 value={filter.operator} 
-                                onChange={(e) => updateFilter(index, 'operator', e.target.value)}
+                                onChange={(value) => updateFilter(index, 'operator', value)}
                                 style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
-                            >
-                                {operationOptions()}
-                            </select>
+                                fieldType="date"
+                            />
                         )}
 
                         {filter.field && (!isDate || filter.operator) && (
                             filter.field==="action_type" ? (
-                                <select
+                                <FilterDropdown
                                     value={filter.value}
-                                    onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                    onChange={(value) => updateFilter(index, 'value', value)}
                                     style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
-                                >
-                                    {actionTypeOptions()}
-                                </select>
+                                    options={actionTypeOptions}
+                                />
                             ) : (
                                 filter.field==="status"
                             ) ? (
-                                <select
+                                <FilterDropdown
                                     value={filter.value}
-                                    onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                    onChange={(value) => updateFilter(index, 'value', value)}
                                     style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
-                                >
-                                    {statusOptions()}
-                                </select>
+                                    options={statusOptions}
+                                />
                             ) : (
-                                <input
+                                <FilterValueInput
                                     type={isDate ? 'date' : 'text'}
                                     value={filter.value}
                                     onChange={(e) => updateFilter(index, 'value', e.target.value)}
@@ -331,7 +224,7 @@ export const AuditLogs = () => {
                                 />
                             )
                         )}
-                        <img src="/circle-minus.png" alt="Remove" onClick={() => removeFilter(index)} style={{ width: '1.5rem', height: '1.5rem', cursor: 'pointer', transition: 'filter 0.2s' }} />
+                        <FilterRemoveButton onClick={() => removeFilter(index)} />
                     </div>
                 );
             })}
@@ -363,6 +256,11 @@ export const AuditLogs = () => {
                             const isRestored = log.status === "RESTORED";
                             const isRestorable = log.status === "PENDING RESTORE"
                             const isExpired = log.status === "EXPIRED"
+                            const isRecord = log.actionType === 'DELETE';
+                            const restoreTarget = isRecord
+                                ? (ids.length === 1 ? `record ${ids[0]}` : `${ids.length} records`)
+                                : `column "${log.recordId}"`;
+                            const deleteTarget = isRecord ? 'records' : `column "${log.recordId}"`;
 
                             return (
                                 <tr key={log.id}>
@@ -388,26 +286,29 @@ export const AuditLogs = () => {
                                     </td>
                                     <td style={{ width: columnWidths['actions'] || '100px' }}>
                                         {(isRestorable || isExpired || isRestored) &&
-                                            <button className="btn-action btn-approve"
-                                                    onClick={() => {
-                                                        if(log.actionType==='DELETE') {
-                                                            handleRestoreRecord(ids, log.id)
-                                                        } else if(log.actionType==='DROP COLUMN') {
-                                                            handleRestoreColumn(log.recordId, log.id)
-                                                        }
-                                                    }}
-                                                    disabled={isSubmitting || isExpired || isRestored}
-                                                    style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}>
-                                                {isSubmitting ? 'Restoring...' : 'Restore'}
-                                            </button>
+                                            <ActionButton
+                                                actionType="approve" size="small" actionName="Restore"
+                                                disabled={isSubmitting || !isRestorable}
+                                                confirmationMessage={`Are you sure you want to restore ${restoreTarget}?`}
+                                                action={() => runLogAction(async () => {
+                                                    if (isRecord) await restoreRecords(ids, log.id);
+                                                    else {
+                                                        if (!log.recordId) throw new Error('Column name is missing.');
+                                                        await restoreColumn(log.recordId, log.id);
+                                                    }
+                                                }, isRecord ? 'Records restored successfully!' : 'Column restored successfully!')}
+                                            >Restore</ActionButton>
                                         }
                                         {isRestorable &&
-                                            <button className="btn-action btn-reject"
-                                                    onClick={() => handleDelete(log)}
-                                                    disabled={isSubmitting}
-                                                    style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem', marginLeft: '0.25rem' }}>
-                                                {isSubmitting ? 'Deleting...' : 'Delete'}
-                                            </button>
+                                            <ActionButton
+                                                actionType="reject" size="small" actionName="Delete"
+                                                disabled={isSubmitting}
+                                                confirmationMessage={`Are you sure you want to permanently delete ${deleteTarget}? This action cannot be undone.`}
+                                                action={() => runLogAction(
+                                                    () => isRecord ? deleteRecordsPermanently(log.id) : deleteColumnPermanently(log.id),
+                                                    `${isRecord ? 'Records' : 'Column'} permanently deleted!`,
+                                                )}
+                                            >Delete</ActionButton>
                                         }
                                     </td>
                                 </tr>

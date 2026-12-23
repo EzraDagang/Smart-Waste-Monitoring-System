@@ -17,6 +17,12 @@ export const kpiService = {
       body: JSON.stringify(data),
     }) as Promise<KpiTarget>;
   },
+  async setKpiTargetArchived(id: string, archived: boolean): Promise<void> {
+    await apiFetch(`/kpi-targets/${encodeURIComponent(id)}/archive`, {
+      method: 'PATCH',
+      body: JSON.stringify({ archived }),
+    });
+  },
   async deleteKpiTarget(id: string): Promise<void> {
     await apiFetch(`/kpi-targets/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },

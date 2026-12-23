@@ -6,10 +6,11 @@ import FormGroup from '../form/FormGroup.tsx';
 import FormInputRow from '../form/FormInputRow.tsx';
 import type { CreateKpiInput, KpiTarget } from '../../types/kpi';
 import type { FieldConfig } from '../../types/FieldConfig';
+import { useCollectionPoints } from '../../hooks/useCollectionPoint.ts';
 
 const blank: CreateKpiInput = {
   title: '', targetValue: 0, unit: 'kg', startDate: '', endDate: '', category: '',
-  metricKey: '', aggregation: 'sum', collectionArea: '', disposalMethod: '',
+  metricKey: '', aggregation: 'sum', collectionPointId: null, disposalMethod: '',
 };
 
 export function KpiTargetForm({ target, targets, categories, columns, onClose, onSave, saving }: {
@@ -22,17 +23,27 @@ export function KpiTargetForm({ target, targets, categories, columns, onClose, o
   saving: boolean;
 }) {
   const id = useId();
+  const collectionPoints = useCollectionPoints();
   const [form, setForm] = useState<CreateKpiInput>(() => target ? {
     title: target.title, targetValue: target.targetValue, unit: target.unit,
     startDate: target.startDate, endDate: target.endDate, category: target.category,
     metricKey: target.metricKey, aggregation: target.aggregation,
-    collectionArea: target.collectionArea, disposalMethod: target.disposalMethod,
+    collectionPointId: target.collectionPointId, disposalMethod: target.disposalMethod,
   } : { ...blank });
+  useEffect(() => {
+    if (collectionPoints.isLoading) return;
+    setForm(previous => previous.collectionPointId != null &&
+      !collectionPoints.activePoints.some(point => point.id === String(previous.collectionPointId))
+      ? { ...previous, collectionPointId: null } : previous);
+  }, [collectionPoints.activePoints, collectionPoints.isLoading]);
   const [touched, setTouched] = useState(false);
   const [newCategory, setNewCategory] = useState(() => !target || !categories.includes(target.category.trim()));
   const duplicateTitle = !!form.title.trim() && targets.some(existing =>
     existing.id !== target?.id && existing.title.trim().toLocaleLowerCase() === form.title.trim().toLocaleLowerCase());
-  const validMetric = form.metricKey === 'submissions' || columns.some(column => column.key === form.metricKey);
+  const selectedMetricMissing = !!target && target.metricKey !== 'submissions' &&
+    !columns.some(column => column.key === target.metricKey);
+  const validMetric = form.metricKey === 'submissions' || columns.some(column => column.key === form.metricKey) ||
+    (selectedMetricMissing && form.metricKey === target.metricKey);
   const invalid = !form.title.trim() || duplicateTitle || !form.category.trim() || !form.unit.trim() || !validMetric ||
     (form.metricKey === 'submissions' ? form.aggregation !== 'count' : form.aggregation === 'count') ||
     !Number.isSafeInteger(form.targetValue) || form.targetValue <= 0 ||
@@ -89,9 +100,10 @@ export function KpiTargetForm({ target, targets, categories, columns, onClose, o
                   }}
                   aria-invalid={touched && !validMetric}
                   options={[
-                    { value: '', label: 'Select a metric' },
-                    { value: 'submissions', label: 'Number of approved submissions' },
-                    ...columns.map(column => ({ value: column.key, label: column.label })),
+                     { value: '', label: 'Select a metric' },
+                     { value: 'submissions', label: 'Number of approved submissions' },
+                     ...(selectedMetricMissing ? [{ value: target.metricKey, label: target.metricKey }] : []),
+                     ...columns.map(column => ({ value: column.key, label: column.label })),
                   ]}
                 />
                 {touched && !validMetric && <span className="kpi-error">Select an available metric.</span>}
@@ -146,12 +158,15 @@ export function KpiTargetForm({ target, targets, categories, columns, onClose, o
                 {newCategory && <input id={`${id}-new-category`} className={`kpi-input kpi-new-category ${touched && !form.category.trim() ? 'kpi-invalid' : ''}`} value={form.category} onChange={event => set('category', event.target.value)} aria-label="New category name" required maxLength={80} placeholder="New category name" />}
                 {touched && !form.category.trim() && <span className="kpi-error">Enter a category or scope.</span>}
               </FormGroup>
-              <FormInput
+              <FormDropdown
                 id={`${id}-area`}
-                label="Collection area (optional)"
-                value={form.collectionArea}
-                onChange={event => set('collectionArea', event.target.value)}
-                placeholder="All areas"
+                label="Collection point (optional)"
+                value={form.collectionPointId == null ? '' : String(form.collectionPointId)}
+                onChange={event => set('collectionPointId', event.target.value ? Number(event.target.value) : null)}
+                options={[
+                  { value: '', label: 'All collection points' },
+                   ...collectionPoints.activePoints.map(point => ({ value: point.id, label: point.label })),
+                ]}
               />
               <FormDropdown
                 id={`${id}-method`}

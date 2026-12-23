@@ -13,10 +13,12 @@ export type CollectionPoint = {
     status: FillStatus;
     readyForCollection: boolean;
     notReadyReason: string | null;
+    isActive: boolean;
+    label: string;
 };
 
-export type NewPoint = { name: string; capacityLitres: number; fillLevel: number; userIds?: string[] };
-export type DataUpdate = Partial<Pick<NewPoint, 'name' | 'capacityLitres' | 'userIds'>>;
+export type NewPoint = { name: string; label: string; capacityLitres: number; fillLevel: number; userIds?: string[] };
+export type DataUpdate = Partial<Pick<NewPoint, 'name' | 'label' | 'capacityLitres' | 'userIds'>>;
 export type LevelUpdate = Pick<CollectionPoint, 'fillLevel' | 'readyForCollection' | 'notReadyReason'>;
 
 const statusFor = (level: number): FillStatus => level >= 95 ? 'Full' : level >= 75 ? 'High' : level >= 40 ? 'Moderate' : 'Low';
@@ -31,6 +33,8 @@ const toPoint = (row: NonNullable<Row>): CollectionPoint => {
         status: statusFor(fillLevel),
         readyForCollection: row.readyForCollection,
         notReadyReason: row.notReadyReason,
+        isActive: row.isActive,
+        label: row.label,
     };
 };
 const log = (method: string, message: string) => logService('CollectionService', method, LogLevels.INFO, message);
@@ -89,6 +93,32 @@ class CollectionService {
             logFailure('remove', error, id);
             throw error;
         }
+    }
+
+    private async changeActiveState(id: string, isActive: boolean, method: 'activate' | 'deactivate') {
+        logService('CollectionService', method, LogLevels.DEBUG, `Attempting to ${method} collection point ${id}`);
+        try {
+            const row = await collectionRepository.setActive(id, isActive);
+            if (!row) {
+                const existing = await collectionRepository.findById(id);
+                if (!existing) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
+                throw new ApplicationError('CONFLICT', `Collection point is already ${isActive ? 'active' : 'deactivated'}.`, 409);
+            }
+            const point = toPoint(row);
+            log(method, `${isActive ? 'Activated' : 'Deactivated'} collection point ${id}`);
+            return point;
+        } catch (error) {
+            logFailure(method, error, id);
+            throw error;
+        }
+    }
+
+    async activate(id: string) {
+        return this.changeActiveState(id, true, 'activate');
+    }
+
+    async deactivate(id: string) {
+        return this.changeActiveState(id, false, 'deactivate');
     }
 
     async updateData(id: string, input: DataUpdate) {

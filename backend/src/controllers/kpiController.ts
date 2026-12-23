@@ -25,3 +25,15 @@ export const updateKpiTarget = async (req: Request, res: Response, next: NextFun
 export const deleteKpiTarget = async (req: Request, res: Response, next: NextFunction) => {
     try { await kpiService.deleteKpiTarget(parseId(req.params.id)); res.status(204).send(); } catch (error) { next(error); }
 };
+
+export const setKpiTargetArchived = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const id = parseId(req.params.id);
+        const archived = req.body?.archived;
+        if (typeof archived !== 'boolean') {
+            throw new ApplicationError('VALIDATION_ERROR', 'Archived must be a boolean.', 400);
+        }
+        await kpiService.setKpiTargetArchived(id, archived);
+        res.status(204).send();
+    } catch (error) { next(error); }
+};

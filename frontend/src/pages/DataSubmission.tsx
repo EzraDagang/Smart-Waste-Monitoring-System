@@ -6,6 +6,13 @@ import { useNotification } from '../context/NotificationContext';
 import { type FieldConfig } from "../types/FieldConfig.ts";
 import { useColumnConfig } from "../hooks/useColumnConfig.ts";
 import { useSessionStorageState } from '../hooks/useSessionStorageState';
+import FilterDropdown from '../components/filter/FilterDropdown.tsx';
+import FilterFieldDropdown from '../components/filter/FilterFieldDropdown.tsx';
+import FilterOperatorDropdown from '../components/filter/FilterOperatorDropdown.tsx';
+import FilterValueInput from '../components/filter/FilterValueInput.tsx';
+import FilterRemoveButton from '../components/filter/FilterRemoveButton.tsx';
+import { useCollectionPoints } from '../hooks/useCollectionPoint.ts';
+import { CollectionPointUtil } from '../utils/collectionPointsUtil.ts';
 
 const FILTERS_STORAGE_KEY = 'dataSubmission.filters';
 type SubmissionFilter = { field: string; operator: string; value: string };
@@ -19,6 +26,7 @@ export const DataSubmission = () => {
     const [activeTab, setActiveTab] = useState<Tabs>('submit');
     const [history, setHistory] = useState<any[]>([]);
     const { data: config = [] } = useColumnConfig();
+    const collectionPoints = useCollectionPoints();
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [isDragging, setIsDragging] = useState(false);
     const [validationErrors, setValidationErrors] = useState<{ row: string; message: string }[]>([]);
@@ -36,10 +44,11 @@ export const DataSubmission = () => {
     }, [location.search]);
 
     const resetFormData = (columnConfig: FieldConfig[]) => {
-        const formData = columnConfig.reduce<Record<string, FormFieldValue>>((form, c) => {
+        const formData = columnConfig.filter(c => c.isInForm).reduce<Record<string, FormFieldValue>>((form, c) => {
             const key = c.key;
 
-            if (c.type === "numeric" || c.type === "integer") form[key] = 0;
+            if (key === 'collection_point_id') form[key] = '';
+            else if (c.type === "numeric" || c.type === "integer") form[key] = 0;
             else if (c.type === "text") form[key] = "";
             else if (c.type === "boolean") form[key] = false;
             else if (c.type === "date") form[key] = new Date().toISOString().split('T')[0];
@@ -309,49 +318,6 @@ export const DataSubmission = () => {
         }
     };
 
-    const COLLECTION_AREA_OPTIONS = [
-        { value: "1st Residential College (Kolej Kediaman Tuanku Abdul Rahman)", label: "1st Residential College" },
-        { value: "2nd Residential College (Kolej Kediaman Tuanku Bahiyah)", label: "2nd Residential College" },
-        { value: "3rd Residential College (Kolej Kediaman Tuanku Kurshiah)", label: "3rd Residential College" },
-        { value: "4th Residential College (Kolej Kediaman Bestari)", label: "4th Residential College" },
-        { value: "5th Residential College (Kolej Kediaman Dayasari)", label: "5th Residential College" },
-        { value: "6th Residential College (Kolej Kediaman Ibnu Sina)", label: "6th Residential College" },
-        { value: "7th Residential College (Kolej Kediaman Za'ba)", label: "7th Residential College" },
-        { value: "8th Residential College (Kolej Kediaman Kinabalu)", label: "8th Residential College" },
-        { value: "9th Residential College (Kolej Kediaman Tun Syed Zahiruddin)", label: "9th Residential College" },
-        { value: "10th Residential College (Kolej Kediaman Tun Ahmad Zaidi)", label: "10th Residential College" },
-        { value: "11th Residential College (Kolej Kediaman Ungku Aziz)", label: "11th Residential College" },
-        { value: "12th Residential College (Kolej Kediaman Raja Dr. Nazrin Shah)", label: "12th Residential College" },
-        { value: "13th Residential College (KK13)", label: "13th Residential College" },
-        { value: "Faculty of Computer Science and Information Technology (FCSIT/FSKTM)", label: "Faculty of Computer Science and Information Technology" },
-        { value: "Faculty of Engineering", label: "Faculty of Engineering" },
-        { value: "Faculty of Science", label: "Faculty of Science" },
-        { value: "Faculty of Medicine", label: "Faculty of Medicine" },
-        { value: "Faculty of Dentistry", label: "Faculty of Dentistry" },
-        { value: "Faculty of Pharmacy", label: "Faculty of Pharmacy" },
-        { value: "Faculty of Law", label: "Faculty of Law" },
-        { value: "Faculty of Business and Economics", label: "Faculty of Business and Economics" },
-        { value: "Faculty of Built Environment", label: "Faculty of Built Environment" },
-        { value: "Faculty of Arts and Social Sciences", label: "Faculty of Arts and Social Sciences" },
-        { value: "Faculty of Languages and Linguistics", label: "Faculty of Languages and Linguistics" },
-        { value: "Faculty of Education", label: "Faculty of Education" },
-        { value: "Academy of Islamic Studies", label: "Academy of Islamic Studies" },
-        { value: "Academy of Malay Studies", label: "Academy of Malay Studies" },
-        { value: "Centre for Foundation Studies (PASUM)", label: "Centre for Foundation Studies" },
-        { value: "Sports and Exercise Sciences Centre", label: "Sports and Exercise Sciences Centre" },
-        { value: "Cultural Centre (Pusat Kebudayaan)", label: "Cultural Centre" },
-        { value: "Universiti Malaya Centre for Continuing Education (UMCCeD)", label: "Universiti Malaya Centre for Continuing Education" },
-        { value: "Chancellery (Pansor)", label: "Chancellery" },
-        { value: "Universiti Malaya Medical Centre (UMMC/PPUM)", label: "Universiti Malaya Medical Centre" },
-        { value: "Main Library (Universiti Malaya Library)", label: "Main Library" },
-        { value: "Institute for Advanced Studies (IAS)", label: "Institute for Advanced Studies" },
-        { value: "Asia-Europe Institute (AEI)", label: "Asia-Europe Institute" },
-        { value: "International Institute of Public Policy and Management (INPUMA)", label: "International Institute of Public Policy and Management" },
-        { value: "Perdanasiswa Complex (Student Affairs Department/HEP)", label: "Perdanasiswa Complex" },
-        { value: "Dewan Tunku Canselor (DTC)", label: "Dewan Tunku Canselor" },
-        { value: "UM Arena Complex / Varsity Stadium", label: "UM Arena Complex / Varsity Stadium" },
-    ];
-
     const DISPOSAL_METHOD_OPTIONS = [
         { value: "Composting", label: "Composting" },
         { value: "Anaerobic Digestion", label: "Anaerobic Digestion" },
@@ -386,11 +352,7 @@ export const DataSubmission = () => {
             );
         }
 
-        if (key === 'main_collection_area' || key === 'main_disposal_method') {
-            const isArea = key === 'main_collection_area';
-            const options = isArea ? COLLECTION_AREA_OPTIONS : DISPOSAL_METHOD_OPTIONS;
-            const placeholder = isArea ? 'Select Area' : 'Select Method';
-
+        if (key === 'collection_point_id') {
             return (
                 <select
                     name={key}
@@ -398,8 +360,23 @@ export const DataSubmission = () => {
                     onChange={handleChange}
                     className="form-input"
                 >
-                    <option value="">{placeholder}</option>
-                    {options.map((opt) => (
+                    {CollectionPointUtil.getDropdownList(collectionPoints.allPoints).map(option => (
+                        <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
+                </select>
+            );
+        }
+
+        if (key === 'main_disposal_method') {
+            return (
+                <select
+                    name={key}
+                    value={String(formData[key] ?? '')}
+                    onChange={handleChange}
+                    className="form-input"
+                >
+                    <option value="">Select Method</option>
+                    {DISPOSAL_METHOD_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
                             {opt.label}
                         </option>
@@ -576,54 +553,53 @@ export const DataSubmission = () => {
                         const isDate = filter.field === 'date';
                         return (
                             <div key={index} style={{ marginBottom: '0.5rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                                <select
+                                <FilterFieldDropdown
                                     value={filter.field}
-                                    onChange={(e) => updateFilter(index, 'field', e.target.value)}
+                                    onChange={(value) => updateFilter(index, 'field', value)}
                                     style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
-                                >
-                                    <option value="">Select Field</option>
-                                    <option value="status">Status</option>
-                                    <option value="data_resource">Submission Type</option>
-                                    <option value="date">Date</option>
-                                </select>
+                                    placeholder="Select Field"
+                                    fields={[
+                                        { key: 'status', label: 'Status' },
+                                        { key: 'data_resource', label: 'Submission Type' },
+                                        { key: 'date', label: 'Date' },
+                                    ]}
+                                />
 
                                 {filter.field && isDate && (
-                                    <select
+                                    <FilterOperatorDropdown
                                         value={filter.operator}
-                                        onChange={(e) => updateFilter(index, 'operator', e.target.value)}
+                                        onChange={(value) => updateFilter(index, 'operator', value)}
                                         style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
-                                    >
-                                        <option value="">Select Operation</option>
-                                        <option value=">">After</option>
-                                        <option value="<">Before</option>
-                                        <option value="=">On</option>
-                                    </select>
+                                        fieldType="date"
+                                    />
                                 )}
 
                                 {filter.field && (!isDate || filter.operator) && (
                                     filter.field === 'status' ? (
-                                        <select
+                                        <FilterDropdown
                                             value={filter.value}
-                                            onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                            onChange={(value) => updateFilter(index, 'value', value)}
                                             style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
-                                        >
-                                            <option value="">Select Status</option>
-                                            <option value="Pending">Pending</option>
-                                            <option value="Approved">Approved</option>
-                                            <option value="Rejected">Rejected</option>
-                                        </select>
+                                            options={[
+                                                { value: '', label: 'Select Status' },
+                                                { value: 'Pending', label: 'Pending' },
+                                                { value: 'Approved', label: 'Approved' },
+                                                { value: 'Rejected', label: 'Rejected' },
+                                            ]}
+                                        />
                                     ) : filter.field === 'data_resource' ? (
-                                        <select
+                                        <FilterDropdown
                                             value={filter.value}
-                                            onChange={(e) => updateFilter(index, 'value', e.target.value)}
+                                            onChange={(value) => updateFilter(index, 'value', value)}
                                             style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', height: '2.5rem', fontSize: '1rem' }}
-                                        >
-                                            <option value="">Select Type</option>
-                                            <option value="Form Submission">Form Submission</option>
-                                            <option value="Batch Upload">Batch Upload</option>
-                                        </select>
+                                            options={[
+                                                { value: '', label: 'Select Type' },
+                                                { value: 'Form Submission', label: 'Form Submission' },
+                                                { value: 'Batch Upload', label: 'Batch Upload' },
+                                            ]}
+                                        />
                                     ) : (
-                                        <input
+                                        <FilterValueInput
                                             type={isDate ? 'date' : 'text'}
                                             value={filter.value}
                                             onChange={(e) => updateFilter(index, 'value', e.target.value)}
@@ -633,12 +609,7 @@ export const DataSubmission = () => {
                                     )
                                 )}
 
-                                <img
-                                    src="/circle-minus.png"
-                                    alt="Remove"
-                                    onClick={() => removeFilter(index)}
-                                    style={{ width: '1.5rem', height: '1.5rem', cursor: 'pointer', transition: 'filter 0.2s' }}
-                                />
+                                <FilterRemoveButton onClick={() => removeFilter(index)} />
                             </div>
                         );
                     })}

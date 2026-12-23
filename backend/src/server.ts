@@ -20,7 +20,7 @@ import {requestLogger} from "./middleware/requestLogger.js";
 import {errorHandler} from "./middleware/errorHandler.js";
 import RemoteConfigService from "./services/remoteConfigService.js";
 import { LogLevels, logService } from "./utils/logger.js";
-import {realtimeService} from "./services/realTimeService.js";
+import {realtimeService} from "./services/realtime/realTimeService.js";
 dotenv.config();
 
 supabaseClient.rpc("check_system_role").then(({ data, error }) => {

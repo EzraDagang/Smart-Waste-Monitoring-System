@@ -6,7 +6,7 @@ import AuditService from '../../services/auditService.js';
 import AIService from '../../services/AIService.js';
 import anomalyService from '../../services/submissionAnomalyService.js';
 import { db, supabaseClient } from '../../config/databaseConnection.js';
-import { wasteColumns } from '../../db/schema.js';
+import { collectionPoint, wasteColumns } from '../../db/schema.js';
 import { ApplicationError } from '../../utils/applicationError.js';
 import * as filtering from '../../utils/filter.js';
 import * as pagination from '../../utils/pagination.js';
@@ -352,6 +352,41 @@ describe('DataManagementService', () => {
     });
 
     describe('updateData', () => {
+        it('resolves old and new collection-point labels before the transaction without changing stored IDs', async () => {
+            dbMock.execute.mockResolvedValueOnce([{ ...row, collection_point_id: 1 }] as never);
+            selectChain.where.mockResolvedValueOnce([
+                { columnName: 'collection_point_id', label: 'Collection Point', type: 'integer' },
+            ]);
+            selectChain.where.mockImplementationOnce(async () => {
+                events.push('point lookup');
+                return [{ id: 1, label: 'North Gate' }, { id: 2, label: 'South Gate' }];
+            });
+
+            await service.updateData(ID, { collection_point_id: '2' } as unknown as Partial<WasteSubmission>, ACTOR);
+
+            expect(selectChain.from).toHaveBeenCalledWith(collectionPoint);
+            expect(compile(selectChain.where.mock.calls[1]![0] as SQL).params).toEqual([1, 2]);
+            expect(mutation().params).toEqual([NOW.toISOString(), '2', ID]);
+            expect(audit).toHaveBeenCalledWith(expect.objectContaining({
+                old_data: { 'Collection Point': 'North Gate' },
+                new_data: { 'Collection Point': 'South Gate' },
+            }), tx);
+            expect(events).toEqual(['point lookup', 'begin', 'mutation', 'audit', 'transaction resolved']);
+        });
+
+        it('preserves null and unresolved collection-point IDs in audit records', async () => {
+            dbMock.execute.mockResolvedValueOnce([{ ...row, collection_point_id: null }] as never);
+            selectChain.where.mockResolvedValueOnce([]);
+            selectChain.where.mockResolvedValueOnce([]);
+
+            await service.updateData(ID, { collection_point_id: 99 } as unknown as Partial<WasteSubmission>);
+
+            expect(audit).toHaveBeenCalledWith(expect.objectContaining({
+                old_data: { collection_point_id: null },
+                new_data: { collection_point_id: 99 },
+            }), tx);
+        });
+
         it('ignores equivalent numeric representations using live column metadata', async () => {
             const stored = { ...row, wet_waste_mix: '7.00', custom_metric: '7.00' };
             dbMock.execute.mockResolvedValueOnce([stored] as never);

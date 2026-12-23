@@ -1,5 +1,6 @@
 export enum SubscriptionId {
     COLUMN_CONFIGS = 'COLUMN_CONFIGS',
+    COLLECTION_POINTS = 'COLLECTION_POINTS',
 }
 
 export interface SubscriptionConfig {
@@ -19,6 +20,14 @@ export const realtimeSubscriptions: SubscriptionConfig[] = [
         eventName: 'column_config_updated',
         getTopic: () => `all_column_configs`,
         extractData: (payload) => payload,
+    },
+    {
+        id: SubscriptionId.COLLECTION_POINTS,
+        channelName: 'db-collection-point',
+        table: 'collection_point',
+        eventName: 'collection_point_updated',
+        getTopic: () => 'collection_point_cache',
+        extractData: (payload)=> payload
     }
 ];
 

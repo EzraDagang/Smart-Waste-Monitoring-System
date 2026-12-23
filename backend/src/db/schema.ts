@@ -58,7 +58,6 @@ export const anomalyStatusEnum = pgEnum('Submission Anomaly Status', ['INACTIVE'
 export const wasteFieldTypeEnum = pgEnum('Waste Field Types', ['text', 'numeric', 'date', 'integer', 'boolean']);
 export const mainDisposalMethodEnum = pgEnum('Main Disposal Method', ['Landfill', 'Recycling', 'Composting', 'Anaerobic Digestion']);
 export const kpiAggregationEnum = pgEnum('Kpi Aggregation', ['sum', 'average', 'count']);
-export const kpiTargetStatusEnum = pgEnum('Kpi Target Status', ['On Track', 'Behind', 'Achieved']);
 
 export const userRoles = pgTable(
   'user_roles',
@@ -257,54 +256,56 @@ export const wasteColumns = pgTable(
 );
 
 export const kpiTarget = pgTable(
-  'kpi_target',
-  {
-    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    title: text('title').notNull().default(''),
-    targetValue: bigint('targetValue', { mode: 'number' }).notNull().default(0),
-    unit: text('unit'),
-    startDate: date('startDate').notNull(),
-    endDate: date('endDate').notNull(),
-    category: text('category'),
-    metricKey: text('metric_key').references(() => wasteColumns.columnName),
-    aggregation: kpiAggregationEnum('aggregation').notNull(),
-    collectionArea: text('collection_area'),
-    disposalMethod: mainDisposalMethodEnum('disposal_method'),
-    status: kpiTargetStatusEnum('status').notNull(),
-  },
-  (table) => ({
-    titleUnique: uniqueIndex('kpi_target_title_key').on(table.title),
-  }),
+    'kpi_target',
+    {
+        id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+        createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+        title: text('title').notNull().default(''),
+        targetValue: bigint('targetValue', { mode: 'number' }).notNull().default(0),
+        unit: text('unit'),
+        startDate: date('startDate').notNull(),
+        endDate: date('endDate').notNull(),
+        category: text('category'),
+        metricKey: text('metric_key').references(() => wasteColumns.columnName),
+        aggregation: kpiAggregationEnum('aggregation').notNull(),
+        collectionPointId: bigint("collection_point_id", {mode: 'number'}),
+        disposalMethod: mainDisposalMethodEnum('disposal_method'),
+        archived: boolean('archived').default(false),
+    },
+    (table) => ({
+        titleUnique: uniqueIndex('kpi_target_title_key').on(table.title),
+    }),
 );
 
 export const auditLogs = pgTable('audit_logs', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  performedBy: text('performed_by').notNull(),
-  actionType: auditActionTypeEnum('action_type').notNull(),
-  recordId: text('record_id'),
-  oldData: jsonb('old_data'),
-  newData: jsonb('new_data'),
-  status: auditLogStatusEnum('status').notNull().default('INFO LOG'),
+    id: uuid('id').primaryKey().defaultRandom(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    performedBy: text('performed_by').notNull(),
+    actionType: auditActionTypeEnum('action_type').notNull(),
+    recordId: text('record_id'),
+    oldData: jsonb('old_data'),
+    newData: jsonb('new_data'),
+    status: auditLogStatusEnum('status').notNull().default('INFO LOG'),
 });
 
 export const collectionPoint = pgTable('collection_point', {
-  id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  name: text('name').notNull(),
-  capacityLitres: numeric('capacity_litres'),
-  fillLevel: numeric('fill_level').default('0'),
-  readyForCollection: boolean('ready_for_collection').notNull().default(false),
-  notReadyReason: text('not_ready_reason'),
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    name: text('name').notNull(),
+    capacityLitres: numeric('capacity_litres'),
+    fillLevel: numeric('fill_level').default('0'),
+    readyForCollection: boolean('ready_for_collection').notNull().default(false),
+    notReadyReason: text('not_ready_reason'),
+    isActive: boolean('is_active').default(true).notNull(),
+    label: text('label').notNull(),
 });
 
 export const userCollectionPoint = pgTable('user_collection_point', {
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  userId: uuid('user_id').notNull().references(() => userRoles.id),
-  collectionPointId: bigint('collection_point_id', { mode: 'number' })
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    userId: uuid('user_id').notNull().references(() => userRoles.id),
+    collectionPointId: bigint('collection_point_id', { mode: 'number' })
     .notNull()
     .references(() => collectionPoint.id),
-}, (table) => ({
-  pairUnique: uniqueIndex('user_collection_point_user_id_collection_point_id_key').on(table.userId, table.collectionPointId),
+    }, (table) => ({
+    pairUnique: uniqueIndex('user_collection_point_user_id_collection_point_id_key').on(table.userId, table.collectionPointId),
 }));

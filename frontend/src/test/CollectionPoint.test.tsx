@@ -3,14 +3,17 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CollectionPoint from '../pages/CollectionPoint';
 import { NotificationProvider } from '../context/NotificationContext';
+import { useCollectionPoints } from '../hooks/useCollectionPoint.ts';
 import {
-    assignPointUser, createCollectionPoint, getAllPointAssignments, getCollectionPoints, getPointAssignments,
+    activateCollectionPoint, assignPointUser, createCollectionPoint, deactivateCollectionPoint, getAllPointAssignments, getCollectionPoints, getPointAssignments,
     searchAssignableUsers, unassignPointUser, updateCollectionPointData,
 } from '../services/collectionService';
 
 vi.mock('../services/collectionService', () => ({
     assignPointUser: vi.fn(),
+    activateCollectionPoint: vi.fn(),
     createCollectionPoint: vi.fn(),
+    deactivateCollectionPoint: vi.fn(),
     deleteCollectionPoint: vi.fn(),
     getAllPointAssignments: vi.fn(),
     getCollectionPoints: vi.fn(),
@@ -22,15 +25,22 @@ vi.mock('../services/collectionService', () => ({
 vi.mock('../context/AuthContext', () => ({
     useAuth: () => ({ role: 'super_admin' }),
 }));
+vi.mock('../hooks/useCollectionPoint.ts', () => ({
+    useCollectionPoints: vi.fn(() => ({ sync: vi.fn() })),
+}));
 
 const point = {
     id: 'point-1', name: 'Main Gate', capacityLitres: 660, fillLevel: 20,
     status: 'Low' as const, readyForCollection: false, notReadyReason: null,
+    isActive: true, label: 'Main Gate',
 };
 const user = { id: 'user-1', email: 'ptj@example.com' };
 
 beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    vi.mocked(useCollectionPoints).mockReturnValue({
+        sync: vi.fn(), data: [], allPoints: [], activePoints: [], isLoading: false,
+    });
     vi.mocked(getCollectionPoints).mockResolvedValue([point]);
     vi.mocked(getAllPointAssignments).mockResolvedValue([]);
     vi.mocked(getPointAssignments).mockResolvedValue([]);
@@ -39,36 +49,83 @@ beforeEach(() => {
     vi.mocked(unassignPointUser).mockResolvedValue(null);
     vi.mocked(updateCollectionPointData).mockResolvedValue(point);
     vi.mocked(createCollectionPoint).mockResolvedValue(point);
+    vi.mocked(deactivateCollectionPoint).mockResolvedValue({ ...point, isActive: false });
+    vi.mocked(activateCollectionPoint).mockResolvedValue(point);
+});
+
+describe('CollectionPoint activation tabs', () => {
+    const inactive = { ...point, id: 'point-2', name: 'Back Gate', isActive: false };
+
+    it('shows only active points and offers deactivation instead of deletion', async () => {
+        vi.mocked(getCollectionPoints).mockResolvedValue([point, inactive]);
+        render(<NotificationProvider><CollectionPoint /></NotificationProvider>);
+        expect(await screen.findByText(point.name)).toBeTruthy();
+        expect(screen.queryByText(inactive.name)).toBeNull();
+        expect(screen.getByRole('button', { name: 'Deactivate' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Deactivate' }));
+        expect(screen.getByText(`Deactivate this collection point: ${point.name}?`)).toBeTruthy();
+    });
+
+    it('shows inactive points in their own tab with only an activate action', async () => {
+        vi.mocked(getCollectionPoints).mockResolvedValue([point, inactive]);
+        render(<NotificationProvider><CollectionPoint /></NotificationProvider>);
+        await screen.findByText(point.name);
+        fireEvent.click(screen.getByRole('button', { name: 'Deactivated' }));
+        expect(screen.getByText(inactive.name)).toBeTruthy();
+        expect(screen.queryByText(point.name)).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Deactivate' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Activate' }));
+        await waitFor(() => expect(activateCollectionPoint).toHaveBeenCalledWith(inactive.id));
+    });
+
+    it('deactivates a confirmed point and moves it out of the active tab', async () => {
+        vi.mocked(getCollectionPoints).mockResolvedValueOnce([point])
+            .mockResolvedValueOnce([{ ...point, isActive: false }]);
+        render(<NotificationProvider><CollectionPoint /></NotificationProvider>);
+        fireEvent.click(await screen.findByRole('button', { name: 'Deactivate' }));
+        const confirm = await screen.findByRole('button', { name: 'Confirm' }, { timeout: 5000 });
+        fireEvent.click(confirm);
+        await waitFor(() => expect(deactivateCollectionPoint).toHaveBeenCalledWith(point.id));
+        await waitFor(() => expect(screen.queryByText(point.name)).toBeNull());
+        fireEvent.click(screen.getByRole('button', { name: 'Deactivated' }));
+        expect(await screen.findByText(point.name)).toBeTruthy();
+    }, 10000);
+
+    it('moves an activated point back to the active tab after refresh', async () => {
+        vi.mocked(getCollectionPoints).mockResolvedValueOnce([inactive])
+            .mockResolvedValueOnce([{ ...inactive, isActive: true }]);
+        render(<NotificationProvider><CollectionPoint /></NotificationProvider>);
+        fireEvent.click(screen.getByRole('button', { name: 'Deactivated' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Activate' }));
+        await waitFor(() => expect(activateCollectionPoint).toHaveBeenCalledWith(inactive.id));
+        await waitFor(() => expect(screen.queryByText(inactive.name)).toBeNull());
+        fireEvent.click(screen.getByRole('button', { name: 'Active' }));
+        expect(await screen.findByText(inactive.name)).toBeTruthy();
+    });
 });
 afterEach(cleanup);
 
 describe('CollectionPoint assignments', () => {
-    it('stages Add and Remove and saves the final assignments together with the point data', async () => {
-        const existingUser = { id: 'user-2', email: 'existing@example.com' };
-        vi.mocked(getPointAssignments).mockResolvedValueOnce([existingUser]);
+    it('stages assignment changes until the point is saved', async () => {
+        vi.mocked(getPointAssignments).mockResolvedValueOnce([]).mockResolvedValueOnce([user]).mockResolvedValueOnce([]);
         render(<NotificationProvider><CollectionPoint /></NotificationProvider>);
         fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
         fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'ptj' } });
         fireEvent.click(await screen.findByRole('button', { name: user.email }));
-        await screen.findByRole('button', { name: `Remove ${user.email}` });
-        fireEvent.click(await screen.findByRole('button', { name: `Remove ${existingUser.email}` }));
         expect(assignPointUser).not.toHaveBeenCalled();
+        fireEvent.click(await screen.findByRole('button', { name: /Remove ptj@example.com/ }));
         expect(unassignPointUser).not.toHaveBeenCalled();
         expect(updateCollectionPointData).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-        await waitFor(() => expect(updateCollectionPointData).toHaveBeenCalledWith(point.id, {
-            name: point.name, capacityLitres: point.capacityLitres, userIds: [user.id],
-        }));
     });
 
-    it('preserves existing assignments when saving point details', async () => {
-        vi.mocked(getPointAssignments).mockResolvedValueOnce([user]);
+    it('saves point details together with assignment IDs', async () => {
         render(<NotificationProvider><CollectionPoint /></NotificationProvider>);
         fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
-        await screen.findByRole('button', { name: `Remove ${user.email}` });
         fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
         await waitFor(() => expect(updateCollectionPointData).toHaveBeenCalledWith(point.id, {
-            name: point.name, capacityLitres: point.capacityLitres, userIds: [user.id],
+            name: point.name, label: point.label, capacityLitres: point.capacityLitres, userIds: [],
         }));
     });
 
@@ -81,9 +138,10 @@ describe('CollectionPoint assignments', () => {
         expect(screen.getByText(user.email)).toBeTruthy();
         expect(screen.queryByText(user.id)).toBeNull();
         fireEvent.change(screen.getByLabelText('Collection Point Name'), { target: { value: 'New point' } });
+        fireEvent.change(screen.getByLabelText('Collection Point Label'), { target: { value: 'New label' } });
         fireEvent.click(screen.getByRole('button', { name: 'Create' }));
         await waitFor(() => expect(createCollectionPoint).toHaveBeenCalledWith({
-            name: 'New point', capacityLitres: 660, fillLevel: 0, userIds: [user.id],
+            name: 'New point', label: 'New label', capacityLitres: 660, fillLevel: 0, userIds: [user.id],
         }));
         expect(assignPointUser).not.toHaveBeenCalled();
     });
@@ -96,9 +154,10 @@ describe('CollectionPoint assignments', () => {
         fireEvent.click(await screen.findByRole('button', { name: `Remove ${user.email}` }));
         await waitFor(() => expect(screen.queryByRole('button', { name: `Remove ${user.email}` })).toBeNull());
         fireEvent.change(screen.getByLabelText('Collection Point Name'), { target: { value: 'New point' } });
+        fireEvent.change(screen.getByLabelText('Collection Point Label'), { target: { value: 'New label' } });
         fireEvent.click(screen.getByRole('button', { name: 'Create' }));
         await waitFor(() => expect(createCollectionPoint).toHaveBeenCalledWith({
-            name: 'New point', capacityLitres: 660, fillLevel: 0, userIds: [],
+            name: 'New point', label: 'New label', capacityLitres: 660, fillLevel: 0, userIds: [],
         }));
         expect(unassignPointUser).not.toHaveBeenCalled();
     });

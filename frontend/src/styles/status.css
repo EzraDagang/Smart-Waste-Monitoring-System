@@ -13,3 +13,9 @@
 .status-badge--danger { background-color: #fee2e2; color: #991b1b; }
 .status-badge--info { background-color: #e0f2fe; color: #075985; }
 .status-badge--neutral { background-color: #f3f4f6; color: #374151; }
+
+.status-badge--compact {
+  padding: .125rem .35rem;
+  font-size: .8125rem;
+  font-weight: 500;
+}

@@ -34,7 +34,6 @@ export function useColumnConfig() {
     return {
         isLoading: cache.isLoading,
         data: activeConfigs,
-        syncColumnConfig: cache.syncWithCache,
-        refetchColumnConfig: cache.refetch
+        syncColumnConfig: cache.sync
     };
 }
