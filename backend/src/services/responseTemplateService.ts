@@ -5,6 +5,7 @@ import type {
 import type { Aggregation, calculateChange, Measure } from '../utils/analyticalCalculations.js';
 import type { Threshold } from '../utils/wasteFilters.js';
 import { wasteMetrics, resolveWasteMetric } from '../utils/wasteMetricRegistry.js';
+import { requestedStatistic } from '../utils/unsupportedAnalysis.js';
 
 type Summary = ResultOf<'getWasteSummary'>;
 type Change = ReturnType<typeof calculateChange>;
@@ -289,11 +290,22 @@ const unsupported = {
     external: 'I can only analyse approved waste records. Try asking for a recorded total.',
     modification: 'I cannot change records. I can summarise approved submissions.',
     unsupportedUnit: 'Please ask for waste weights in kilograms or for submission counts.',
+    unsupportedAnalysis: 'I can’t perform that analysis yet. You can ask for a waste total, a comparison or a monthly trend.',
     tooComplex: 'I can run up to three analyses per question. Please split this request into smaller questions.',
     outOfScope: 'I can describe approved waste records and configured KPIs. Try asking for a total or comparison.',
 };
 
-export function buildAssistantReply(outcome: QueryOutcome): AssistantReply {
+function unavailableAnalysis(question: string) {
+    const statistic = requestedStatistic(question);
+    if (!statistic) return unsupported.unsupportedAnalysis;
+    if (statistic === 'correlation') {
+        return 'I can’t calculate correlation. You can ask for a monthly trend for each waste category to see how they changed over time.';
+    }
+    const name = statistic.endsWith('s') ? statistic : 'the ' + statistic;
+    return 'I can’t calculate ' + name + '. You can ask for the average, minimum or maximum per submission or per month.';
+}
+
+export function buildAssistantReply(outcome: QueryOutcome, question = ''): AssistantReply {
     const common = { success: true, generatedAt: new Date().toISOString() } as const;
     switch (outcome.status) {
         case 'CLARIFICATION_REQUIRED': {
@@ -315,8 +327,11 @@ export function buildAssistantReply(outcome: QueryOutcome): AssistantReply {
             if (outcome.matches?.length) questions.push(outcome.matches.join(' or ') + '?');
             return { ...common, ...outcome, message: questions.join(' ') };
         }
-        case 'UNSUPPORTED':
-            return { ...common, ...outcome, message: unsupported[outcome.call.args.reason] };
+        case 'UNSUPPORTED': {
+            const { reason } = outcome.call.args;
+            const message = reason === 'unsupportedAnalysis' ? unavailableAnalysis(question) : unsupported[reason];
+            return { ...common, ...outcome, message };
+        }
         default: {
             const analyses = outcome.analyses.map(analysis => ({ ...analysis, ...presentAnalysis(analysis) }));
             return { ...common, ...outcome, analyses, message: analyses.map(item => item.message).join('\n') };

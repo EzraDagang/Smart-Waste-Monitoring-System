@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { getConfig, updateConfig } from '../services/configService';
 import { useNotification } from '../context/NotificationContext';
-import { normalizePublicDashboardCategories, wasteDiversionCategories } from '../utils/dashboardSummary';
+import { normalizePublicDashboardCategories, normalizePublicDashboardTabs, wasteDiversionCategories } from '../utils/dashboardSummary';
 
 const CATEGORIES = {
     diversion: wasteDiversionCategories,
@@ -25,7 +25,7 @@ const CATEGORIES = {
 const PublicTransparency: React.FC = () => {
     const { showToast, showModal } = useNotification();
     const [config, setConfig] = useState<any>({
-        enabled_tabs: ['diversion', 'recycled', 'breakdown'],
+        enabled_tabs: ['diversion'],
         enabled_subtabs: ['table', 'graph'],
         enabled_categories: {
             diversion: CATEGORIES.diversion.map(c => c.key),
@@ -70,7 +70,11 @@ const PublicTransparency: React.FC = () => {
             try {
                 const data = await getConfig('public_transparency_config');
                 if (data) {
-                    const normalizedConfig = { ...data, enabled_categories: normalizePublicDashboardCategories(data.enabled_categories) };
+                    const normalizedConfig = {
+                        ...data,
+                        enabled_tabs: normalizePublicDashboardTabs(data.enabled_tabs),
+                        enabled_categories: normalizePublicDashboardCategories(data.enabled_categories)
+                    };
                     setConfig(normalizedConfig);
                     setSavedConfig(normalizedConfig);
                 }
@@ -310,14 +314,6 @@ const PublicTransparency: React.FC = () => {
                             <input type="checkbox" checked={config.enabled_tabs.includes('diversion')} onChange={() => handleToggleTab('diversion')} />
                             Waste Diversion
                         </label>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
-                            <input type="checkbox" checked={config.enabled_tabs.includes('recycled')} onChange={() => handleToggleTab('recycled')} />
-                            Recycled & Treated
-                        </label>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
-                            <input type="checkbox" checked={config.enabled_tabs.includes('breakdown')} onChange={() => handleToggleTab('breakdown')} />
-                            Monthly Breakdown
-                        </label>
                     </div>
                 </div>
 
@@ -339,10 +335,10 @@ const PublicTransparency: React.FC = () => {
             <div className="dashboard-card" style={{ padding: '1.5rem' }}>
                 <h3 style={{ marginTop: 0, marginBottom: '1rem' }}>Category Visibility (Sub-graphs)</h3>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '2rem' }}>
-                    {Object.entries(CATEGORIES).map(([tab, cats]) => (
+                    {Object.entries(CATEGORIES).filter(([tab]) => tab === 'diversion').map(([tab, cats]) => (
                         <div key={tab}>
                             <p style={{ fontWeight: 600, textTransform: 'capitalize', marginBottom: '0.5rem', borderBottom: '1px solid #eee', paddingBottom: '0.3rem' }}>
-                                {tab === 'diversion' ? 'Waste Diversion' : tab === 'recycled' ? 'Recycled & Treated' : 'Monthly Breakdown'}
+                                Waste Diversion
                             </p>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                                 {cats.map(cat => (

@@ -102,9 +102,9 @@ export const analyticalTools = {
         }),
     },
     handleUnsupportedRequest: {
-        description: 'Decline questions outside descriptive analysis of approved UMZWC waste records.',
+        description: 'Decline unavailable requests. Use unsupportedAnalysis for descriptive waste analyses the available tools cannot compute.',
         parameters: z.strictObject({ reason: z.enum(['causal', 'forecast', 'recommendation', 'external',
-            'modification', 'unsupportedUnit', 'tooComplex', 'outOfScope']) }),
+            'modification', 'unsupportedUnit', 'unsupportedAnalysis', 'tooComplex', 'outOfScope']) }),
     },
 };
 

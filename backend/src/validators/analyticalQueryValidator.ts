@@ -6,6 +6,7 @@ import { resolveReportingPeriod } from '../utils/reportingPeriodResolver.js';
 import type { ReportingPeriod } from '../utils/reportingPeriodResolver.js';
 import { assertDisjointMetrics, resolveWasteMetric } from '../utils/wasteMetricRegistry.js';
 import { validateThreshold } from '../utils/wasteFilters.js';
+import { requestedStatistic } from '../utils/unsupportedAnalysis.js';
 import { ApplicationError } from '../utils/applicationError.js';
 
 type Scope = Extract<AnalyticalCall, { name: 'getWasteSummary' }>['args']['scope'];
@@ -292,10 +293,34 @@ function inconsistentField(question: string, calls: AnalyticalCall[], previous: 
     return undefined;
 }
 
+// Check the question independently of the provider's choice of tool or aggregation.
+// A partial answer to a compound question could otherwise hide a missing calculation.
+function requiresUnavailableAnalysis(question: string, raw: { name: unknown; args: unknown }[]) {
+    if (!requestedStatistic(question)) return false;
+    const single = raw.length === 1 ? raw[0] : undefined;
+    if (single?.name === 'handleUnsupportedRequest') {
+        const call = parseToolCall(single.name, single.args);
+        // Preserve specific refusals such as forecasts and unrelated questions.
+        return call.name === 'handleUnsupportedRequest' && call.args.reason === 'outOfScope' &&
+            /\b(?:waste|landfill|recyclables|compost|submissions?)\b/i.test(question);
+    }
+    if (single?.name === 'getKpiPerformance' && /\bkpi\b/i.test(question)) {
+        const call = parseToolCall(single.name, single.args);
+        // A statistical term inside an explicitly named KPI can be part of its title.
+        if (call.name === 'getKpiPerformance') {
+            return Boolean(requestedStatistic(normalize(question).replace(normalize(call.args.title), '')));
+        }
+    }
+    return true;
+}
+
 export function validateInterpretation(raw: { name: unknown; args: unknown }[], question: string,
     previous?: AnalyticalCall, now = new Date()): AnalyticalCall[] {
     if (!Array.isArray(raw) || raw.length === 0) return invalidToolCall();
     if (raw.length > maxAnalyticalCalls) return [{ name: 'handleUnsupportedRequest', args: { reason: 'tooComplex' } }];
+    if (requiresUnavailableAnalysis(question, raw)) {
+        return [{ name: 'handleUnsupportedRequest', args: { reason: 'unsupportedAnalysis' } }];
+    }
     const calls = raw.map(call => parseToolCall(call?.name, call?.args));
     const control = calls.find(call => call.name === 'requestClarification' || call.name === 'handleUnsupportedRequest');
     if (control) {

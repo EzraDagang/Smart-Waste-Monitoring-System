@@ -258,6 +258,38 @@ describe('Gemini adapter and approved data pipeline', () => {
 });
 
 describe('analytical argument checks', () => {
+    it.each([
+        ['What was the median landfill waste in 2025?', [summary]],
+        ['What was the standard deviation of monthly food waste?', [{ name: 'requestClarification', args: { fields: ['period'] } }]],
+        ['How does food waste correlate with landfill in 2025?', [summary, ranking]],
+        ['Show landfill total and 95th percentile in 2025', [summary]],
+        ['Show P90 of landfill weights in 2025', [summary]],
+        ['Give the statistical mode of food waste weights in 2025', [summary]],
+        ['Find the upper quartile of landfill in 2025', [{ name: 'getQuartile', args: {} }]],
+        ['Food waste variance in 2025', [{ name: 'handleUnsupportedRequest', args: { reason: 'outOfScope' } }]],
+        ['Median landfill in 2025', [{ name: summary.name, args: { scope, aggregation: { method: 'median' } } }]],
+        ['Give me the IQR for landfill waste', [{ name: 'requestClarification', args: { fields: ['metric'] } }, summary]],
+    ] as const)('declines the whole request for an unavailable calculation in %s', async (text, calls) => {
+        reply(...calls);
+        expect(await runAssistantQuery(session, text)).toMatchObject({
+            status: 'UNSUPPORTED', call: { name: 'handleUnsupportedRequest', args: { reason: 'unsupportedAnalysis' } },
+        });
+        expect(database).not.toHaveBeenCalled();
+    });
+
+    it('keeps supported operations, specific refusals and explicit KPI titles distinct', () => {
+        const unrelated = { name: 'handleUnsupportedRequest', args: { reason: 'outOfScope' } };
+        const forecast = { name: 'handleUnsupportedRequest', args: { reason: 'forecast' } };
+        const kpi = { name: 'getKpiPerformance', args: { title: 'Median collection weight', period } };
+        expect(validateInterpretation([unrelated], 'What is the median income in Malaysia?')).toEqual([unrelated]);
+        expect(validateInterpretation([forecast], 'Forecast median waste next year')).toEqual([forecast]);
+        expect(validateInterpretation([kpi], 'Show the Median collection weight KPI in 2025')).toEqual([kpi]);
+        expect(validateInterpretation([summary], 'Total landfill waste in 2025, not the median')).toEqual([summary]);
+        expect(validateInterpretation([summary], 'Total landfill waste in 2025 for every mode of waste disposal combined')).toEqual([summary]);
+        const area = { ...summary, args: { ...summary.args, scope: { ...scope, collectionArea: 'P1' } } };
+        expect(validateInterpretation([area], 'Total landfill waste in 2025 at P1')).toEqual([area]);
+    });
+
     it('keeps one shared period for area or category comparisons', () => {
         const call = { name: 'requestClarification', args: { fields: ['period'] } };
         for (const text of ['Compare food waste at FSKTM and Engineering', 'Compare food waste vs landfill']) {

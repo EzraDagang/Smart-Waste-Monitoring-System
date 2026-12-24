@@ -27,7 +27,7 @@ async function save(session: StaffSession, state: ConversationState | undefined,
 export async function askInConversation(session: StaffSession, question: string, conversationId?: string) {
     const state = conversationId ? await loadContext(session, conversationId) : undefined;
     const outcome = await runAssistantQuery(session, question, state?.context ?? undefined);
-    return save(session, state, question, buildAssistantReply(outcome));
+    return save(session, state, question, buildAssistantReply(outcome, question));
 }
 
 export async function rerunInConversation(session: StaffSession, conversationId: string, messageId: string, edit?: FilterEdit) {

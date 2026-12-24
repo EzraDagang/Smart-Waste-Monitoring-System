@@ -42,6 +42,7 @@ const aggregation = { method: 'sum' };
 const summary = { name: 'getWasteSummary', args: { scope, aggregation } };
 const areaSummary = { name: summary.name, args: { scope: { ...scope, collectionArea: 'FSKTM' }, aggregation } };
 const unsupported = { name: 'handleUnsupportedRequest', args: { reason: 'forecast' } };
+const unavailable = { name: 'handleUnsupportedRequest', args: { reason: 'unsupportedAnalysis' } };
 
 beforeAll(async () => {
     server = express().use(requestLogger).use('/api/ai-assistant', router).listen(0, '127.0.0.1');
@@ -165,6 +166,23 @@ describe('assistant HTTP boundary', () => {
         expect((await post({ question: 'Predict waste.' })).data).toMatchObject({
             status: 'UNSUPPORTED', call: unsupported, message: expect.stringMatching(/forecast.*trends/),
         });
+        expect(database).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['What was the median food waste per submission in 2025?', /median.*average, minimum or maximum/],
+        ['What was the standard deviation of monthly food waste?', /standard deviation.*per month/],
+        ['What is the correlation between food waste and landfill waste?', /correlation.*monthly trend/],
+        ['Show the skewness of food waste weights in 2025', /analysis.*waste total.*comparison/],
+    ] as const)('explains unavailable descriptive analysis and offers alternatives for %s', async (text, message) => {
+        gemini.mockResolvedValueOnce(providerResponse(unavailable));
+        const response = await post({ question: text });
+        expect(response).toMatchObject({ status: 200, data: {
+            success: true, status: 'UNSUPPORTED', call: unavailable, message: expect.stringMatching(message),
+        } });
+        expect(response.data).not.toHaveProperty('analyses');
+        expect(historyStore.appendTurn).toHaveBeenCalledOnce();
+        expect(vi.mocked(historyStore.appendTurn).mock.lastCall![4]).toBeNull();
         expect(database).not.toHaveBeenCalled();
     });
 
@@ -384,6 +402,28 @@ describe('conversation HTTP boundary', () => {
         vi.mocked(historyStore.loadContext).mockResolvedValue({ id: conversationId, turnCount: 1, context });
         await post({ question: 'Forecast', conversationId });
         expect(vi.mocked(historyStore.appendTurn).mock.lastCall![4]).toEqual(areaSummary);
+    });
+
+    it('preserves validated context and waits for an explicit alternative after a median request', async () => {
+        const previous = { name: 'getWasteSummary', args: { scope: { metric: 'foodWaste', period },
+            aggregation: { method: 'sum' } } } as const;
+        const average = { name: previous.name, args: { scope: previous.args.scope,
+            aggregation: { method: 'average', per: 'submission' } } };
+        vi.mocked(historyStore.loadContext).mockResolvedValue({ id: conversationId, turnCount: 1, context: previous });
+        gemini.mockResolvedValueOnce(providerResponse(average)).mockResolvedValueOnce(providerResponse(average));
+        const declined = await post({ question: 'What about the median per submission?', conversationId });
+        expect(declined.data).toMatchObject({ status: 'UNSUPPORTED', call: unavailable });
+        expect(gemini).toHaveBeenCalledOnce();
+        expect(database).not.toHaveBeenCalled();
+        const context = vi.mocked(historyStore.appendTurn).mock.lastCall![4];
+        expect(context).toEqual(previous);
+        vi.mocked(historyStore.loadContext).mockResolvedValue({ id: conversationId, turnCount: 2, context });
+        database.mockResolvedValueOnce({ rows: [] })
+            .mockResolvedValueOnce({ rows: [['2025-01-01', null, '2', '1000', '400', '600', false]] });
+        const accepted = await post({ question: 'Use the average per submission instead of the median.', conversationId });
+        expect(accepted.data).toMatchObject({ status: 'SUCCESS', analyses: [{ ...average, result: { result: { value: 5 } } }] });
+        const input = JSON.parse(String(gemini.mock.lastCall![1]?.body)).contents[0].parts[0].text;
+        expect(JSON.parse(input).previous).toEqual(previous);
     });
 
     it('serves authenticated history with bounded pagination and rejects foreign parameters', async () => {
