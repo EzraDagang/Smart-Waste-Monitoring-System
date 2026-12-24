@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
+import { useSessionStorageState } from '../hooks/useSessionStorageState';
 import { dashboardFreshTime, dashboardKeys } from '../utils/dashboardCache';
 import { selectDashboardSummary, wasteDiversionCategories } from '../utils/dashboardSummary';
 import type { DashboardCategoryKey } from '../types/dashboardSummary';
@@ -17,8 +18,9 @@ type SubTab = 'table' | 'graph';
 
 const Dashboard: React.FC = () => {
     const { showToast, showModal } = useNotification();
-    const [selectedYear, setSelectedYear] = useState<string>(new Date().getFullYear().toString());
     const { user, role } = useAuth();
+    const viewKey = `dashboard.view.${user?.id}`;
+    const [selectedYear, setSelectedYear] = useSessionStorageState(`${viewKey}.year`, new Date().getFullYear().toString());
     const scope = [user?.id, role];
     const queryOptions = { enabled: Boolean(user && role), staleTime: dashboardFreshTime };
     const overview = useQuery({
@@ -42,7 +44,7 @@ const Dashboard: React.FC = () => {
     });
     
     // Filtering state
-    const [selectedCategory, setSelectedCategory] = useState<string>('all');
+    const [selectedCategory, setSelectedCategory] = useSessionStorageState(`${viewKey}.category`, 'all');
     
     // Refs for export
     const chartRef = useRef<HTMLDivElement>(null);
@@ -50,7 +52,7 @@ const Dashboard: React.FC = () => {
 
     // Tab State
     const [activeMainTab, setActiveMainTab] = useState<MainTab>('diversion');
-    const [activeSubTab, setActiveSubTab] = useState<SubTab>('table');
+    const [activeSubTab, setActiveSubTab] = useSessionStorageState<SubTab>(`${viewKey}.view`, 'table');
 
     const years = ['2020', '2021', '2022', '2023', '2024', '2025', '2026'];
 

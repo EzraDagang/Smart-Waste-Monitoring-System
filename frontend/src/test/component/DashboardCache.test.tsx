@@ -20,6 +20,8 @@ function mount() {
 afterEach(() => {
     cleanup();
     queryClient.clear();
+    sessionStorage.clear();
+    vi.unstubAllGlobals();
 });
 
 it('reuses dashboard reads across visits and years, refreshes after writes and isolates users', async () => {
@@ -33,16 +35,21 @@ it('reuses dashboard reads across visits and years, refreshes after writes and i
     const reads = (prefix: string) => fetch.mock.calls.filter(([path, options]) =>
         !options?.method && path.startsWith(prefix)).length;
 
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} });
     const first = mount();
     await screen.findByText('17');
     const year = new Date().getFullYear().toString();
     const otherYear = year === '2020' ? '2021' : '2020';
     fireEvent.change(screen.getByLabelText('Year:'), { target: { value: otherYear } });
     await screen.findByText('Month (' + otherYear + ')');
+    fireEvent.click(screen.getByRole('button', { name: 'Graph' }));
+    fireEvent.change(screen.getByDisplayValue('All Categories'), { target: { value: 'textileWaste' } });
     first.unmount();
 
     const revisit = mount();
-    expect(screen.getByText('Month (' + year + ')')).toBeTruthy();
+    expect((screen.getByLabelText('Year:') as HTMLSelectElement).value).toBe(otherYear);
+    expect(screen.getByRole('button', { name: 'Export' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: /Textile/i, selected: true })).toBeTruthy();
     expect(reads('/data-management/summary')).toBe(2);
     expect(reads('/users/ptj-count')).toBe(1);
     revisit.unmount();
@@ -61,6 +68,7 @@ it('reuses dashboard reads across visits and years, refreshes after writes and i
     auth.user.id = 'second';
     mount();
     await screen.findByText('17');
+    expect(screen.getByText('Month (' + year + ')')).toBeTruthy();
     expect(reads('/users/ptj-count')).toBe(3);
     expect(reads('/data-management/summary')).toBe(4);
 });

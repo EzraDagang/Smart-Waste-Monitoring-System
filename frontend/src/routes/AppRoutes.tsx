@@ -95,7 +95,7 @@ const AppRoutes = () => {
 
                 {/* DASHBOARD ACCESS */}
                 <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.DASHBOARD} />}>
-                    {role !== 'ptj' && <Route path="/" element={<Dashboard />} />}
+                    {role !== 'ptj' && <Route path="/" element={<Dashboard key={user?.id} />} />}
                     <Route path="/assistant" element={isAssistantStaff(role)
                         ? <Suspense fallback={<p role="status">Loading assistant…</p>}><AiAssistant key={user?.id} /></Suspense>
                         : <Navigate to="/unauthorized" replace />} />
