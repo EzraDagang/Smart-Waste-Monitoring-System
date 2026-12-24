@@ -34,7 +34,9 @@
 .wa-history h2 { display: flex; align-items: center; gap: 9px; padding: 0 10px 16px; font-size: 15px; font-weight: 650; }
 .wa-history h2 svg { color: var(--green); }
 .wa-history p { font-size: 13px; padding: 12px; color: var(--muted); }
-.wa-history h2 button, .wa-toolbar .wa-link { display: none; }
+.wa-history.wa-desktop-closed { display: none; }
+.wa-history h2 .wa-history-close-mobile, .wa-toolbar .wa-history-toggle-mobile { display: none; }
+.wa-history h2 .wa-history-close-desktop, .wa-toolbar .wa-history-toggle-desktop { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; }
 .wa .wa-conversation { display: grid; width: 100%; text-align: left; grid-template-columns: 15px minmax(0, 1fr); padding: 12px; margin-bottom: 4px; gap: 5px 10px; font-weight: 500; }
 .wa-conversation svg { color: #799289; margin-top: 4px; }
 .wa-conversation span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -98,7 +100,8 @@
 @container (max-width: 840px) {
     .wa-history { display: none; }
     .wa-history.wa-open { display: block; position: absolute; z-index: 5; inset: 0 0 0 auto; width: min(100%,310px); box-shadow: -10px 0 22px #142e2322; }
-    .wa-history h2 button, .wa-toolbar .wa-link { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; }
+    .wa-history h2 .wa-history-close-desktop, .wa-toolbar .wa-history-toggle-desktop { display: none; }
+    .wa-history h2 .wa-history-close-mobile, .wa-toolbar .wa-history-toggle-mobile { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; }
 }
 @container (max-width: 540px) {
     .wa-source, .wa-compose small span:first-child { display: none; }

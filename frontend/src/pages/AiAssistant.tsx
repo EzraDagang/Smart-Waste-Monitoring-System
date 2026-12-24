@@ -3,7 +3,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon as Icon } from '@fortawesome/react-fontawesome';
 import {
     faArrowUp, faArrowRight, faChartLine, faChartPie, faClockRotateLeft,
-    faComment, faListOl, faPlus, faScaleBalanced, faXmark,
+    faChevronRight, faComment, faListOl, faPlus, faScaleBalanced, faXmark,
 } from '@fortawesome/free-solid-svg-icons';
 import { useAuth } from '../context/AuthContext';
 import { assistant, assistantError } from '../services/assistantService';
@@ -51,6 +51,8 @@ export default function AiAssistant() {
     const [active, setActive] = useState<string>();
     const [selection, setSelection] = useState<{ id?: string; version: number }>({ version: 0 });
     const [historyOpen, setHistoryOpen] = useState(false);
+    const [desktopHistoryOpen, setDesktopHistoryOpen] = useState(true);
+    const desktopHistoryToggle = useRef<HTMLButtonElement>(null);
     const [busy, setBusy] = useState(false);
     const list = useInfiniteQuery({
         queryKey: ['assistant-list', user?.id],
@@ -69,16 +71,23 @@ export default function AiAssistant() {
         <section className="wa-main" aria-label="Waste analysis chat">
             <div className="wa-toolbar">
                 <span className="wa-source">Approved submissions</span>
-                <button className="wa-link" onClick={() => setHistoryOpen(!historyOpen)} aria-expanded={historyOpen}
+                <button ref={desktopHistoryToggle} className="wa-link wa-history-toggle-desktop"
+                    onClick={() => setDesktopHistoryOpen(open => !open)} aria-expanded={desktopHistoryOpen}
+                    aria-controls="wa-history"><Icon icon={faClockRotateLeft}/> {desktopHistoryOpen ? 'Hide history' : 'Show history'}</button>
+                <button className="wa-link wa-history-toggle-mobile" onClick={() => setHistoryOpen(!historyOpen)} aria-expanded={historyOpen}
                     aria-controls="wa-history"><Icon icon={faClockRotateLeft}/> History</button>
                 <button className="wa-primary" disabled={busy} onClick={() => select()}><Icon icon={faPlus}/> New chat</button>
             </div>
             <Thread key={selection.version} owner={user!.id} selection={selection} busy={busy} setBusy={setBusy}
                 saved={id => { setActive(id); void list.refetch(); }}/>
         </section>
-        <aside id="wa-history" className={'wa-history' + (historyOpen ? ' wa-open' : '')} aria-label="Conversation history">
+        <aside id="wa-history" className={'wa-history' + (historyOpen ? ' wa-open' : '') + (!desktopHistoryOpen ? ' wa-desktop-closed' : '')} aria-label="Conversation history">
             <h2><Icon icon={faClockRotateLeft}/> Conversations
-                <button className="wa-link" aria-label="Close history" onClick={() => setHistoryOpen(false)}><Icon icon={faXmark}/></button>
+                <button className="wa-link wa-history-close-desktop" aria-label="Collapse history" title="Collapse history" onClick={() => {
+                    setDesktopHistoryOpen(false);
+                    desktopHistoryToggle.current?.focus();
+                }}><Icon icon={faChevronRight}/></button>
+                <button className="wa-link wa-history-close-mobile" aria-label="Close history" onClick={() => setHistoryOpen(false)}><Icon icon={faXmark}/></button>
             </h2>
             {list.isPending && <p role="status">Loading history…</p>}
             {list.isError && <p role="alert">Could not load conversations. <button className="wa-link" onClick={() => void list.refetch()}>Retry</button></p>}
