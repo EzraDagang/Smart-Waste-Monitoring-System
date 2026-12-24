@@ -383,10 +383,10 @@ const Dashboard: React.FC = () => {
                     <button style={tabButtonStyle(activeMainTab === 'diversion')} onClick={() => { setActiveMainTab('diversion'); setSelectedCategory('all'); }}>
                         Waste Diversion
                     </button>
-                    <button style={tabButtonStyle(activeMainTab === 'recycled')} onClick={() => { setActiveMainTab('recycled'); setSelectedCategory('all'); }}>
+                    <button hidden disabled style={tabButtonStyle(activeMainTab === 'recycled')} onClick={() => { setActiveMainTab('recycled'); setSelectedCategory('all'); }}>
                         Recycled & Treated
                     </button>
-                    <button style={tabButtonStyle(activeMainTab === 'breakdown')} onClick={() => { setActiveMainTab('breakdown'); setSelectedCategory('all'); }}>
+                    <button hidden disabled style={tabButtonStyle(activeMainTab === 'breakdown')} onClick={() => { setActiveMainTab('breakdown'); setSelectedCategory('all'); }}>
                         Monthly Breakdown
                     </button>
                 </div>
