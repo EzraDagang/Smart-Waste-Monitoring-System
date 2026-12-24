@@ -1,6 +1,6 @@
 import { and, eq, gte, isNotNull, lte, sql } from 'drizzle-orm';
 import { db } from '../config/databaseConnection.js';
-import { dataResourceEnum, kpiTarget, mainDisposalMethodEnum, wasteColumns, wasteSubmissions as submissions } from '../db/schema.js';
+import { collectionPoint, dataResourceEnum, kpiTarget, mainDisposalMethodEnum, wasteColumns, wasteSubmissions as submissions } from '../db/schema.js';
 import { loadKpiHistory } from './kpiService.js';
 import { ApplicationError } from '../utils/applicationError.js';
 import { resolveCollectionArea } from '../utils/collectionAreaResolver.js';
@@ -329,10 +329,12 @@ export async function getKpiPerformance(session: StaffSession, title: string, pe
             }];
         });
         const latest = entries.at(-1) ?? null;
+        const [point] = target.collectionPointId == null ? [] : await tx.select({ name: collectionPoint.name })
+            .from(collectionPoint).where(eq(collectionPoint.id, target.collectionPointId));
         return {
             title: target.title, targetValue, unit: target.unit, aggregation, metricKey: metricKey ?? 'submissions',
             period: requested, targetPeriod: { startDate, endDate }, definition: 'current' as const,
-            filters: { collectionArea: target.collectionArea, disposalMethod: target.disposalMethod },
+            filters: { collectionArea: point?.name ?? null, disposalMethod: target.disposalMethod },
             submissionStatus: 'Approved' as const, fetchedAt: new Date().toISOString(),
             recordCount: latest ? observations.reduce((sum, row) => sum + Number(row.count), 0) : 0,
             status: latest ? 'SUCCESS' as const : 'NO_DATA' as const, latest, entries,

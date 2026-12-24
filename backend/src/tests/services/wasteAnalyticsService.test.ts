@@ -126,6 +126,18 @@ describe('advanced analytics service', () => {
             .mockResolvedValueOnce({ rows: [['2025-01-01', null, '1', '0']] });
         await expect(getKpiPerformance(staff, 'Annual count')).rejects.toMatchObject({ errorType: 'INVALID_ANALYTICS_DATA' });
     });
+
+    it('filters KPI observations by collection point and returns its name as the collection area', async () => {
+        const scopedTarget = [...target];
+        scopedTarget[10] = '7';
+        runQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [scopedTarget] })
+            .mockResolvedValueOnce({ rows: [['2025-03-10', '1', '1', '1']] })
+            .mockResolvedValueOnce({ rows: [[faculty]] });
+        const result = await getKpiPerformance(staff, 'Annual count', { kind: 'month', year: 2025, month: 3 });
+        expect(runQuery.mock.calls[2]![0]).toContain('"collection_point_id" =');
+        expect(runQuery.mock.calls[2]![1]).toEqual(['Approved', '2025-01-01', '2025-03-31', 7]);
+        expect(result.filters.collectionArea).toBe(faculty);
+    });
 });
 
 describe('approved waste analytics retrieval', () => {
