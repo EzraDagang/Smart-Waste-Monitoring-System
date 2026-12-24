@@ -11,7 +11,9 @@ export async function refreshDashboardAfter<T>(write: Promise<T>, group: 'waste'
     const result = await write;
     await Promise.all([
         queryClient.invalidateQueries({ queryKey: dashboardKeys[group] }),
-        group === 'waste' && queryClient.invalidateQueries({ queryKey: ['reports', 'years'] }),
+        queryClient.invalidateQueries({
+            queryKey: group === 'waste' ? ['reports', 'years'] : ['account-settings', 'accounts'],
+        }),
     ]);
     return result;
 }

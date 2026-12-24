@@ -1,4 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../context/AuthContext';
+import { useSessionStorageState } from '../hooks/useSessionStorageState';
+import { ApiError } from '../services/apiFetch';
 import * as userApiService from '../services/userService';
 import * as configService from '../services/configService';
 import { useNotification } from '../context/NotificationContext';
@@ -6,23 +10,51 @@ import { AVAILABLE_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS } from '../constants/pe
 import FilterDropdown from '../components/filter/FilterDropdown';
 import FilterValueInput from '../components/filter/FilterValueInput';
 
+type Account = { id: string; email: string; role: string };
+type Role = { name: string; value: string; permissions: string[] };
+const defaultRoles: Role[] = [
+    { name: 'Super Admin', value: 'super_admin', permissions: [...DEFAULT_ROLE_PERMISSIONS.super_admin] },
+    { name: 'Admin', value: 'admin', permissions: [...DEFAULT_ROLE_PERMISSIONS.admin] },
+    { name: 'PTJ', value: 'ptj', permissions: [...DEFAULT_ROLE_PERMISSIONS.ptj] }
+];
+
+async function loadRoles(): Promise<Role[]> {
+    try {
+        const data = await configService.getConfig('role_permissions');
+        return Array.isArray(data) ? data : defaultRoles;
+    } catch (error) {
+        if (error instanceof ApiError && error.statusCode === 404) return defaultRoles;
+        throw error;
+    }
+}
+
 export const ManageAccounts: React.FC = () => {
     const { showToast, showModal } = useNotification();
-    const [activeTab, setActiveTab] = useState<'accounts' | 'roles'>('accounts');
-    
-    // UI State
+    const { user, role } = useAuth();
+    const client = useQueryClient();
+    const viewKey = `account-settings.view.${user?.id}`;
+    const [activeTab, setActiveTab] = useSessionStorageState<'accounts' | 'roles'>(viewKey + '.tab', 'accounts');
+    const [accountSearch, setAccountSearch] = useSessionStorageState(viewKey + '.search', '');
+    const [roleFilter, setRoleFilter] = useSessionStorageState(viewKey + '.role', '');
+    const queryOptions = { staleTime: 60_000, retry: false, enabled: Boolean(user && role) };
+    const accountsQuery = useQuery<Account[]>({
+        ...queryOptions,
+        queryKey: ['account-settings', 'accounts', user?.id, role],
+        queryFn: userApiService.fetchAllAccounts,
+        enabled: queryOptions.enabled && activeTab === 'accounts',
+    });
+    const rolesQuery = useQuery({
+        ...queryOptions,
+        queryKey: ['account-settings', 'roles', user?.id, role],
+        queryFn: loadRoles,
+    });
+    const accounts = accountsQuery.data ?? [];
+    const [roleDraft, setRoleDraft] = useState<Role[] | null>(null);
+    const rolesData = roleDraft ?? rolesQuery.data ?? defaultRoles;
     const [isLoading, setIsLoading] = useState(false);
-    const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-    // Data State
-    const [accounts, setAccounts] = useState<any[]>([]);
-    const [accountSearch, setAccountSearch] = useState('');
-    const [roleFilter, setRoleFilter] = useState('');
-    const [rolesData, setRolesData] = useState<any[]>([
-        { name: 'Super Admin', value: 'super_admin', permissions: [...DEFAULT_ROLE_PERMISSIONS.super_admin] },
-        { name: 'Admin', value: 'admin', permissions: [...DEFAULT_ROLE_PERMISSIONS.admin] },
-        { name: 'PTJ', value: 'ptj', permissions: [...DEFAULT_ROLE_PERMISSIONS.ptj] }
-    ]);
+    const [actionError, setErrorMessage] = useState<string | null>(null);
+    const errorMessage = actionError ?? rolesQuery.error?.message ??
+        (activeTab === 'accounts' ? accountsQuery.error?.message : null);
 
     // State for Permissions (Roles Tab)
     const [selectedRoleForPerms, setSelectedRoleForPerms] = useState<string | null>(null);
@@ -38,39 +70,8 @@ export const ManageAccounts: React.FC = () => {
     const [isManageAccountOpen, setIsManageAccountOpen] = useState(false);
     const [selectedAccount, setSelectedAccount] = useState<any>(null);
 
-    const fetchPermissions = useCallback(async () => {
-        try {
-            const data = await configService.getConfig('role_permissions');
-            if (data && Array.isArray(data)) {
-                setRolesData(data);
-            }
-        } catch (error) {
-            console.error('Failed to fetch permissions, using defaults');
-        }
-    }, []);
-
-    const fetchAccounts = useCallback(async () => {
-        setIsLoading(true);
-        setErrorMessage(null);
-        try {
-            const data = await userApiService.fetchAllAccounts();
-            setAccounts(data);
-        } catch (error: any) {
-            setErrorMessage(error.message);
-        } finally {
-            setIsLoading(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        fetchPermissions();
-        if (activeTab === 'accounts') {
-            fetchAccounts();
-        }
-    }, [activeTab, fetchAccounts, fetchPermissions]);
-
     const togglePermission = (roleValue: string, perm: string) => {
-        setRolesData(prev => prev.map(role => {
+        setRoleDraft(prev => (prev ?? rolesData).map(role => {
             if (role.value === roleValue) {
                 const hasPerm = role.permissions.includes(perm);
                 const newPerms = hasPerm 
@@ -86,6 +87,8 @@ export const ManageAccounts: React.FC = () => {
         setIsLoading(true);
         try {
             await configService.updateConfig('role_permissions', rolesData);
+            await client.cancelQueries({ queryKey: ['account-settings', 'roles'] });
+            client.setQueriesData({ queryKey: ['account-settings', 'roles'] }, rolesData);
             showToast('Permissions saved successfully!');
             closePermissions();
         } catch (error: any) {
@@ -96,13 +99,15 @@ export const ManageAccounts: React.FC = () => {
     };
 
     const openPermissions = (roleValue: string) => {
+        setRoleDraft(rolesData);
         setSelectedRoleForPerms(roleValue);
         setIsPermissionsOpen(true);
     };
 
     const closePermissions = () => {
         setIsPermissionsOpen(false);
-        setTimeout(() => setSelectedRoleForPerms(null), 300);
+        setSelectedRoleForPerms(null);
+        setRoleDraft(null);
     };
 
     const closeCreateAccount = () => {
@@ -136,7 +141,6 @@ export const ManageAccounts: React.FC = () => {
         try {
             await userApiService.provisionAccount({ ...newAccount, password });
             setGeneratedPassword(password);
-            await fetchAccounts();
         } catch (error: any) {
             setErrorMessage(error.message);
         } finally {
@@ -154,7 +158,6 @@ export const ManageAccounts: React.FC = () => {
                 role: selectedAccount.role 
             });
             setIsManageAccountOpen(false);
-            await fetchAccounts();
         } catch (error: any) {
             setErrorMessage(error.message);
         } finally {
@@ -176,7 +179,6 @@ export const ManageAccounts: React.FC = () => {
                 try {
                     await userApiService.deleteAccount(selectedAccount.id);
                     setIsManageAccountOpen(false);
-                    await fetchAccounts();
                 } catch (error: any) {
                     setErrorMessage(error.message);
                 } finally {
@@ -253,7 +255,7 @@ export const ManageAccounts: React.FC = () => {
                             </button>
                         </div>
                         
-                        {isLoading && !isManageAccountOpen && !isCreateAccountOpen ? (
+                        {(isLoading || accountsQuery.isPending) && !isManageAccountOpen && !isCreateAccountOpen ? (
                             <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text)', opacity: 0.5 }}>Loading accounts...</div>
                         ) : (
                             <table className="data-table">
@@ -327,7 +329,7 @@ export const ManageAccounts: React.FC = () => {
                                     <tr key={role.value}>
                                         <td style={{ fontWeight: 600 }}>{role.name}</td>
                                         <td style={{ textAlign: 'right' }}>
-                                            <button className="btn-action" onClick={() => openPermissions(role.name)}>
+                                            <button className="btn-action" disabled={!rolesQuery.data} onClick={() => openPermissions(role.name)}>
                                                 Manage Permissions
                                             </button>
                                         </td>

@@ -137,7 +137,7 @@ const AppRoutes = () => {
 
                 {/* ACCOUNTS & ROLES ACCESS */}
                 <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.ACCOUNTS_AND_ROLES} />}>
-                    <Route path="/settings" element={<ManageAccounts />} />
+                    <Route path="/settings" element={<ManageAccounts key={user?.id} />} />
                 </Route>
 
                 <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.KPI_MONITORING} />}>
