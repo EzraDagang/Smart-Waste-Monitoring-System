@@ -4,6 +4,10 @@ export const fetchAllAccounts = async () => {
     return apiFetch('/users/');
 };
 
+export const getPtjCount = async (): Promise<{ count: number }> => {
+    return apiFetch('/users/ptj-count');
+};
+
 export const provisionAccount = async (payload: { email: string; role: string; password?: string }) => {
     const finalPayload = {
         ...payload,

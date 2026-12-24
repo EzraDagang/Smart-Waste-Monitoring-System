@@ -62,6 +62,18 @@ export const getAllUsers = async (): Promise<UserResponse[]> => {
     return data || [];
 };
 
+export const getPtjCount = async (): Promise<number> => {
+    const { count, error } = await supabaseClient
+        .from('user_roles')
+        .select('id', { count: 'exact', head: true })
+        .eq('role', 'ptj');
+
+    if (error) throw error;
+    if (count === null) throw new Error('Failed to count PTJ accounts');
+
+    return count;
+};
+
 export const updateUser = async (id: string | string[], payload: UserUpdatePayload): Promise<UserResponse> => {
     const { email, role } = payload;
 

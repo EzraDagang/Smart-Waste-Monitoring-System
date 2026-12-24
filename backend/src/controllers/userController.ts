@@ -31,6 +31,15 @@ export const fetchAllAccounts = async (req: Request, res: Response, next: NextFu
     }
 };
 
+export const getPtjCount = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+        const count = await userService.getPtjCount();
+        res.json({ count });
+    } catch (error) {
+        next(error);
+    }
+};
+
 export const updateAccount = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
         const { id } = req.params;

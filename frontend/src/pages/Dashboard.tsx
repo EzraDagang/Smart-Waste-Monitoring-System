@@ -3,6 +3,7 @@ import type { DashboardCategoryKey, DashboardSummary } from '../types/dashboardS
 import React, { useMemo, useEffect, useState, useRef } from 'react';
 import '../styles/App.css';
 import { getSummaryByYear, getAllData } from '../services/dataManagementService.ts';
+import { getPtjCount } from '../services/userService.ts';
 import {BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer} from 'recharts';
 import { toPng } from 'html-to-image';
 import { saveAs } from 'file-saver';
@@ -14,6 +15,7 @@ type SubTab = 'table' | 'graph';
 const Dashboard: React.FC = () => {
     const { showToast, showModal } = useNotification();
     const [rawSubmissions, setRawSubmissions] = useState<any[]>([]);
+    const [activePTJs, setActivePTJs] = useState<number | null>(null);
     const [summary, setSummary] = useState<DashboardSummary | null>(null);
     const [selectedYear, setSelectedYear] = useState<string>(new Date().getFullYear().toString());
     const [loading, setLoading] = useState(true);
@@ -65,6 +67,9 @@ const Dashboard: React.FC = () => {
         getAllData().then(result => {
             if (!cancelled) setRawSubmissions(result.data || []);
         }).catch(err => console.error('Failed to fetch overview data:', err));
+        getPtjCount().then(result => {
+            if (!cancelled) setActivePTJs(result.count);
+        }).catch(err => console.error('Failed to fetch PTJ count:', err));
         return () => { cancelled = true; };
     }, []);
 
@@ -128,22 +133,15 @@ const Dashboard: React.FC = () => {
     };
 
     const metrics = useMemo(() => {
-        if (rawSubmissions.length === 0) return [
-            { label: 'Total Submissions', value: '0', icon: '' },
-            { label: 'Pending Reviews', value: '0', icon: '' },
-            { label: 'Active PTJs', value: '0', icon: '' },
-        ];
-
         const totalSubmissions = rawSubmissions.length;
         const pendingReviews = rawSubmissions.filter(d => d.status === 'Pending').length;
-        const activePTJs = new Set(rawSubmissions.map(d => d.submitted_by)).size;
 
         return [
             { label: 'Total Submissions', value: totalSubmissions.toString(), icon: '' },
             { label: 'Pending Reviews', value: pendingReviews.toString(), icon: '' },
-            { label: 'Active PTJs', value: activePTJs.toString(), icon: '' },
+            { label: 'Active PTJs', value: activePTJs?.toString() ?? '—', icon: '' },
         ];
-    }, [rawSubmissions]);
+    }, [rawSubmissions, activePTJs]);
 
     const getActiveTitle = () => {
         let baseTitle = '';
