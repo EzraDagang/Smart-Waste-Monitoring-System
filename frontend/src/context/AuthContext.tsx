@@ -1,3 +1,5 @@
+import { queryClient } from '../utils/queryClient';
+import { dashboardKeys } from '../utils/dashboardCache';
 import React, {createContext, useContext, useEffect, useState} from 'react';
 import type {User} from '@supabase/supabase-js';
 import {supabase} from '../config/supabaseClient'; // Ensure your path is correct
@@ -102,6 +104,7 @@ export const AuthProvider= ({children} : AuthProviderProps) => {
                         setUser(session.user);
                     }
                 } else if (event === 'SIGNED_OUT') {
+                    queryClient.removeQueries({ queryKey: dashboardKeys.all });
                     setUser(null);
                     setRole(null);
                     setPermissions([]);

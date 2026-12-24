@@ -13,6 +13,7 @@ function harness() {
     });
     const exports = {};
     runInNewContext(outputText, { exports, URLSearchParams, require: id => {
+        if (id === '../utils/dashboardCache') return {};
         assert.equal(id, './apiFetch.ts');
         return { apiFetch: async url => { requests.push(url); return response; } };
     } });

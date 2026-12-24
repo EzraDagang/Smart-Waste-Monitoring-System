@@ -1,25 +1,26 @@
+import { refreshDashboardAfter } from '../utils/dashboardCache';
 import { apiFetch } from "./apiFetch.ts";
 import type { SubmissionAnomaly } from "../types/SubmissionAnomaly.ts";
 import type {Filter} from "../types/Filter.ts";
 
 export const updateSubmissionStatus = async (id: string, status: 'Approved' | 'Rejected', userEmail?: string) => {
-    return apiFetch(`/submissions/${id}/status`, {
+    return refreshDashboardAfter(apiFetch(`/submissions/${id}/status`, {
         method: 'PUT',
         headers: {
             ...(userEmail && { 'x-user-email': userEmail })
         },
         body: JSON.stringify({ status }),
-    });
+    }), 'waste');
 };
 
 export const submitData = async (data: any, submittedBy?: string) => {
-    return apiFetch('/submissions/', {
+    return refreshDashboardAfter(apiFetch('/submissions/', {
         method: 'POST',
         headers: {
             ...(submittedBy && { 'x-user-email': submittedBy })
         },
         body: JSON.stringify(data),
-    });
+    }), 'waste');
 };
 
 export const getAllSubmissions = async (filters?: Filter[]) => {

@@ -1,3 +1,4 @@
+import { refreshDashboardAfter } from '../utils/dashboardCache';
 import { apiFetch } from "./apiFetch.ts";
 
 export const fetchAllAccounts = async () => {
@@ -14,21 +15,21 @@ export const provisionAccount = async (payload: { email: string; role: string; p
         password: payload.password || 'TemporaryPassword123!'
     };
 
-    return apiFetch('/users/provision', {
+    return refreshDashboardAfter(apiFetch('/users/provision', {
         method: 'POST',
         body: JSON.stringify(finalPayload),
-    });
+    }), 'accounts');
 };
 
 export const updateAccount = async (id: string, payload: { email?: string; role?: string }) => {
-    return apiFetch(`/users/${id}`, {
+    return refreshDashboardAfter(apiFetch(`/users/${id}`, {
         method: 'PUT',
         body: JSON.stringify(payload),
-    });
+    }), 'accounts');
 };
 
 export const deleteAccount = async (id: string) => {
-    return apiFetch(`/users/${id}`, {
+    return refreshDashboardAfter(apiFetch(`/users/${id}`, {
         method: 'DELETE',
-    });
+    }), 'accounts');
 };

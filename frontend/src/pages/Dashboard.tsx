@@ -1,6 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '../context/AuthContext';
+import { dashboardFreshTime, dashboardKeys } from '../utils/dashboardCache';
 import { selectDashboardSummary, wasteDiversionCategories } from '../utils/dashboardSummary';
-import type { DashboardCategoryKey, DashboardSummary } from '../types/dashboardSummary';
-import React, { useMemo, useEffect, useState, useRef } from 'react';
+import type { DashboardCategoryKey } from '../types/dashboardSummary';
+import React, { useMemo, useState, useRef } from 'react';
 import '../styles/App.css';
 import { getSummaryByYear, getAllData } from '../services/dataManagementService.ts';
 import { getPtjCount } from '../services/userService.ts';
@@ -14,11 +17,29 @@ type SubTab = 'table' | 'graph';
 
 const Dashboard: React.FC = () => {
     const { showToast, showModal } = useNotification();
-    const [rawSubmissions, setRawSubmissions] = useState<any[]>([]);
-    const [activePTJs, setActivePTJs] = useState<number | null>(null);
-    const [summary, setSummary] = useState<DashboardSummary | null>(null);
     const [selectedYear, setSelectedYear] = useState<string>(new Date().getFullYear().toString());
-    const [loading, setLoading] = useState(true);
+    const { user, role } = useAuth();
+    const scope = [user?.id, role];
+    const queryOptions = { enabled: Boolean(user && role), staleTime: dashboardFreshTime };
+    const overview = useQuery({
+        ...queryOptions,
+        queryKey: [...dashboardKeys.waste, ...scope, 'overview'],
+        queryFn: async () => {
+            const result = await getAllData();
+            const rows: { status: string }[] = result.data ?? [];
+            return { total: rows.length, pending: rows.filter(row => row.status === 'Pending').length };
+        },
+    });
+    const ptjs = useQuery({
+        ...queryOptions,
+        queryKey: [...dashboardKeys.accounts, ...scope],
+        queryFn: getPtjCount,
+    });
+    const yearlySummary = useQuery({
+        ...queryOptions,
+        queryKey: [...dashboardKeys.waste, ...scope, 'summary', selectedYear],
+        queryFn: () => getSummaryByYear(selectedYear),
+    });
     
     // Filtering state
     const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -58,32 +79,8 @@ const Dashboard: React.FC = () => {
     }, [activeMainTab]);
 
     const visibleCategories = categories.filter(c => selectedCategory === 'all' || c.key === selectedCategory);
-    const view = selectDashboardSummary(summary, activeMainTab, selectedCategory);
+    const view = selectDashboardSummary(yearlySummary.data ?? null, activeMainTab, selectedCategory);
     const summaryData = view.months;
-    const [summaryError, setSummaryError] = useState<string | null>(null);
-
-    useEffect(() => {
-        let cancelled = false;
-        getAllData().then(result => {
-            if (!cancelled) setRawSubmissions(result.data || []);
-        }).catch(err => console.error('Failed to fetch overview data:', err));
-        getPtjCount().then(result => {
-            if (!cancelled) setActivePTJs(result.count);
-        }).catch(err => console.error('Failed to fetch PTJ count:', err));
-        return () => { cancelled = true; };
-    }, []);
-
-    useEffect(() => {
-        let cancelled = false;
-        setLoading(true);
-        setSummaryError(null);
-        getSummaryByYear(selectedYear)
-            .then(result => { if (!cancelled) setSummary(result); })
-            .catch(err => { if (!cancelled) { setSummary(null); setSummaryError(err.message || 'Failed to load dashboard data.'); } })
-            .finally(() => { if (!cancelled) setLoading(false); });
-        return () => { cancelled = true; };
-    }, [selectedYear]);
-
     const handleDownloadPNG = async () => {
         if (chartRef.current === null) return;
         
@@ -132,16 +129,11 @@ const Dashboard: React.FC = () => {
         }
     };
 
-    const metrics = useMemo(() => {
-        const totalSubmissions = rawSubmissions.length;
-        const pendingReviews = rawSubmissions.filter(d => d.status === 'Pending').length;
-
-        return [
-            { label: 'Total Submissions', value: totalSubmissions.toString(), icon: '' },
-            { label: 'Pending Reviews', value: pendingReviews.toString(), icon: '' },
-            { label: 'Active PTJs', value: activePTJs?.toString() ?? '—', icon: '' },
-        ];
-    }, [rawSubmissions, activePTJs]);
+    const metrics = [
+        { label: 'Total Submissions', value: overview.data?.total ?? '—' },
+        { label: 'Pending Reviews', value: overview.data?.pending ?? '—' },
+        { label: 'Active PTJs', value: ptjs.data?.count ?? '—' },
+    ];
 
     const getActiveTitle = () => {
         let baseTitle = '';
@@ -344,7 +336,7 @@ const Dashboard: React.FC = () => {
         transition: 'all 0.2s ease'
     };
 
-    if (loading) return <div style={{ padding: '2rem', textAlign: 'center' }}>Loading dashboard data...</div>;
+    if (yearlySummary.isPending) return <div style={{ padding: '2rem', textAlign: 'center' }}>Loading dashboard data...</div>;
 
     return (
         <div style={{ padding: '0.75rem' }}>
@@ -469,7 +461,7 @@ const Dashboard: React.FC = () => {
 
                     {/* Content Area */}
                     <div style={{ minHeight: '300px' }}>
-                        {summaryError ? <p role="alert">{summaryError}</p> : activeSubTab === 'table' ? (
+                        {yearlySummary.isError && !yearlySummary.data ? <p role="alert">{yearlySummary.error.message}</p> : activeSubTab === 'table' ? (
                             <div ref={tableRef} style={{ overflowX: 'auto' }}>
                                 {renderTable()}
                             </div>
