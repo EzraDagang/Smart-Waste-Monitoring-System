@@ -3,6 +3,7 @@ import * as userApiService from '../services/userService';
 import * as configService from '../services/configService';
 import { useNotification } from '../context/NotificationContext';
 import { AVAILABLE_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS } from '../constants/permissions.ts';
+import FilterDropdown from '../components/filter/FilterDropdown';
 
 export const ManageAccounts: React.FC = () => {
     const { showToast, showModal } = useNotification();
@@ -14,6 +15,7 @@ export const ManageAccounts: React.FC = () => {
 
     // Data State
     const [accounts, setAccounts] = useState<any[]>([]);
+    const [roleFilter, setRoleFilter] = useState('');
     const [rolesData, setRolesData] = useState<any[]>([
         { name: 'Super Admin', value: 'super_admin', permissions: [...DEFAULT_ROLE_PERMISSIONS.super_admin] },
         { name: 'Admin', value: 'admin', permissions: [...DEFAULT_ROLE_PERMISSIONS.admin] },
@@ -194,6 +196,17 @@ export const ManageAccounts: React.FC = () => {
         return rolesData.find(r => r.value === roleValue)?.name || roleValue;
     };
 
+    const roleValues = new Set<string>([
+        ...rolesData.map(role => role.value),
+        ...accounts.map(account => account.role),
+        roleFilter,
+    ]);
+    const roleOptions = [
+        { value: '', label: 'All roles' },
+        ...Array.from(roleValues).filter(Boolean).map(value => ({ value, label: formatRole(value) })),
+    ];
+    const filteredAccounts = accounts.filter(account => !roleFilter || account.role === roleFilter);
+
     const tabStyle = (tab: 'accounts' | 'roles') => ({
         padding: '0.75rem 1.5rem',
         cursor: 'pointer',
@@ -241,12 +254,23 @@ export const ManageAccounts: React.FC = () => {
                                 <thead>
                                     <tr>
                                         <th>Account</th>
-                                        <th>Role</th>
+                                        <th>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                                <span>Role</span>
+                                                <FilterDropdown
+                                                    options={roleOptions}
+                                                    value={roleFilter}
+                                                    onChange={setRoleFilter}
+                                                    ariaLabel="Filter accounts by role"
+                                                    style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', fontSize: '0.8125rem' }}
+                                                />
+                                            </div>
+                                        </th>
                                         <th style={{ textAlign: 'right' }}>Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {accounts.map(acc => (
+                                    {filteredAccounts.map(acc => (
                                         <tr key={acc.id}>
                                             <td style={{ fontWeight: 500 }}>{acc.email}</td>
                                             <td>{formatRole(acc.role)}</td>
@@ -257,9 +281,11 @@ export const ManageAccounts: React.FC = () => {
                                             </td>
                                         </tr>
                                     ))}
-                                    {accounts.length === 0 && (
+                                    {filteredAccounts.length === 0 && (
                                         <tr>
-                                            <td colSpan={3} style={{ textAlign: 'center', padding: '2rem', opacity: 0.5 }}>No accounts found.</td>
+                                            <td colSpan={3} style={{ textAlign: 'center', padding: '2rem', opacity: 0.5 }}>
+                                                {roleFilter ? 'No accounts found for this role.' : 'No accounts found.'}
+                                            </td>
                                         </tr>
                                     )}
                                 </tbody>
