@@ -118,7 +118,7 @@ const AppRoutes = () => {
                 </Route>
 
                 <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.REPORTS} />}>
-                    <Route path="/reports" element={<Reports />} />
+                    <Route path="/reports" element={<Reports key={user?.id} />} />
                 </Route>
                 {/* DATA MANAGEMENT ACCESS */}
                 <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.DATA_MANAGEMENT} />}>

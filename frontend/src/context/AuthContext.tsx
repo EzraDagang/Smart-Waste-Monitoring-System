@@ -106,6 +106,7 @@ export const AuthProvider= ({children} : AuthProviderProps) => {
                 } else if (event === 'SIGNED_OUT') {
                     queryClient.removeQueries({ queryKey: dashboardKeys.all });
                     queryClient.removeQueries({ queryKey: ['assistant'] });
+                    queryClient.removeQueries({ queryKey: ['reports'] });
                     setUser(null);
                     setRole(null);
                     setPermissions([]);

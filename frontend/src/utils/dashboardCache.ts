@@ -9,6 +9,9 @@ export const dashboardKeys = {
 
 export async function refreshDashboardAfter<T>(write: Promise<T>, group: 'waste' | 'accounts'): Promise<T> {
     const result = await write;
-    await queryClient.invalidateQueries({ queryKey: dashboardKeys[group] });
+    await Promise.all([
+        queryClient.invalidateQueries({ queryKey: dashboardKeys[group] }),
+        group === 'waste' && queryClient.invalidateQueries({ queryKey: ['reports', 'years'] }),
+    ]);
     return result;
 }
