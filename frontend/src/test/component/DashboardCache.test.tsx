@@ -30,7 +30,11 @@ it('reuses dashboard reads across visits and years, refreshes after writes and i
         if (options?.method) return {};
         if (path === '/users/ptj-count') return { count: 17 };
         if (path === '/data-management/') return { data: [] };
-        return { months: [], categoryTotals: {}, breakdowns: { diversion: { grandTotal: 0 } } };
+        return {
+            months: [{ month: 'January', textileWaste: 2.5, greenWaste: 5, recyclables: 0, foodWasteOpenAir: 0, foodWasteAnaerobic: 0 }],
+            categoryTotals: { textileWaste: 2.5, greenWaste: 5 },
+            breakdowns: { diversion: { monthlyTotals: [7.5], grandTotal: 7.5 } },
+        };
     });
     const reads = (prefix: string) => fetch.mock.calls.filter(([path, options]) =>
         !options?.method && path.startsWith(prefix)).length;
@@ -42,8 +46,12 @@ it('reuses dashboard reads across visits and years, refreshes after writes and i
     const otherYear = year === '2020' ? '2021' : '2020';
     fireEvent.change(screen.getByLabelText('Year:'), { target: { value: otherYear } });
     await screen.findByText('Month (' + otherYear + ')');
+    fireEvent.change(screen.getByLabelText('Category:'), { target: { value: 'textileWaste' } });
+    expect(screen.getByRole('columnheader', { name: /Textile Waste/ })).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: /Green Waste/ })).toBeNull();
+    expect(screen.getByRole('row', { name: 'January 2.50 2.50' })).toBeTruthy();
+    expect(screen.getByRole('row', { name: 'TOTAL 2.50 2.50' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Graph' }));
-    fireEvent.change(screen.getByDisplayValue('All Categories'), { target: { value: 'textileWaste' } });
     first.unmount();
 
     const revisit = mount();

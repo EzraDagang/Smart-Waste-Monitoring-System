@@ -414,27 +414,25 @@ const Dashboard: React.FC = () => {
                                 </button>
                             )}
                             
-                            {/* Category Filter for Graph */}
-                            {activeSubTab === 'graph' && (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                    <label style={{ fontSize: '0.8rem', fontWeight: 500 }}>Category:</label>
-                                    <select 
-                                        value={selectedCategory} 
-                                        onChange={(e) => setSelectedCategory(e.target.value)}
-                                        style={{
-                                            padding: '0.3rem 0.6rem',
-                                            borderRadius: '0.5rem',
-                                            border: '1px solid var(--border)',
-                                            fontSize: '0.8rem'
-                                        }}
-                                    >
-                                        <option value="all">All Categories</option>
-                                        {categories.map(cat => (
-                                            <option key={cat.key} value={cat.key}>{cat.label}</option>
-                                        ))}
-                                    </select>
-                                </div>
-                            )}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                <label htmlFor="dashboard-category" style={{ fontSize: '0.8rem', fontWeight: 500 }}>Category:</label>
+                                <select
+                                    id="dashboard-category"
+                                    value={selectedCategory}
+                                    onChange={(e) => setSelectedCategory(e.target.value)}
+                                    style={{
+                                        padding: '0.3rem 0.6rem',
+                                        borderRadius: '0.5rem',
+                                        border: '1px solid var(--border)',
+                                        fontSize: '0.8rem'
+                                    }}
+                                >
+                                    <option value="all">All Categories</option>
+                                    {categories.map(cat => (
+                                        <option key={cat.key} value={cat.key}>{cat.label}</option>
+                                    ))}
+                                </select>
+                            </div>
                         </div>
 
                         {/* Right Side: Year Filter */}
