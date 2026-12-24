@@ -4,6 +4,7 @@ import * as configService from '../services/configService';
 import { useNotification } from '../context/NotificationContext';
 import { AVAILABLE_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS } from '../constants/permissions.ts';
 import FilterDropdown from '../components/filter/FilterDropdown';
+import FilterValueInput from '../components/filter/FilterValueInput';
 
 export const ManageAccounts: React.FC = () => {
     const { showToast, showModal } = useNotification();
@@ -15,6 +16,7 @@ export const ManageAccounts: React.FC = () => {
 
     // Data State
     const [accounts, setAccounts] = useState<any[]>([]);
+    const [accountSearch, setAccountSearch] = useState('');
     const [roleFilter, setRoleFilter] = useState('');
     const [rolesData, setRolesData] = useState<any[]>([
         { name: 'Super Admin', value: 'super_admin', permissions: [...DEFAULT_ROLE_PERMISSIONS.super_admin] },
@@ -205,7 +207,11 @@ export const ManageAccounts: React.FC = () => {
         { value: '', label: 'All roles' },
         ...Array.from(roleValues).filter(Boolean).map(value => ({ value, label: formatRole(value) })),
     ];
-    const filteredAccounts = accounts.filter(account => !roleFilter || account.role === roleFilter);
+    const searchTerm = accountSearch.trim().toLowerCase();
+    const filteredAccounts = accounts.filter(account =>
+        (!roleFilter || account.role === roleFilter) &&
+        account.email.toLowerCase().includes(searchTerm)
+    );
 
     const tabStyle = (tab: 'accounts' | 'roles') => ({
         padding: '0.75rem 1.5rem',
@@ -253,7 +259,19 @@ export const ManageAccounts: React.FC = () => {
                             <table className="data-table">
                                 <thead>
                                     <tr>
-                                        <th>Account</th>
+                                        <th>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                                <span>Account</span>
+                                                <FilterValueInput
+                                                    type="search"
+                                                    value={accountSearch}
+                                                    onChange={event => setAccountSearch(event.target.value)}
+                                                    placeholder="Search accounts"
+                                                    aria-label="Search accounts by email"
+                                                    style={{ padding: '0.25rem 0.5rem', borderRadius: '0.5rem', border: '1px solid var(--border)', fontSize: '0.8125rem', color: 'var(--text)', backgroundColor: 'var(--card)' }}
+                                                />
+                                            </div>
+                                        </th>
                                         <th>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                                                 <span>Role</span>
@@ -284,7 +302,7 @@ export const ManageAccounts: React.FC = () => {
                                     {filteredAccounts.length === 0 && (
                                         <tr>
                                             <td colSpan={3} style={{ textAlign: 'center', padding: '2rem', opacity: 0.5 }}>
-                                                {roleFilter ? 'No accounts found for this role.' : 'No accounts found.'}
+                                                {roleFilter || searchTerm ? 'No accounts match your filters.' : 'No accounts found.'}
                                             </td>
                                         </tr>
                                     )}
