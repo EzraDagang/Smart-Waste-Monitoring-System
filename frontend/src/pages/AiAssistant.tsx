@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { FontAwesomeIcon as Icon } from '@fortawesome/react-fontawesome';
 import {
     faArrowUp, faArrowRight, faChartLine, faChartPie, faClockRotateLeft,
@@ -7,7 +7,8 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import { useAuth } from '../context/AuthContext';
 import { assistant, assistantError } from '../services/assistantService';
-import type { ChatMessage, FilterEdit } from '../types/assistant';
+import type { ChatMessage, FilterEdit, History } from '../types/assistant';
+import { useSessionStorageState } from '../hooks/useSessionStorageState';
 import AssistantReply from '../components/assistant/AssistantReply';
 import '../styles/assistant.css';
 
@@ -17,6 +18,10 @@ const suggestions = [
     [faListOl, 'Ranking', 'Which five collection areas recorded the most landfill waste last year?'],
     [faChartPie, 'Distribution', 'Show textile recycling by collection area for last year.'],
 ] as const;
+
+const freshTime = 60_000;
+const threadKey = (owner: string, id?: string) => ['assistant', owner, 'thread', id] as const;
+type MessagePage = Pick<History, 'messages' | 'nextBeforeTurn'>;
 
 function Welcome({ choose }: { choose: (question: string) => void }) {
     return <div className="wa-welcome">
@@ -48,26 +53,29 @@ function Welcome({ choose }: { choose: (question: string) => void }) {
 
 export default function AiAssistant() {
     const { user } = useAuth();
-    const [active, setActive] = useState<string>();
-    const [selection, setSelection] = useState<{ id?: string; version: number }>({ version: 0 });
-    const [historyOpen, setHistoryOpen] = useState(false);
-    const [desktopHistoryOpen, setDesktopHistoryOpen] = useState(true);
+    const owner = user!.id;
+    const viewKey = `assistant.view.${owner}`;
+    const [view, setView] = useSessionStorageState<{ id: string | null; draft: string }>(viewKey, { id: null, draft: '' });
+    const active = view.id ?? undefined;
+    const [version, setVersion] = useState(0);
+    const [historyOpen, setHistoryOpen] = useSessionStorageState(viewKey + '.mobileOpen', false);
+    const [desktopHistoryOpen, setDesktopHistoryOpen] = useSessionStorageState(viewKey + '.desktopOpen', true);
     const desktopHistoryToggle = useRef<HTMLButtonElement>(null);
     const mobileHistoryToggle = useRef<HTMLButtonElement>(null);
     const desktopHeading = useRef<HTMLButtonElement>(null);
     const mobileHeading = useRef<HTMLButtonElement>(null);
     const [busy, setBusy] = useState(false);
     const list = useInfiniteQuery({
-        queryKey: ['assistant-list', user?.id],
+        queryKey: ['assistant', owner, 'list'],
         initialPageParam: 0,
         queryFn: ({ pageParam, signal }) => assistant.list(pageParam, signal),
         getNextPageParam: page => page.nextOffset,
-        gcTime: 0, retry: false,
+        staleTime: freshTime, retry: false,
     });
     function select(id?: string) {
         setHistoryOpen(false);
-        setActive(id);
-        setSelection(previous => ({ id, version: previous.version + 1 }));
+        setView({ id: id ?? null, draft: '' });
+        setVersion(previous => previous + 1);
     }
     const items = list.data?.pages.flatMap(page => page.conversations) ?? [];
     function toggleConversations(desktop: boolean, open: boolean) {
@@ -89,8 +97,9 @@ export default function AiAssistant() {
                     aria-controls="wa-history"><Icon icon={faChevronLeft}/> Show conversations</button>}
                 <button className="wa-primary" disabled={busy} onClick={() => select()}><Icon icon={faPlus}/> New chat</button>
             </div>
-            <Thread key={selection.version} owner={user!.id} selection={selection} busy={busy} setBusy={setBusy}
-                saved={id => { setActive(id); void list.refetch(); }}/>
+            <Thread key={version} owner={owner} conversationId={active} busy={busy} setBusy={setBusy}
+                draft={view.draft} setDraft={draft => setView(previous => ({ ...previous, draft }))}
+                saved={id => setView(previous => ({ ...previous, id }))}/>
         </section>
         <aside id="wa-history" className={'wa-history' + (historyOpen ? ' wa-open' : '') + (!desktopHistoryOpen ? ' wa-desktop-closed' : '')} aria-label="Conversation history">
             <h2>
@@ -119,31 +128,30 @@ export default function AiAssistant() {
 
 interface ThreadProps {
     owner: string;
-    selection: { id?: string; version: number };
+    conversationId?: string;
+    draft: string;
+    setDraft: (value: string) => void;
     busy: boolean;
     setBusy: (pending: boolean) => void;
     saved: (id: string) => void;
 }
-function Thread({ owner, selection, busy, setBusy, saved }: ThreadProps) {
-    const initialId = selection.id;
-    const [draft, setDraft] = useState('');
+function Thread({ owner, conversationId, draft, setDraft, busy, setBusy, saved }: ThreadProps) {
+    const client = useQueryClient();
     const [pending, setPending] = useState('');
     const [error, setError] = useState('');
-    const [conversationId, setConversationId] = useState(initialId);
-    const [added, setAdded] = useState<ChatMessage[]>([]);
+    const [liveIds, setLiveIds] = useState<string[]>([]);
     const composer = useRef<HTMLTextAreaElement>(null);
     const feed = useRef<HTMLDivElement>(null);
     const history = useInfiniteQuery({
-        queryKey: ['assistant-thread', owner, initialId, selection.version],
-        enabled: Boolean(initialId),
+        queryKey: threadKey(owner, conversationId),
+        enabled: Boolean(conversationId),
         initialPageParam: null as number | null,
-        queryFn: ({ pageParam, signal }) => assistant.history(initialId!, pageParam, signal),
+        queryFn: ({ pageParam, signal }): Promise<MessagePage> => assistant.history(conversationId!, pageParam, signal),
         getNextPageParam: page => page.nextBeforeTurn,
-        retry: false, gcTime: 0, staleTime: Infinity,
+        retry: false, staleTime: freshTime,
     });
-    const blocked = busy || Boolean(initialId && !history.data);
-    const older = history.data?.pages.slice().reverse().flatMap(page => page.messages) ?? [];
-    const messages = [...older, ...added];
+    const blocked = busy || Boolean(conversationId && !history.data);
+    const messages = history.data?.pages.slice().reverse().flatMap(page => page.messages) ?? [];
     const last = messages.at(-1)?.id;
 
     useEffect(() => {
@@ -165,12 +173,25 @@ function Thread({ owner, selection, busy, setBusy, saved }: ThreadProps) {
         try {
             const reply = messageId ? await assistant.rerun(conversationId!, messageId, edit)
                 : await assistant.ask(question, conversationId);
-            setConversationId(reply.conversationId);
-            setAdded(current => [...current,
+            const listKey = ['assistant', owner, 'list'];
+            if (!client.getQueryState(listKey)) return;
+            const key = threadKey(owner, reply.conversationId);
+            await client.cancelQueries({ queryKey: key });
+            const turn: ChatMessage[] = [
                 { role: 'user', question, id: 'q-' + reply.messageId, turn: reply.turn },
                 { role: 'assistant', id: reply.messageId, turn: reply.turn, rerunOf: reply.rerunOf, reply },
-            ]);
+            ];
+            client.setQueryData<InfiniteData<MessagePage>>(key, previous => {
+                const [latest, ...earlier] = previous?.pages ?? [];
+                const messages = [...(latest?.messages ?? []).filter(message => message.turn !== reply.turn), ...turn];
+                return {
+                    pages: [{ messages, nextBeforeTurn: latest ? latest.nextBeforeTurn : reply.turn > 1 ? reply.turn : null }, ...earlier],
+                    pageParams: previous?.pageParams ?? [null],
+                };
+            });
+            setLiveIds(ids => [...ids, reply.messageId]);
             saved(reply.conversationId);
+            void client.invalidateQueries({ queryKey: listKey });
         } catch (reason) {
             setError(assistantError(reason));
             if (!messageId) setDraft(question);
@@ -187,11 +208,11 @@ function Thread({ owner, selection, busy, setBusy, saved }: ThreadProps) {
                 onClick={() => void (history.isFetchNextPageError ? history.fetchNextPage() : history.refetch())}>Retry</button></p>}
             {history.hasNextPage && <button className="wa-link wa-earlier" disabled={history.isFetching}
                 onClick={() => void history.fetchNextPage()}>Load earlier messages</button>}
-            {!initialId && !messages.length && !pending && <Welcome choose={choose}/>}
+            {!conversationId && !messages.length && !pending && <Welcome choose={choose}/>}
             {messages.map((message, index) => {
                 const previous = messages[index - 1];
                 if (message.role === 'user') return <div className="wa-question" key={message.id}>{message.question}</div>;
-                return <AssistantReply key={message.id} reply={message.reply} historical={index < older.length}
+                return <AssistantReply key={message.id} reply={message.reply} historical={!liveIds.includes(message.id)}
                     rerunOf={message.rerunOf} disabled={blocked} choose={choose}
                     rerun={edit => void submit(previous?.role === 'user' ? previous.question : '', message.id, edit)}/>;
             })}

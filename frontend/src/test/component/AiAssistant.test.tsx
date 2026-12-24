@@ -37,8 +37,7 @@ const saved = { conversationId: 'chat', messageId: 'latest', turn: 3, rerunOf: n
 const post = vi.fn();
 const fetcher = vi.mocked(apiFetch);
 
-function mount() {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function mount(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
     return render(<MemoryRouter><QueryClientProvider client={client}><AiAssistant/></QueryClientProvider></MemoryRouter>);
 }
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
@@ -60,9 +59,38 @@ beforeEach(() => {
         return { conversations: [original], nextOffset: null };
     });
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); sessionStorage.clear(); vi.unstubAllGlobals(); });
 
 describe('AI assistant', () => {
+    it('restores the selected thread, draft and sidebar and reuses cached history on return', async () => {
+        const client = new QueryClient();
+        const first = mount(client);
+        fireEvent.click(await screen.findByText(original.title));
+        await screen.findByText(/Saved answer/);
+        click('Load earlier messages');
+        await screen.findByText('Earlier question');
+        enter('Refresh the figures');
+        await waitFor(() => expect(screen.getAllByText('Recorded food waste.')).toHaveLength(2));
+        fireEvent.change(question(), { target: { value: 'My follow-up' } });
+        const collapse = first.container.querySelector<HTMLButtonElement>('.wa-history-close-desktop')!;
+        fireEvent.click(collapse);
+        first.unmount();
+        const requests = fetcher.mock.calls.length;
+        const revisit = mount(client);
+        expect(question().value).toBe('My follow-up');
+        expect(screen.getAllByText('Recorded food waste.')).toHaveLength(2);
+        expect(screen.getByText('Earlier question')).toBeTruthy();
+        expect(revisit.container.querySelector('.wa-desktop-closed')).toBeTruthy();
+        expect(fetcher.mock.calls).toHaveLength(requests);
+        revisit.unmount();
+        mount();
+        await screen.findByText(/Saved answer/);
+        expect(question().value).toBe('My follow-up');
+        click('New chat');
+        expect(question().value).toBe('');
+        expect(screen.getByText('AI Waste Data Analysis Assistant')).toBeTruthy();
+    });
+
     it('fills an editable suggestion, sends one question, follows up and starts fresh', async () => {
         mount();
         click(/Trend/);
