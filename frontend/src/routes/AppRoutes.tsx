@@ -132,7 +132,7 @@ const AppRoutes = () => {
 
                 {/* PUBLIC TRANSPARENCY ACCESS */}
                 <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.PUBLIC_TRANSPARENCY} />}>
-                    <Route path="/transparency" element={<PublicTransparency />} />
+                    <Route path="/transparency" element={<PublicTransparency key={user?.id} />} />
                 </Route>
 
                 {/* ACCOUNTS & ROLES ACCESS */}

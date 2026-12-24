@@ -107,6 +107,7 @@ export const AuthProvider= ({children} : AuthProviderProps) => {
                     queryClient.removeQueries({ queryKey: dashboardKeys.all });
                     queryClient.removeQueries({ queryKey: ['assistant'] });
                     queryClient.removeQueries({ queryKey: ['reports'] });
+                    queryClient.removeQueries({ queryKey: ['public-transparency'] });
                     setUser(null);
                     setRole(null);
                     setPermissions([]);
