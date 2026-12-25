@@ -1,6 +1,7 @@
-// A shared, non-reactive cache fed by the initial fetch and subsequent SSE events.
+// A shared cache fed by the initial fetch and subsequent SSE events.
 import {useCallback, useEffect, useState} from 'react';
 import type { QueryKey } from '@tanstack/react-query';
+import { fetchEventSource } from '@microsoft/fetch-event-source';
 
 type EntityItem<T> = T extends (infer U)[] ? U : T;
 
@@ -14,6 +15,7 @@ interface RealtimeCacheConfig<T> {
     queryKey: QueryKey;
     fetcher: () => Promise<T>;
     streamUrl: string;
+    getAccessToken?: () => Promise<string | undefined>;
     eventName?: string;
     idField?: keyof EntityItem<T>;
     mapRow?: (row: unknown) => EntityItem<T>;
@@ -24,8 +26,9 @@ interface RealtimeCacheConfig<T> {
 interface CacheEntry<T> {
     data?: T;
     pending?: Promise<T>;
-    source?: EventSource;
-    version: number;
+    disconnect?: () => void;
+    listeners: Set<(data: T) => void>;
+    pendingUpdates: Array<(data: T) => T>;
 }
 
 const entries = new Map<string, CacheEntry<unknown>>();
@@ -58,33 +61,84 @@ function applyEvent<T>(data: T, payload: SSEDatabasePayload, config: RealtimeCac
     return (mappedNew ?? data) as T;
 }
 
-function connect<T>(entry: CacheEntry<T>, config: RealtimeCacheConfig<T>) {
-    if (!config.streamUrl || entry.source) return;
+function update<T>(entry: CacheEntry<T>, apply: (data: T) => T) {
+    if (entry.pending) entry.pendingUpdates.push(apply);
+    if (entry.data === undefined) return;
+    const latest = apply(entry.data);
+    entry.data = latest;
+    entry.listeners.forEach(listener => listener(latest));
+}
 
-    const source = new EventSource(config.streamUrl);
-    entry.source = source;
-    const onEvent = (event: MessageEvent) => {
+function refresh<T>(entry: CacheEntry<T>, config: RealtimeCacheConfig<T>): Promise<T> {
+    return entry.pending ?? (entry.pending = config.fetcher().then(data => {
+        const latest = entry.pendingUpdates.reduce((current, apply) => apply(current), data);
+        entry.data = latest;
+        entry.listeners.forEach(listener => listener(latest));
+        return latest;
+    }).finally(() => {
+        entry.pending = undefined;
+        entry.pendingUpdates = [];
+    }));
+}
+
+function connect<T>(entry: CacheEntry<T>, config: RealtimeCacheConfig<T>) {
+    if (!config.streamUrl || entry.disconnect || !entry.listeners.size) return;
+
+    const onOpen = () => {
+        // Reload after connecting so changes missed while disconnected are reflected.
+        const reload = () => refresh(entry, config);
+        const reloaded = entry.pending ? entry.pending.then(reload, reload) : reload();
+        void reloaded.catch(error => console.error('[RealtimeCache] Failed to refresh after connecting:', error));
+    };
+    const onEvent = (data: string) => {
         try {
-            const payload: unknown = JSON.parse(event.data);
-            console.log('[RealtimeCache] a payload received', payload);
-            if (entry.data === undefined) return;
-            entry.version++;
+            const payload: unknown = JSON.parse(data);
             if (payload && typeof payload === 'object' && 'eventType' in payload && ('new' in payload || 'old' in payload)) {
-                entry.data = applyEvent(entry.data, payload as SSEDatabasePayload, config);
+                update(entry, current => applyEvent(current, payload as SSEDatabasePayload, config));
             } else {
-                entry.data = payload as T;
+                update(entry, () => payload as T);
             }
-            // Intentionally do not notify mounted pages. They read a snapshot on entry.
         } catch (error) {
             console.error('[RealtimeCache] Failed to process SSE message:', error);
         }
     };
 
-    if (config.eventName && config.eventName !== 'message') {
-        source.addEventListener(config.eventName, onEvent);
-    } else {
-        source.onmessage = onEvent;
+    const eventName = config.eventName ?? 'message';
+    const getAccessToken = config.getAccessToken;
+    if (getAccessToken) {
+        const controller = new AbortController();
+        entry.disconnect = () => controller.abort();
+        void fetchEventSource(config.streamUrl, {
+            signal: controller.signal,
+            openWhenHidden: true,
+            fetch: async (input, init) => {
+                const token = await getAccessToken();
+                const headers = new Headers(init?.headers);
+                if (token) headers.set('Authorization', `Bearer ${token}`);
+                return fetch(input, { ...init, headers });
+            },
+            async onopen(response) {
+                if (!response.ok || !response.headers.get('content-type')?.startsWith('text/event-stream')) {
+                    throw new Error(`Could not open SSE stream (${response.status})`);
+                }
+                onOpen();
+            },
+            onmessage: event => {
+                if ((event.event || 'message') === eventName) onEvent(event.data);
+            },
+            onclose: () => { throw new Error('SSE stream closed'); },
+            onerror: error => {
+                console.error(`[RealtimeCache] SSE connection error on ${config.streamUrl}:`, error);
+                return 3000;
+            },
+        });
+        return;
     }
+
+    const source = new EventSource(config.streamUrl);
+    entry.disconnect = () => source.close();
+    source.onopen = onOpen;
+    source.addEventListener(eventName, event => onEvent((event as MessageEvent).data));
     source.onerror = error => console.error(`[RealtimeCache] SSE connection error on ${config.streamUrl}:`, error);
 }
 
@@ -92,7 +146,7 @@ export function useRealtimeCache<T>(config: RealtimeCacheConfig<T>) {
     const cacheKey = JSON.stringify(config.queryKey);
     let entry = entries.get(cacheKey) as CacheEntry<T> | undefined;
     if (!entry) {
-        entry = { version: 0 };
+        entry = { listeners: new Set(), pendingUpdates: [] };
         entries.set(cacheKey, entry as CacheEntry<unknown>);
     }
     const cache = entry;
@@ -104,25 +158,29 @@ export function useRealtimeCache<T>(config: RealtimeCacheConfig<T>) {
     }));
 
     useEffect(() => {
-        let mounted = true;
+        const receive = (data: T) => {
+            setSnapshot({ data: config.sorter ? config.sorter(data) : data, isLoading: false, error: null });
+        };
+        cache.listeners.add(receive);
         if (cache.data !== undefined) {
-            setSnapshot({ data: config.sorter ? config.sorter(cache.data) : cache.data, isLoading: false, error: null });
+            receive(cache.data);
             connect(cache, config);
         } else {
-            const pending = cache.pending ?? (cache.pending = config.fetcher().then(data => {
-                if (cache.data === undefined) cache.data = data;
-                connect(cache, config);
-                return cache.data;
-            }).finally(() => { cache.pending = undefined; }));
-
-            pending.then(data => {
-                if (!mounted) return;
-                setSnapshot({ data: config.sorter ? config.sorter(data) : data, isLoading: false, error: null });
+            refresh(cache, config).then(() => {
+                if (cache.listeners.has(receive)) connect(cache, config);
             }).catch(error => {
-                if (mounted) setSnapshot({ isLoading: false, error: error instanceof Error ? error : new Error(String(error)) });
+                if (cache.listeners.has(receive)) {
+                    setSnapshot({ isLoading: false, error: error instanceof Error ? error : new Error(String(error)) });
+                }
             });
         }
-        return () => { mounted = false; };
+        return () => {
+            cache.listeners.delete(receive);
+            if (!cache.listeners.size && config.getAccessToken) {
+                cache.disconnect?.();
+                cache.disconnect = undefined;
+            }
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [cacheKey]);
 
@@ -130,18 +188,16 @@ export function useRealtimeCache<T>(config: RealtimeCacheConfig<T>) {
     const sync = useCallback(async () => {
         setSnapshot(prev => ({ ...prev, isLoading: true }));
         try {
-            const freshData = await config.fetcher();
-            const processed = config.sorter ? config.sorter(freshData) : freshData;
-
-            cache.data = processed;
-            setSnapshot({ data: processed, isLoading: false, error: null });
+            await refresh(cache, config);
+            connect(cache, config);
         } catch (err) {
             const error = err instanceof Error ? err : new Error(String(err));
             setSnapshot(prev => ({ ...prev, isLoading: false, error }));
         }
     }, [cache, config]);
 
-    // 3. Pull latest changes accumulated in background SSE map without calling API
+    const updateData = useCallback((apply: (data: T) => T) => update(cache, apply), [cache]);
+
     const syncWithCache = useCallback(() => {
         if (cache.data !== undefined) {
             const processed = config.sorter ? config.sorter(cache.data) : cache.data;
@@ -155,6 +211,7 @@ export function useRealtimeCache<T>(config: RealtimeCacheConfig<T>) {
         isError: snapshot.error !== null,
         error: snapshot.error,
         sync,          // Fetch authoritative data after local changes
-        syncWithCache, // Call to pull accumulated background SSE patches into view
+        syncWithCache,
+        updateData,
     };
 }

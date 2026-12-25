@@ -1,6 +1,8 @@
 import type { NextFunction, Request, Response } from 'express';
 import collectionService from '../services/collectionService.js';
 import { ApplicationError } from '../utils/applicationError.js';
+import { getSubsById, SubscriptionId } from '../config/realtimeSubscriptions.js';
+import { sseService } from '../services/realtime/SSEService.js';
 
 const invalid = (message: string): never => { throw new ApplicationError('VALIDATION_ERROR', message, 400); };
 const text = (value: unknown, label: string): string =>
@@ -24,6 +26,12 @@ export const getAll = async (req: Request, res: Response, next: NextFunction) =>
         if ([search, status].some(value => value !== undefined && typeof value !== 'string')) invalid('Invalid filter.');
         if (status && !['Low', 'Moderate', 'High', 'Full'].includes(status as string)) invalid('Invalid status filter.');
         res.json(await collectionService.getAll(search as string | undefined, status as string | undefined));
+    } catch (error) { next(error); }
+};
+
+export const stream = (_req: Request, res: Response, next: NextFunction) => {
+    try {
+        sseService.addClient(getSubsById(SubscriptionId.COLLECTION_POINTS).getTopic(), res);
     } catch (error) { next(error); }
 };
 

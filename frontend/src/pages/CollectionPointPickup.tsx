@@ -1,33 +1,35 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import ActionButton from '../components/ActionButton';
+import { supabase } from '../config/supabaseClient';
+import { useRealtimeCache } from '../hooks/useRealtimeCache';
+import { API_BASE_URL } from '../services/apiFetch';
 import { getCollectionPoints, markCollectionPointCollected, type CollectionPoint } from '../services/collectionService';
 
-export default function CollectionPointPickup() {
-    const [points, setPoints] = useState<CollectionPoint[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState('');
-    const [busyId, setBusyId] = useState<string | null>(null);
+const collectionPointCache = {
+    queryKey: ['collection-point-pickup'],
+    fetcher: async () => (await getCollectionPoints()).filter(point => point.isActive),
+    streamUrl: `${API_BASE_URL}/collection-points/stream`,
+    eventName: 'collection_point_updated',
+    includeRow: (point: CollectionPoint) => point.isActive,
+    getAccessToken: async () => (await supabase.auth.getSession()).data.session?.access_token,
+};
 
-    const refresh = useCallback(async () => {
-        setLoading(true);
-        try { setPoints((await getCollectionPoints()).filter(point => point.isActive)); setError(''); }
-        catch (err) { setError((err as Error).message); }
-        finally { setLoading(false); }
-    }, []);
-    useEffect(() => { void refresh(); }, [refresh]);
+export default function CollectionPointPickup() {
+    const { data: points = [], isLoading: loading, error, sync, updateData } = useRealtimeCache(collectionPointCache);
+    const [busyId, setBusyId] = useState<string | null>(null);
 
     const collect = async (point: CollectionPoint) => {
         if (busyId) return false;
         setBusyId(point.id);
         try {
             const updated = await markCollectionPointCollected(point.id);
-            setPoints(previous => previous.map(current => current.id === point.id ? updated : current));
+            updateData(previous => previous.map(current => current === point ? updated : current));
         } finally { setBusyId(null); }
     };
 
     return <div className="dashboard-card" style={{ maxWidth: '100%', minWidth: 0 }}>
         <h2 className="green-header">Collection Point Pickup</h2>
-        {error && <p role="alert">{error} <ActionButton actionName="Refresh collection points" action={refresh}>Retry</ActionButton></p>}
+        {error && <p role="alert">{error.message} <ActionButton actionName="Refresh collection points" action={sync}>Retry</ActionButton></p>}
         {loading ? <p>Loading collection points...</p> : !error && (points.length ? <div className="collection-pickup-list">
             {points.map(point => <article key={point.id} className="collection-pickup-card">
                 <div><h3>{point.name}</h3><p>{point.status} · {point.fillLevel}% full</p>

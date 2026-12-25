@@ -32,7 +32,7 @@ const pointNotFound = () => new ApplicationError('NOT_FOUND', 'Collection point 
 
 const statusFor = (level: number): FillStatus => level >= 95 ? 'Full' : level >= 75 ? 'High' : level >= 40 ? 'Moderate' : 'Low';
 type Row = Awaited<ReturnType<typeof collectionRepository.findById>>;
-const toPoint = (row: NonNullable<Row>): CollectionPoint => {
+export const toPoint = (row: Pick<NonNullable<Row>, 'id' | 'name' | 'capacityLitres' | 'fillLevel' | 'readyForCollection' | 'notReadyReason' | 'isActive' | 'label'>): CollectionPoint => {
     const fillLevel = Number(row.fillLevel ?? 0);
     return {
         id: String(row.id),
