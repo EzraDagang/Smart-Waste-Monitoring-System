@@ -8,7 +8,6 @@ export const PERMISSIONS = {
     ACCOUNTS_AND_ROLES: 'Accounts & Roles',
     KPI_MONITORING: 'KPI Monitoring',
     REPORTS: 'Reports',
-    COLLECTION: 'Collection',
     COLLECTION_POINT_MANAGEMENT: 'Collection Point Management',
     COLLECTION_POINT_PICKUP: 'Collection Point Pickup',
     UPDATE_COLLECTION_POINT: 'Update Collection Point',
