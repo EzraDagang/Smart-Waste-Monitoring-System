@@ -10,7 +10,6 @@ import FilterRemoveButton from '../components/filter/FilterRemoveButton.tsx';
 import EditCell from '../components/dataManagement/EditCell.tsx';
 import FormModal from '../components/form/FormModal.tsx';
 import {addData, deleteData, deleteMultipleData, getAllData, updateData, addColumn, deleteColumn} from '../services/dataManagementService.ts';
-import {toggleFormConfig} from '../services/configService.ts';
 import {useNotification} from '../context/NotificationContext';
 import {type FieldConfig, type ColumnType, formatFieldType, type FormFieldValue} from "../types/FieldConfig.ts";
 import {useColumnConfig} from '../hooks/useColumnConfig.js';
@@ -24,7 +23,6 @@ const DataManagement = () => {
     const WARNING_COUNTDOWN = 0
 
     const { showToast, showModal } = useNotification();
-    const [activeTab, setActiveTab] = useState<'data' | 'config'>('data');
     const [data, setData] = useState<any[]>([]);
     const [filteredData, setFilteredData] = useState<any[]>([]);
     const [filters, setFilters] = useSessionStorageState<{ field: string; operator: string; value: string }[]>(FILTERS_STORAGE_KEY, []);
@@ -37,7 +35,6 @@ const DataManagement = () => {
     const [isInsertModalOpen, setIsInsertModalOpen] = useState(false);
     const [newRowData, setNewRowData] = useState<any>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [pendingFormField, setPendingFormField] = useState<string | null>(null);
     const {data: fieldConfigs = [], isLoading, syncColumnConfig } = useColumnConfig();
     const [isAddColumnModalOpen, setIsAddColumnModalOpen] = useState(false);
     const [isDeleteColumnModalOpen, setIsDeleteColumnModalOpen] = useState(false);
@@ -188,25 +185,6 @@ const DataManagement = () => {
             return false;
         } finally {
             setIsSubmitting(false);
-        }
-    };
-
-    const toggleField = async (colName: string) => {
-        if (pendingFormField !== null) return;
-        setPendingFormField(colName);
-        try {
-            await toggleFormConfig(colName);
-            await syncColumnConfig();
-            showToast('Configuration updated successfully!');
-        } catch (error) {
-            console.error("Error updating config:", error);
-            showModal({
-                title: 'Update Failed',
-                message: 'Failed to update configuration. Please try again.',
-                type: 'error'
-            });
-        } finally {
-            setPendingFormField(null);
         }
     };
 
@@ -425,12 +403,6 @@ const DataManagement = () => {
         const onMouseUp = () => { document.removeEventListener('mousemove', onMouseMove); document.removeEventListener('mouseup', onMouseUp); };
         document.addEventListener('mousemove', onMouseMove); document.addEventListener('mouseup', onMouseUp);
     };
-
-    const tabStyle = (tab: 'data' | 'config') => ({
-        padding: '0.75rem 1.5rem', cursor: 'pointer', borderBottom: activeTab === tab ? '3px solid var(--sidebar-primary)' : '3px solid transparent',
-        color: activeTab === tab ? 'var(--sidebar-primary)' : 'var(--text)', fontWeight: activeTab === tab ? 600 : 400, backgroundColor: 'transparent',
-        borderTop: 'none', borderLeft: 'none', borderRight: 'none', fontSize: '1rem', transition: 'all 0.2s ease'
-    });
 
     const renderInsertFormField = (
         field: FieldConfig,
@@ -678,27 +650,7 @@ const DataManagement = () => {
                 </div>
             )}
             <h2 className="green-header">Data Management</h2>
-            <div style={{ display: 'flex', gap: '1rem', borderBottom: '1px solid var(--border)', marginBottom: '2rem' }}>
-                <button style={tabStyle('data')} onClick={() => setActiveTab('data')}>Data</button>
-                <button style={tabStyle('config')} onClick={() => setActiveTab('config')}>Form Configuration</button>
-            </div>
-            {activeTab === 'config' && (
-                <div style={{ padding: '1rem' }}>
-                    <h3 className="green-header">Select Fields for Submission Form</h3>
-                    <ul style={{ listStyle: 'none', padding: 0 }}>
-                        {Object.values(fieldConfigs).filter(d=> d.isPublic).map(c => (
-                            <li key={c.key} style={{ padding: '0.5rem 0', borderBottom: '1px solid var(--border)' }}>
-                                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
-                                    <input type="checkbox" checked={c.isInForm} disabled={pendingFormField !== null} onChange={() => toggleField(c.key)} />
-                                    {c.label}{c.unit ? ` (${c.unit})` : ''}
-                                </label>
-                            </li>
-                        ))}
-                    </ul>
-                </div>
-            )}
-            {activeTab === 'data' && (
-                <>
+            <section aria-label="Waste data">
                     <div style={{ marginBottom: '1rem', display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
                         {/* Row & Data Controls Group */}
                         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
@@ -893,8 +845,7 @@ const DataManagement = () => {
                             </select>
                         </div>
                     </div>
-                </>
-            )}
+            </section>
         </div>
     );
 };
