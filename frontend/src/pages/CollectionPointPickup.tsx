@@ -1,21 +1,10 @@
 import { useState } from 'react';
 import ActionButton from '../components/ActionButton';
-import { supabase } from '../config/supabaseClient';
-import { useRealtimeCache } from '../hooks/useRealtimeCache';
-import { API_BASE_URL } from '../services/apiFetch';
-import { getCollectionPoints, markCollectionPointCollected, type CollectionPoint } from '../services/collectionService';
-
-const collectionPointCache = {
-    queryKey: ['collection-point-pickup'],
-    fetcher: async () => (await getCollectionPoints()).filter(point => point.isActive),
-    streamUrl: `${API_BASE_URL}/collection-points/stream`,
-    eventName: 'collection_point_updated',
-    includeRow: (point: CollectionPoint) => point.isActive,
-    getAccessToken: async () => (await supabase.auth.getSession()).data.session?.access_token,
-};
+import { useRealtimeCollectionPoint } from '../hooks/useRealtimeCollectionPoint';
+import { markCollectionPointCollected, type CollectionPoint } from '../services/collectionService';
 
 export default function CollectionPointPickup() {
-    const { data: points = [], isLoading: loading, error, sync, updateData } = useRealtimeCache(collectionPointCache);
+    const { data: points = [], isLoading: loading, error, sync, updateData } = useRealtimeCollectionPoint();
     const [busyId, setBusyId] = useState<string | null>(null);
 
     const collect = async (point: CollectionPoint) => {
