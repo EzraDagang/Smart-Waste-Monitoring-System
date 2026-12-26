@@ -12,9 +12,10 @@ import FilterValueInput from '../components/filter/FilterValueInput';
 
 type Account = { id: string; email: string; role: string };
 type Role = { name: string; value: string; permissions: string[] };
+const adminRoleNames = { super_admin: 'UMZWC Super Admin', admin: 'UMZWC Admin' } as const;
 const defaultRoles: Role[] = [
-    { name: 'Super Admin', value: 'super_admin', permissions: [...DEFAULT_ROLE_PERMISSIONS.super_admin] },
-    { name: 'Admin', value: 'admin', permissions: [...DEFAULT_ROLE_PERMISSIONS.admin] },
+    { name: adminRoleNames.super_admin, value: 'super_admin', permissions: [...DEFAULT_ROLE_PERMISSIONS.super_admin] },
+    { name: adminRoleNames.admin, value: 'admin', permissions: [...DEFAULT_ROLE_PERMISSIONS.admin] },
     { name: 'PTJ', value: 'ptj', permissions: [...DEFAULT_ROLE_PERMISSIONS.ptj] }
 ];
 
@@ -197,6 +198,7 @@ export const ManageAccounts: React.FC = () => {
     };
 
     const formatRole = (roleValue: string) => {
+        if (roleValue === 'super_admin' || roleValue === 'admin') return adminRoleNames[roleValue];
         return rolesData.find(r => r.value === roleValue)?.name || roleValue;
     };
 
@@ -327,9 +329,9 @@ export const ManageAccounts: React.FC = () => {
                             <tbody>
                                 {rolesData.map(role => (
                                     <tr key={role.value}>
-                                        <td style={{ fontWeight: 600 }}>{role.name}</td>
+                                        <td style={{ fontWeight: 600 }}>{formatRole(role.value)}</td>
                                         <td style={{ textAlign: 'right' }}>
-                                            <button className="btn-action" disabled={!rolesQuery.data} onClick={() => openPermissions(role.name)}>
+                                            <button className="btn-action" disabled={!rolesQuery.data} onClick={() => openPermissions(role.value)}>
                                                 Manage Permissions
                                             </button>
                                         </td>
@@ -399,8 +401,8 @@ export const ManageAccounts: React.FC = () => {
                                     style={{ appearance: 'auto' }}
                                 >
                                     <option value="ptj">PTJ</option>
-                                    <option value="admin">Admin</option>
-                                    <option value="super_admin">Super Admin</option>
+                                    <option value="admin">{formatRole('admin')}</option>
+                                    <option value="super_admin">{formatRole('super_admin')}</option>
                                 </select>
                             </div>
                             <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -472,8 +474,8 @@ export const ManageAccounts: React.FC = () => {
                                         style={{ appearance: 'auto' }}
                                     >
                                         <option value="ptj">PTJ</option>
-                                        <option value="admin">Admin</option>
-                                        <option value="super_admin">Super Admin</option>
+                                        <option value="admin">{formatRole('admin')}</option>
+                                        <option value="super_admin">{formatRole('super_admin')}</option>
                                     </select>
                                 </div>
                                 <button type="submit" disabled={isLoading} className="btn-action btn-approve" style={{ marginTop: '1rem', width: '100%', border: 'none', padding: '12px' }}>
@@ -491,7 +493,7 @@ export const ManageAccounts: React.FC = () => {
                     <div className="overlay" onClick={closePermissions} />
                     <div className="slide-panel">
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
-                            <h2 className="green-header" style={{ margin: 0 }}>{selectedRoleForPerms} Permissions</h2>
+                            <h2 className="green-header" style={{ margin: 0 }}>{selectedRoleForPerms && formatRole(selectedRoleForPerms)} Permissions</h2>
                             <button onClick={closePermissions} style={{ background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer', color: 'var(--text)' }}>✕</button>
                         </div>
                         <div style={{ flex: 1, overflowY: 'auto' }}>
@@ -500,7 +502,7 @@ export const ManageAccounts: React.FC = () => {
                             </p>
                             <ul style={{ listStyle: 'none', padding: 0 }}>
                                 {AVAILABLE_PERMISSIONS.map(perm => {
-                                    const role = rolesData.find(r => r.name === selectedRoleForPerms);
+                                    const role = rolesData.find(r => r.value === selectedRoleForPerms);
                                     const isChecked = role?.permissions.includes(perm);
                                     return (
                                         <li key={perm} style={{ padding: '0.75rem', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '0.75rem', color: 'var(--text)' }}>

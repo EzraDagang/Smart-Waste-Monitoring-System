@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ManageAccounts } from '../../pages/ManageAccounts';
 import { apiFetch } from '../../services/apiFetch';
@@ -23,6 +23,27 @@ afterEach(() => {
     cleanup();
     queryClient.clear();
     sessionStorage.clear();
+    vi.clearAllMocks();
+});
+
+it('displays UMZWC role labels for existing saved roles while using the original role values', async () => {
+    vi.mocked(apiFetch).mockImplementation(async path => path === '/users/'
+        ? [{ id: '1', email: 'admin@example.com', role: 'admin' }]
+        : [
+            { name: 'Super Admin', value: 'super_admin', permissions: [] },
+            { name: 'Admin', value: 'admin', permissions: ['Dashboard'] },
+        ]);
+    mount();
+    await screen.findByRole('cell', { name: 'UMZWC Admin' });
+    fireEvent.click(screen.getByRole('button', { name: 'Manage Account' }));
+    expect((screen.getByRole('option', { name: 'UMZWC Admin' }) as HTMLOptionElement).value).toBe('admin');
+    expect((screen.getByRole('option', { name: 'UMZWC Super Admin' }) as HTMLOptionElement).value).toBe('super_admin');
+    fireEvent.click(screen.getByRole('button', { name: '✕' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Roles' }));
+    const row = screen.getByRole('row', { name: 'UMZWC Admin Manage Permissions' });
+    fireEvent.click(within(row).getByRole('button'));
+    expect(screen.getByRole('heading', { name: 'UMZWC Admin Permissions' })).toBeTruthy();
+    expect((within(screen.getByText('Dashboard').closest('li')!).getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
 });
 
 it('restores account filters and tab, reuses reads, and refreshes the list after account changes', async () => {
