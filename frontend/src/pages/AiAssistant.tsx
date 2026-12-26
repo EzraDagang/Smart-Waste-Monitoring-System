@@ -25,21 +25,6 @@ type MessagePage = Pick<History, 'messages' | 'nextBeforeTurn'>;
 
 function Welcome({ choose }: { choose: (question: string) => void }) {
     return <div className="wa-welcome">
-        <svg className="wa-landscape" viewBox="0 0 240 94" fill="none" aria-hidden="true">
-            <circle cx="129" cy="49" r="46" fill="#e1f5e6"/>
-            <circle cx="153" cy="27" r="10" fill="#f8cb67"/>
-            <path d="M11 81Q58 37 122 68Q180 38 229 81" fill="#abdfb7"/>
-            <path d="M80 76V43L107 35V76M108 76V26L137 18V76M138 76V46L161 52V76" fill="#fff" stroke="#237353" strokeWidth="2" strokeLinejoin="round"/>
-            <path d="M115 31h15m-15 8h15m-15 8h15m-15 8h15M87 49h13m-13 8h13m46-1h9m-9 7h9" stroke="#539d77" strokeWidth="3"/>
-            <path d="M14 82Q58 42 141 82M90 82Q172 43 226 82" fill="#48ad77"/>
-            <path d="M122 82Q184 51 222 82" fill="#14774f"/>
-            <g stroke="#146747" strokeWidth="2" strokeLinecap="round">
-                <path d="M24 83H215M9 83H17M222 83H231M64 62V78M178 51V74"/>
-                <path d="M54 55Q63 26 73 55C83 78 44 78 54 55Z" fill="#59bf8d"/>
-                <path d="M168 47Q177 20 187 47C197 70 158 70 168 47Z" fill="#32996a"/>
-                <path d="M64 55V72M64 64L59 59M178 48V66M178 56L183 51M48 28H60M54 22V34M192 19V27M188 23H196"/>
-            </g>
-        </svg>
         <h2>AI Waste Data Analysis Assistant</h2>
         <p>Explore Universiti Malaya's waste data through natural language.</p>
         <div className="wa-suggestions">{suggestions.map(([icon, title, question]) =>
