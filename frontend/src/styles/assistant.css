@@ -117,12 +117,6 @@
     .wa-details dl { grid-template-columns: 1fr; }
     .wa-details dd { margin-bottom: 6px; }
 }
-@media (max-width: 900px), (max-height: 760px) {
-    main:has(.wa) .layout-heading { padding: 8px 12px 0 !important; }
-    main:has(.wa) header { padding: 8px 10px !important; margin-bottom: 10px !important; }
-    main:has(.wa) header h1 { font-size: 23px !important; }
-    main:has(.wa) .layout-page { padding: 0 10px 10px !important; }
-}
 @media (max-height: 820px) {
     .wa-welcome p { margin: 8px auto 16px; }
     .wa-suggestions button { padding: 12px 16px; gap: 5px; }

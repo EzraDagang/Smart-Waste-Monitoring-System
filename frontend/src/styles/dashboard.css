@@ -1,7 +1,3 @@
-.layout-page:has(.dashboard-overview, .dashboard-loading) {
-    padding: 10px 12px !important;
-}
-
 .dashboard-overview {
     --dashboard-cell-padding: clamp(2px, calc(1.4vh - 7px), 9px);
     display: flex;
@@ -113,17 +109,5 @@
 .dashboard-chart-plot > .recharts-responsive-container {
     position: absolute;
     inset: 0;
-}
-main:has(.dashboard-overview, .dashboard-loading) .layout-heading {
-    padding: 8px 12px 0 !important;
-}
-
-main:has(.dashboard-overview, .dashboard-loading) .layout-heading header {
-    padding: 8px 10px !important;
-    margin-bottom: 6px !important;
-}
-
-main:has(.dashboard-overview, .dashboard-loading) .layout-heading h1 {
-    font-size: 23px !important;
 }
 
