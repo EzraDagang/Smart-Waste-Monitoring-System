@@ -1,8 +1,8 @@
 import { db } from '../config/databaseConnection.js';
-import collectionRepository from '../repository/collectionRepository.js';
-import kpiTargetsRepository from '../repository/kpiTargetsRepository.js';
-import userRolesRepository from '../repository/userRolesRepository.js';
-import userCollectionPointRepository from '../repository/userCollectionPointRepository.js';
+import collectionRepository from '../repositories/collectionRepository.js';
+import kpiTargetsRepository from '../repositories/kpiTargetsRepository.js';
+import userRolesRepository from '../repositories/userRolesRepository.js';
+import userCollectionPointRepository from '../repositories/userCollectionPointRepository.js';
 import { ApplicationError } from '../utils/applicationError.js';
 import { LogLevels, logService } from '../utils/logger.js';
 

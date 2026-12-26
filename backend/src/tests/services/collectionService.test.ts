@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../../config/databaseConnection.js';
 import collectionService from '../../services/collectionService.js';
-import collectionRepository from '../../repository/collectionRepository.js';
-import kpiTargetsRepository from '../../repository/kpiTargetsRepository.js';
-import userRolesRepository from '../../repository/userRolesRepository.js';
-import userCollectionPointRepository from '../../repository/userCollectionPointRepository.js';
+import collectionRepository from '../../repositories/collectionRepository.js';
+import kpiTargetsRepository from '../../repositories/kpiTargetsRepository.js';
+import userRolesRepository from '../../repositories/userRolesRepository.js';
+import userCollectionPointRepository from '../../repositories/userCollectionPointRepository.js';
 
 vi.mock('../../config/databaseConnection.js', () => ({
     db: { transaction: vi.fn() },
 }));
 
-vi.mock('../../repository/collectionRepository.js', () => ({
+vi.mock('../../repositories/collectionRepository.js', () => ({
     default: {
         getAll: vi.fn(),
         getByIds: vi.fn(),
@@ -24,13 +24,13 @@ vi.mock('../../repository/collectionRepository.js', () => ({
         lockById: vi.fn(),
     },
 }));
-vi.mock('../../repository/kpiTargetsRepository.js', () => ({
+vi.mock('../../repositories/kpiTargetsRepository.js', () => ({
     default: { getUnarchivedKpiTargets: vi.fn(), setArchivedForPoint: vi.fn() },
 }));
-vi.mock('../../repository/userRolesRepository.js', () => ({
+vi.mock('../../repositories/userRolesRepository.js', () => ({
     default: { searchPtjUsers: vi.fn(), getByIds: vi.fn() },
 }));
-vi.mock('../../repository/userCollectionPointRepository.js', () => ({
+vi.mock('../../repositories/userCollectionPointRepository.js', () => ({
     default: {
         getAssignedPointIds: vi.fn(), getAssignments: vi.fn(), getAllAssignments: vi.fn(),
         insertForPoint: vi.fn(), removeForPoint: vi.fn(), replaceForPoint: vi.fn(),

@@ -1,10 +1,13 @@
-import { supabaseClient, db } from "../config/databaseConnection.js";
-import { sql, eq, inArray } from "drizzle-orm";
-import { auditLogs, wasteColumns, wasteSubmissionsRecovery } from "../db/schema.js";
+import * as wasteSubmissionsRepository from '../repositories/wasteSubmissionsRepository.js';
+import * as wasteSubmissionsRecoveryRepository from '../repositories/wasteSubmissionsRecoveryRepository.js';
+import * as auditLogsRepository from '../repositories/auditLogsRepository.js';
+import * as wasteColumnOperations from '../repositories/wasteColumnOperations.js';
+import * as wasteColumnsRepository from '../repositories/wasteColumnsRepository.js';
+import { db } from "../config/databaseConnection.js";
 import { LogLevels, logService } from "../utils/logger.js";
 import type { AuditLog, AuditLogInsert, AuditLogListResponse } from "../types/auditLog.js";
-import {applyFilters, type Filter} from "../utils/filter.js";
-import {applyPagination, type PaginatedData} from "../utils/pagination.js";
+import {type Filter} from "../utils/filter.js";
+import {type PaginatedData} from "../utils/pagination.js";
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
     logService("AuditService", method, level, message, data)
@@ -27,21 +30,8 @@ const parseRecordIds = (recordId: string | null | undefined): string[] => {
 
 class AuditService {
     async getLogs(page?: number, pageSize?: number, filters?: Filter[]): Promise<AuditLogListResponse> {
-        let query = supabaseClient
-            .from('audit_logs')
-            .select('*', { count: 'exact' })
-            .order('created_at', { ascending: false });
-
         log("getLogs", LogLevels.DEBUG, "Fetching audit logs", { filters, page, pageSize });
-
-
-        query = applyFilters(query, filters, {
-            exactFields: ["action_type", "status"]
-        })
-
-        query = applyPagination(query, page, pageSize)
-
-        const { data, error, count } = await query;
+        const { data, error, count } = await auditLogsRepository.list(page, pageSize, filters);
         if (error) {
             log("getLogs", LogLevels.ERROR, "Error fetching audit logs", error);
             throw error;
@@ -51,7 +41,7 @@ class AuditService {
         return { data, total: count || 0 } as PaginatedData<AuditLog>;
     }
 
-    async logAction(entry: AuditLogInsert, tx?: any): Promise<AuditLog> {
+    async logAction(entry: AuditLogInsert, tx?: Parameters<Parameters<typeof db.transaction>[0]>[0]): Promise<AuditLog> {
         log("logAction", LogLevels.DEBUG, "Logging audit action", { action_type: entry.action_type, performed_by: entry.performed_by });
 
         if(entry.action_type === "DELETE" || entry.action_type === "DROP COLUMN") {
@@ -73,7 +63,7 @@ class AuditService {
                 status: insertData.status || 'INFO LOG',
             };
 
-            const [data] = await tx.insert(auditLogs).values(record).returning();
+            const [data] = await auditLogsRepository.insertInTransaction(tx, record);
 
             if (!data) {
                 log("logAction", LogLevels.ERROR, "Error logging audit action", "Insert returned no data");
@@ -81,14 +71,10 @@ class AuditService {
             }
 
             log("logAction", LogLevels.INFO, "Successfully logged audit action", { action_type: entry.action_type });
-            return data as AuditLog;
+            return data as unknown as AuditLog;
         }
 
-        const { data, error } = await supabaseClient
-            .from('audit_logs')
-            .insert([insertData])
-            .select()
-            .single()
+        const { data, error } = await auditLogsRepository.insert(insertData);
 
         if (error) {
             log("logAction", LogLevels.ERROR, "Error logging audit action", error);
@@ -104,10 +90,7 @@ class AuditService {
         log("restoreRecords", LogLevels.INFO, `Restoring records: ${ids.join(', ')} (Audit Log: ${logId})`);
 
         // 1. Fetch items from recovery (outside transaction)
-        const { data: itemsToRestore, error: fetchError } = await supabaseClient
-            .from('waste_submissions_recovery')
-            .select('*')
-            .in('id', ids);
+        const { data: itemsToRestore, error: fetchError } = await wasteSubmissionsRecoveryRepository.getByIds(ids);
 
         if (fetchError || !itemsToRestore || itemsToRestore.length === 0) {
             log("restoreRecords", LogLevels.ERROR, "Error fetching items from recovery table", fetchError);
@@ -118,27 +101,13 @@ class AuditService {
 
         // Transaction: insert into main + delete from recovery + update log + insert audit log atomically
         await db.transaction(async (tx) => {
-            // 2. Insert back into waste_submissions (raw SQL — supports dynamic columns)
-            const columns = Object.keys(cleanedItemToRestore[0] as any);
-            const columnList = columns.map(c => `"${c}"`).join(', ');
-            const valueRows = cleanedItemToRestore.map((record) => {
-                const rowValues = columns.map(col => sql`${(record as any)[col]}`);
-                return sql`(${sql.join(rowValues, sql`, `)})`;
-            });
-
-            await tx.execute(sql`
-                INSERT INTO waste_submissions (${sql.raw(columnList)})
-                VALUES ${sql.join(valueRows, sql`, `)}
-            `);
+            await wasteSubmissionsRepository.restore(tx, cleanedItemToRestore);
 
             // 3. Delete from recovery table (typed schema)
-            await tx.delete(wasteSubmissionsRecovery)
-                .where(inArray(wasteSubmissionsRecovery.id, ids));
+            await wasteSubmissionsRecoveryRepository.removeByIds(tx, ids);
 
             // 4. Update original audit log status to RESTORED
-            await tx.update(auditLogs)
-                .set({ status: 'RESTORED' })
-                .where(eq(auditLogs.id, logId));
+            await auditLogsRepository.setStatus(tx, logId, 'RESTORED');
 
             // 5. Insert new audit log for the RESTORE action
             await this.logAction({
@@ -159,11 +128,7 @@ class AuditService {
         log("restoreColumn", LogLevels.INFO, `Restoring column: ${columnLabel} (Audit Log: ${logId})`);
 
         // 1. Fetch column (outside transaction)
-        const { data: columnToRestore, error: fetchError } = await supabaseClient
-            .from('waste_columns')
-            .select('*')
-            .eq('label', columnLabel)
-            .single();
+        const { data: columnToRestore, error: fetchError } = await wasteColumnsRepository.getByLabel(columnLabel);
 
         if (fetchError) {
             log("restoreColumn", LogLevels.ERROR, "Error fetching column from waste_columns", fetchError);
@@ -177,14 +142,10 @@ class AuditService {
         // Transaction: update column + update log + insert audit log atomically
         await db.transaction(async (tx) => {
             // 2. Reactivate the column
-            await tx.update(wasteColumns)
-                .set({ isActive: true, deactivatedAt: null })
-                .where(eq(wasteColumns.label, columnLabel));
+            await wasteColumnsRepository.restore(tx, columnLabel);
 
             // 3. Update original audit log status to RESTORED
-            await tx.update(auditLogs)
-                .set({ status: "RESTORED" })
-                .where(eq(auditLogs.id, logId));
+            await auditLogsRepository.setStatus(tx, logId, 'RESTORED');
 
             // 4. Insert new audit log for the RESTORE action
             await this.logAction({
@@ -203,11 +164,7 @@ class AuditService {
         log("deleteRecordsPermanently", LogLevels.DEBUG, "Starting permanent record deletion", { logId });
 
         // 1. Fetch audit log (outside transaction)
-        const { data: logEntry, error } = await supabaseClient
-            .from("audit_logs")
-            .select()
-            .eq("id", logId)
-            .single()
+        const { data: logEntry, error } = await auditLogsRepository.getById(logId);
 
         if (error) {
             log("deleteRecordsPermanently", LogLevels.ERROR, `Error fetching audit log ${logId}`, error);
@@ -219,12 +176,9 @@ class AuditService {
 
         // Transaction: delete recovery records + update audit log atomically
         await db.transaction(async (tx) => {
-            await tx.delete(wasteSubmissionsRecovery)
-                .where(inArray(wasteSubmissionsRecovery.id, ids));
+            await wasteSubmissionsRecoveryRepository.removeByIds(tx, ids);
 
-            await tx.update(auditLogs)
-                .set({ status: "EXPIRED" })
-                .where(eq(auditLogs.id, logId));
+            await auditLogsRepository.setStatus(tx, logId, 'EXPIRED');
         });
 
         log("deleteRecordsPermanently", LogLevels.INFO, "Successfully deleted records permanently", { logId });
@@ -234,11 +188,7 @@ class AuditService {
         log("deleteColumnPermanently", LogLevels.DEBUG, "Starting permanent column deletion", { logId });
 
         // 1. Fetch audit log (outside transaction)
-        const { data: logEntry, error } = await supabaseClient
-            .from("audit_logs")
-            .select()
-            .eq("id", logId)
-            .single()
+        const { data: logEntry, error } = await auditLogsRepository.getById(logId);
 
         if (error) {
             log("deleteColumnPermanently", LogLevels.ERROR, `Error fetching audit log ${logId}`, error);
@@ -249,11 +199,7 @@ class AuditService {
         log("deleteColumnPermanently", LogLevels.INFO, `Deleting column permanently: ${columnLabel} (Audit Log: ${logId})`);
 
         // 2. Fetch column name (outside transaction)
-        const { data: columnToDelete, error: fetchError } = await supabaseClient
-            .from("waste_columns")
-            .select("column_name")
-            .eq("label", columnLabel)
-            .single()
+        const { data: columnToDelete, error: fetchError } = await wasteColumnsRepository.getNameByLabel(columnLabel);
 
         if (fetchError) {
             log("deleteColumnPermanently", LogLevels.ERROR, "Error fetching column from waste_columns", fetchError);
@@ -262,13 +208,9 @@ class AuditService {
 
         // Transaction: drop column RPC + update audit log atomically
         await db.transaction(async (tx) => {
-            await tx.execute(sql`
-                SELECT drop_allowed_waste_data_column(${columnToDelete.column_name}::text)
-            `);
+            await wasteColumnOperations.dropColumn(tx, columnToDelete.column_name);
 
-            await tx.update(auditLogs)
-                .set({ status: "EXPIRED" })
-                .where(eq(auditLogs.id, logId));
+            await auditLogsRepository.setStatus(tx, logId, 'EXPIRED');
         });
 
         log("deleteColumnPermanently", LogLevels.INFO, "Successfully deleted column permanently", { columnLabel, logId });

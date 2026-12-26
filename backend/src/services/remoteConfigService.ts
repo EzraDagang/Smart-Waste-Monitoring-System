@@ -1,3 +1,4 @@
+import * as configRepository from '../repositories/configRepository.js';
 import {RealtimeChannel} from '@supabase/supabase-js';
 import {supabaseClient} from '../config/databaseConnection.js';
 import {LogLevels, logService} from "../utils/logger.js";
@@ -61,10 +62,7 @@ class RemoteConfigService {
         if (!configKeys.length) return;
 
         // 1. Initial bulk fetch from database
-        const { data, error } = await supabaseClient
-            .from(this.tableName)
-            .select('config_key, config_value')
-            .in('config_key', configKeys);
+        const { data, error } = await configRepository.getValues(configKeys);
 
         if (error) {
             logService("RemoteConfigService", "init", LogLevels.ERROR, `Initial load failed:'`, error.message)

@@ -2,8 +2,8 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../../config/databaseConnection.js';
 import { collectionPoint, kpiTarget } from '../../db/schema.js';
-import collectionRepository from '../../repository/collectionRepository.js';
-import kpiTargetsRepository from '../../repository/kpiTargetsRepository.js';
+import collectionRepository from '../../repositories/collectionRepository.js';
+import kpiTargetsRepository from '../../repositories/kpiTargetsRepository.js';
 
 vi.mock('../../config/databaseConnection.js', () => ({
     db: { select: vi.fn() },

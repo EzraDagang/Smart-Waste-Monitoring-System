@@ -1,6 +1,7 @@
 import { and, eq, ilike, inArray, or, sql } from 'drizzle-orm';
-import { db } from '../config/databaseConnection.js';
+import { db, supabaseClient } from '../config/databaseConnection.js';
 import { userRoles } from '../db/schema.js';
+import type { UserProvisioningPayload, UserUpdatePayload } from '../models/userModel.js';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -20,6 +21,21 @@ class UserRolesRepository {
             ) : undefined))
             .orderBy(userRoles.email);
         return query ? users.limit(20) : users;
+    }
+    insertRole(id: string, email: string, role: UserProvisioningPayload['role']) {
+        return supabaseClient.from('user_roles').insert([{ id, email, role }]);
+    }
+
+    listRoles() {
+        return supabaseClient.from('user_roles').select('id, email, role');
+    }
+
+    updateRole(id: string | string[], updateData: UserUpdatePayload) {
+        return supabaseClient.from('user_roles').update(updateData).eq('id', id).select().single();
+    }
+
+    deleteRole(id: string | string[]) {
+        return supabaseClient.from('user_roles').delete().eq('id', id);
     }
 }
 

@@ -1,11 +1,11 @@
-import { supabaseClient, db } from "../config/databaseConnection.js";
-import { sql } from "drizzle-orm";
+import * as wasteSubmissionsRepository from '../repositories/wasteSubmissionsRepository.js';
+import { db } from "../config/databaseConnection.js";
 import type {SubmissionDisplayItem, WasteSubmission} from "../types/wasteSubmission.js";
 import AuditService from "./auditService.js";
 import AIService from "./AIService.js";
 import {LogLevels, logService} from "../utils/logger.js";
 import submissionAnomalyService from "./submissionAnomalyService.js";
-import {applyFilters, type Filter} from "../utils/filter.js";
+import {type Filter} from "../utils/filter.js";
 import type {PaginatedData} from "../utils/pagination.js";
 import {ApplicationError} from "../utils/applicationError.js";
 import {normalizeMainDisposalMethod} from "../utils/normalizeMainDisposalMethod.js";
@@ -37,24 +37,7 @@ class SubmissionService {
 
         // Transaction: insert data + audit log atomically
         const insertedData = await db.transaction(async (tx) => {
-            // 1. Insert into waste_submissions (raw SQL — supports dynamic columns)
-            const columns = [...new Set(processedData.flatMap(record => Object.keys(record)))];
-            const columnList = columns.map(c => `"${c.replace(/"/g, '""')}"`).join(', ');
-
-            const valueRows = processedData.map((record) => {
-                const rowValues = columns.map(col => Object.hasOwn(record, col)
-                    ? sql`${(record as Record<string, unknown>)[col]}`
-                    : sql`DEFAULT`);
-                return sql`(${sql.join(rowValues, sql`, `)})`;
-            });
-
-            const result = await tx.execute(sql`
-                INSERT INTO waste_submissions (${sql.raw(columnList)})
-                VALUES ${sql.join(valueRows, sql`, `)}
-                RETURNING *
-            `);
-
-            const inserted = result as unknown as Record<string, any>[];
+            const inserted = await wasteSubmissionsRepository.insertPending(tx, processedData);
 
             if (!inserted || inserted.length === 0) {
                 throw new Error("Unexpected error occurred when inserting data");
@@ -100,11 +83,7 @@ class SubmissionService {
         log('updateStatus', LogLevels.DEBUG, `Updating status for id: ${id} to ${status}`);
 
         // 1. Fetch target data (outside transaction)
-        const { data: targetData, error: fetchError } = await supabaseClient
-            .from('waste_submissions')
-            .select('status, batch_id')
-            .eq('id', id)
-            .single();
+        const { data: targetData, error: fetchError } = await wasteSubmissionsRepository.getStatus(id);
 
         if (fetchError) {
             log('updateStatus', LogLevels.ERROR, `Error fetching submission for id: ${id}`, fetchError);
@@ -116,18 +95,7 @@ class SubmissionService {
 
         // Transaction: update + audit log atomically
         const data = await db.transaction(async (tx) => {
-            const whereClause = targetData?.batch_id
-                ? sql`batch_id = ${targetData.batch_id}`
-                : sql`id = ${id}`;
-
-            const updateResult = await tx.execute(sql`
-                UPDATE waste_submissions
-                SET status = ${status}, reviewed_by = ${performedBy}
-                WHERE ${whereClause}
-                RETURNING *
-            `);
-
-            const updated = updateResult as unknown as Record<string, any>[];
+            const updated = await wasteSubmissionsRepository.updateStatus(tx, id, targetData.batch_id, status, performedBy);
 
             if (!updated || updated.length === 0) {
                 throw new Error(`Error updating status for id: ${id}`);
@@ -150,10 +118,7 @@ class SubmissionService {
 
     async getBatchSubmissions(batchId: string) {
         log('getBatchSubmissions', LogLevels.DEBUG, `Fetching all submissions for batch: ${batchId}`);
-        const { data, error } = await supabaseClient
-            .from('waste_submissions')
-            .select('*')
-            .eq('batch_id', batchId);
+        const { data, error } = await wasteSubmissionsRepository.getBatch(batchId);
 
         if (error) {
             log('getBatchSubmissions', LogLevels.ERROR, `Error fetching batch: ${batchId}`, error);
@@ -168,35 +133,12 @@ class SubmissionService {
     ): Promise<PaginatedData<SubmissionDisplayItem>> {
         log('getAllSubmissions', LogLevels.DEBUG, `Fetching all submissions ${submittedBy ? 'for ' + submittedBy : ''}`);
 
-        // 1. Build Base Query
-        let query = supabaseClient
-            .from('waste_submissions')
-            .select('*', { count: 'exact' })
-            .order('date', { ascending: false });
-
-        if (submittedBy) {
-            query = query.eq('submitted_by', submittedBy);
-        }
-
-        // Apply filters before reading bounded chunks so results beyond the
-        // database's per-request limit are included in batch counts.
-        query = applyFilters(query, filters, {
-            exactFields: ['data_resource', 'status']
-        });
-
-        const chunkSize = 1000;
-        const records: WasteSubmission[] = [];
-        let rawTotal: number | null = null;
-        for (let offset = 0; ; offset += chunkSize) {
-            const { data, error, count } = await query.range(offset, offset + chunkSize - 1);
-            if (error) {
-                log('getAllSubmissions', LogLevels.ERROR, 'Error fetching submissions', error);
-                throw error;
-            }
-            const chunk = (data as WasteSubmission[] | null) || [];
-            records.push(...chunk);
-            if (rawTotal === null && count != null) rawTotal = count;
-            if (chunk.length === 0 || (rawTotal !== null && records.length >= rawTotal) || chunk.length < chunkSize) break;
+        let records: WasteSubmission[];
+        try {
+            records = await wasteSubmissionsRepository.listForGrouping(filters, submittedBy);
+        } catch (error) {
+            log('getAllSubmissions', LogLevels.ERROR, 'Error fetching submissions', error);
+            throw error;
         }
 
         // 4. Pre-calculate batch counts O(N) to avoid nested filtering inside loop
@@ -242,11 +184,7 @@ class SubmissionService {
 
     async getPendingSubmissions() {
         log('getPendingSubmissions', LogLevels.DEBUG, 'Fetching all pending submissions');
-        const { data, error } = await supabaseClient
-            .from('waste_submissions')
-            .select('*')
-            .eq('status', 'Pending')
-            .order('created_at', { ascending: false });
+        const { data, error } = await wasteSubmissionsRepository.getPending();
 
         if (error) {
             log('getPendingSubmissions', LogLevels.ERROR, 'Error fetching submissions', error);
@@ -278,11 +216,7 @@ class SubmissionService {
 
     async getSubmissions(id: string) {
         log('getSubmissions', LogLevels.DEBUG, 'Fetching all pending submissions');
-        const { data, error } = await supabaseClient
-            .from('waste_submissions')
-            .select('*')
-            .eq('id', id)
-            .single();
+        const { data, error } = await wasteSubmissionsRepository.getById(id);
         if (error) {
             log('getSubmissions', LogLevels.ERROR, 'Error fetching submissions', error);
             throw error;

@@ -1,7 +1,7 @@
-import { and, eq, gte, lte, sql } from 'drizzle-orm';
-import { db } from '../config/databaseConnection.js';
-import { kpiAggregationEnum, mainDisposalMethodEnum, wasteColumns, wasteSubmissions } from '../db/schema.js';
-import kpiTargetsRepository, { type KpiTargetRow, type KpiTargetValues } from '../repository/kpiTargetsRepository.js';
+import * as wasteSubmissionsRepository from '../repositories/wasteSubmissionsRepository.js';
+import * as wasteColumnsRepository from '../repositories/wasteColumnsRepository.js';
+import { kpiAggregationEnum, mainDisposalMethodEnum } from '../db/schema.js';
+import kpiTargetsRepository, { type KpiTargetRow, type KpiTargetValues } from '../repositories/kpiTargetsRepository.js';
 import { ApplicationError } from '../utils/applicationError.js';
 import { LogLevels, logService } from '../utils/logger.js';
 import type { KpiAggregation, KpiDisposalMethod, KpiInput, UpdateKpiInput } from '../types/kpi.js';
@@ -44,7 +44,7 @@ async function validate(input: KpiInput) {
     }
     // Other metrics must refer to an active numeric column that the submission schema exposes.
     if (input.metricKey !== 'submissions') {
-        const [metric] = await db.select().from(wasteColumns).where(and(eq(wasteColumns.columnName, input.metricKey), eq(wasteColumns.isActive, true)));
+        const [metric] = await wasteColumnsRepository.findActiveByName(input.metricKey);
         log("validate", LogLevels.DEBUG, `validating column with name: ${input.metricKey}`, metric)
         if (!metric || !['numeric', 'integer'].includes(metric.type)) {
             throw invalid('Metric must be an active numeric waste submission column.');
@@ -79,22 +79,7 @@ async function withProgress(target: KpiTargetRow) {
         target.endDate < target.startDate || !withinKpiDateSpan(target.startDate, target.endDate)) {
         throw new ApplicationError('INVALID_KPI_DATE_RANGE', 'KPI target has an invalid date range.', 500);
     }
-    // Count submissions as rows; otherwise quote the configured metric column for aggregation.
-    const metric = target.metricKey === 'submissions' ? sql`1` : sql.identifier(target.metricKey!);
-    // Only approved submissions within the KPI period contribute to progress.
-    // Optional scope fields narrow the results when they have a value.
-    const filters = and(
-        eq(wasteSubmissions.status, 'Approved'),
-        gte(wasteSubmissions.date, target.startDate),
-        lte(wasteSubmissions.date, target.endDate),
-         target.collectionPointId != null ? sql`${sql.identifier('collection_point_id')} = ${target.collectionPointId}` : undefined,
-        target.disposalMethod ? eq(wasteSubmissions.mainDisposalMethod, target.disposalMethod) : undefined,
-    );
-    // Aggregate each day's matching rows according to the KPI's selected rule.
-    const expression = target.aggregation === 'count' ? sql<number>`count(*)` :
-        target.aggregation === 'average' ? sql<number>`avg(${metric}::numeric)` : sql<number>`sum(${metric}::numeric)`;
-    const observations = await db.select({ date: wasteSubmissions.date, value: expression, count: sql<number>`count(*)` })
-        .from(wasteSubmissions).where(filters).groupBy(wasteSubmissions.date).orderBy(wasteSubmissions.date);
+    const observations = await wasteSubmissionsRepository.getKpiObservations(target);
 
     // Build a cumulative chart: sums and counts accumulate daily; averages use
     // the total number of matching rows so days with more submissions weigh more.
