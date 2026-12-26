@@ -6,6 +6,7 @@ import { selectDashboardSummary, wasteDiversionCategories } from '../utils/dashb
 import type { DashboardCategoryKey } from '../types/dashboardSummary';
 import React, { useMemo, useState, useRef } from 'react';
 import '../styles/App.css';
+import '../styles/dashboard.css';
 import { getSummaryByYear, getAllData } from '../services/dataManagementService.ts';
 import { getPtjCount } from '../services/userService.ts';
 import {BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer} from 'recharts';
@@ -15,6 +16,16 @@ import { useNotification } from '../context/NotificationContext';
 
 type MainTab = 'diversion' | 'recycled' | 'breakdown';
 type SubTab = 'table' | 'graph';
+
+const categoryColors: Record<DashboardCategoryKey, string> = {
+    recyclables: '#3b82f6',
+    textileWaste: '#f59e0b',
+    greenWaste: '#10b981',
+    greenWasteOpenAir: '#10b981',
+    foodWasteAnaerobic: '#8b5cf6',
+    foodWasteOpenAir: '#f43f5e',
+    foodWaste: '#06b6d4',
+};
 
 const Dashboard: React.FC = () => {
     const { showToast, showModal } = useNotification();
@@ -162,11 +173,11 @@ const Dashboard: React.FC = () => {
         const renderHeader = () => (
             <thead>
                 <tr style={{ textAlign: 'left', borderBottom: '2px solid var(--border)' }}>
-                    <th style={{ padding: '0.6rem', fontSize: '0.9rem' }}>Month ({selectedYear})</th>
+                    <th style={{ padding: 'var(--dashboard-cell-padding, 0.6rem) 0.6rem', fontSize: '0.9rem' }}>Month ({selectedYear})</th>
                     {visibleCategories.map((cat, i) => (
-                        <th key={i} style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{cat.label} (kg)</th>
+                        <th key={i} style={{ padding: 'var(--dashboard-cell-padding, 0.6rem) 0.6rem', fontSize: '0.9rem' }}>{cat.label} (kg)</th>
                     ))}
-                    <th style={{ padding: '0.6rem', fontWeight: 700, fontSize: '0.9rem' }}>Total (kg)</th>
+                    <th style={{ padding: 'var(--dashboard-cell-padding, 0.6rem) 0.6rem', fontWeight: 700, fontSize: '0.9rem' }}>Total (kg)</th>
                 </tr>
             </thead>
         );
@@ -180,11 +191,11 @@ const Dashboard: React.FC = () => {
                             const rowTotal = row.totalWeight;
                             return (
                                 <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
-                                    <td style={{ padding: '0.6rem', fontWeight: 600, fontSize: '0.9rem' }}>{row.month}</td>
+                                    <td style={{ padding: 'var(--dashboard-cell-padding, 0.6rem) 0.6rem', fontWeight: 600, fontSize: '0.9rem' }}>{row.month}</td>
                                     {columnKeys.map(key => (
-                                        <td key={key} style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{row[key].toFixed(2)}</td>
+                                        <td key={key} style={{ padding: 'var(--dashboard-cell-padding, 0.6rem) 0.6rem', fontSize: '0.9rem' }}>{row[key].toFixed(2)}</td>
                                     ))}
-                                    <td style={{ padding: '0.6rem', fontWeight: 700, color: 'var(--sidebar-primary)', fontSize: '0.9rem' }}>
+                                    <td style={{ padding: 'var(--dashboard-cell-padding, 0.6rem) 0.6rem', fontWeight: 700, color: 'var(--sidebar-primary)', fontSize: '0.9rem' }}>
                                         {rowTotal.toFixed(2)}
                                     </td>
                                 </tr>
@@ -193,11 +204,11 @@ const Dashboard: React.FC = () => {
                     </tbody>
                     <tfoot>
                         <tr style={{ backgroundColor: '#f8fafc', fontWeight: 700 }}>
-                            <td style={{ padding: '0.6rem', fontSize: '0.9rem' }}>TOTAL</td>
+                            <td style={{ padding: 'var(--dashboard-cell-padding, 0.6rem) 0.6rem', fontSize: '0.9rem' }}>TOTAL</td>
                             {columnKeys.map(key => (
-                                <td key={key} style={{ padding: '0.6rem', fontSize: '0.9rem' }}>{(totals[key] ?? 0).toFixed(2)}</td>
+                                <td key={key} style={{ padding: 'var(--dashboard-cell-padding, 0.6rem) 0.6rem', fontSize: '0.9rem' }}>{(totals[key] ?? 0).toFixed(2)}</td>
                             ))}
-                            <td style={{ padding: '0.6rem', color: 'var(--sidebar-primary)', fontSize: '0.9rem' }}>
+                            <td style={{ padding: 'var(--dashboard-cell-padding, 0.6rem) 0.6rem', color: 'var(--sidebar-primary)', fontSize: '0.9rem' }}>
                                 {grandTotal.toFixed(2)}
                             </td>
                         </tr>
@@ -218,15 +229,6 @@ const Dashboard: React.FC = () => {
                 <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700, color: 'var(--text)' }}>{title}</h3>
             </div>
         );
-
-        const colors = [
-            "#3b82f6", // Blue
-            "#f59e0b", // Amber/Orange
-            "#10b981", // Emerald/Green
-            "#8b5cf6", // Violet/Purple
-            "#f43f5e", // Rose/Red
-            "#06b6d4"  // Cyan
-        ];
 
         const CustomTooltip = ({ active, payload, label }: any) => {
             if (active && payload && payload.length) {
@@ -268,31 +270,33 @@ const Dashboard: React.FC = () => {
         };
 
         return (
-            <div style={{ width: '100%', height: 'calc(100vh - 330px)', minHeight: '300px' }}>
+            <>
                 {chartHeader}
-                <ResponsiveContainer width="100%" height="90%">
-                    <BarChart data={summaryData} margin={{ top: 10, right: 30, left: 40, bottom: 60 }}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                        <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                        <YAxis tickFormatter={(value: number) => value.toFixed(2)} label={{ value: 'Weight (kg)', angle: -90, position: 'insideLeft', offset: -10, style: { fontSize: 11 } }} tick={{ fontSize: 11 }} />
-                        <Tooltip content={<CustomTooltip />} />
-                        <Legend wrapperStyle={{ fontSize: 11, paddingTop: 20 }} />
-                        {visibleCategories.map((cat, index) => {
-                            if (selectedCategory !== 'all' && selectedCategory !== cat.key) return null;
-                            return (
-                                <Bar 
-                                    key={cat.key}
-                                    dataKey={cat.key} 
-                                    name={cat.label} 
-                                    fill={colors[index % colors.length]} 
-                                    stackId="a"
-                                    minPointSize={2} 
-                                />
-                            );
-                        })}
-                    </BarChart>
-                </ResponsiveContainer>
-            </div>
+                <div className="dashboard-chart-plot">
+                    <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={summaryData} margin={{ top: 10, right: 30, left: 40, bottom: 0 }}>
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                            <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                            <YAxis tickFormatter={(value: number) => value.toFixed(2)} label={{ value: 'Weight (kg)', angle: -90, position: 'insideLeft', offset: -10, style: { fontSize: 11 } }} tick={{ fontSize: 11 }} />
+                            <Tooltip content={<CustomTooltip />} />
+                            <Legend wrapperStyle={{ fontSize: 11, paddingTop: 20 }} />
+                            {visibleCategories.map(cat => {
+                                if (selectedCategory !== 'all' && selectedCategory !== cat.key) return null;
+                                return (
+                                    <Bar
+                                        key={cat.key}
+                                        dataKey={cat.key}
+                                        name={cat.label}
+                                        fill={categoryColors[cat.key]}
+                                        stackId="a"
+                                        minPointSize={2}
+                                    />
+                                );
+                            })}
+                        </BarChart>
+                    </ResponsiveContainer>
+                </div>
+            </>
         );
     };
 
@@ -338,20 +342,15 @@ const Dashboard: React.FC = () => {
         transition: 'all 0.2s ease'
     };
 
-    if (yearlySummary.isPending) return <div style={{ padding: '2rem', textAlign: 'center' }}>Loading dashboard data...</div>;
+    if (yearlySummary.isPending) return <div className="dashboard-loading" style={{ padding: '2rem', textAlign: 'center' }}>Loading dashboard data...</div>;
 
     return (
-        <div style={{ padding: '0.75rem' }}>
-            <div style={{ marginBottom: '1rem' }}>
-                <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 700 }}>Overview</h2>
-            </div>
-
+        <div className="dashboard-overview">
             {/* Stats Overview */}
             <div style={{ 
                 display: 'grid', 
                 gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', 
-                gap: '0.5rem',
-                marginBottom: '0.75rem'
+                gap: '0.5rem'
             }}>
                 {metrics.map((stat, index) => (
                     <div key={index} className="dashboard-card" style={{ 
@@ -369,7 +368,7 @@ const Dashboard: React.FC = () => {
             </div>
 
             {/* Main Visualizations Card */}
-            <div className="dashboard-card" style={{ padding: 0, overflow: 'hidden' }}>
+            <div className="dashboard-card dashboard-report">
                 {/* Main Tabs Header */}
                 <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', backgroundColor: '#fafafa' }}>
                     <button style={tabButtonStyle(activeMainTab === 'diversion')} onClick={() => { setActiveMainTab('diversion'); setSelectedCategory('all'); }}>
@@ -383,18 +382,31 @@ const Dashboard: React.FC = () => {
                     </button>
                 </div>
 
-                <div style={{ padding: '1rem' }}>
+                <div className="dashboard-report-body">
+                    {yearlySummary.data && (
+                        <section className="dashboard-category-totals" aria-label={`Yearly category totals for ${selectedYear}`}>
+                            {visibleCategories.map(category => (
+                                <div key={category.key} className="dashboard-category-total" style={{
+                                    borderLeftColor: categoryColors[category.key],
+                                    backgroundColor: `color-mix(in srgb, ${categoryColors[category.key]} 7%, var(--card))`
+                                }}>
+                                    <span>{category.label}</span>
+                                    <small className="dashboard-category-total-caption">Yearly total</small>
+                                    <strong>{(view.categories[category.key] ?? 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <small>kg</small></strong>
+                                </div>
+                            ))}
+                        </section>
+                    )}
                     {/* Controls Row: Sub-tabs and Year Filter */}
                     <div style={{ 
                         display: 'flex', 
                         justifyContent: 'space-between', 
                         alignItems: 'center',
-                        marginBottom: '1.25rem',
                         flexWrap: 'wrap',
                         gap: '0.75rem'
                     }}>
                         {/* Left Side: Sub-tabs and Export */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', minWidth: 0 }}>
                             <div style={{ display: 'flex', gap: '0.4rem', backgroundColor: '#f1f5f9', padding: '0.2rem', borderRadius: '0.5rem' }}>
                                 <button style={subTabButtonStyle(activeSubTab === 'table')} onClick={() => setActiveSubTab('table')}>
                                     Table
@@ -460,13 +472,13 @@ const Dashboard: React.FC = () => {
                     </div>
 
                     {/* Content Area */}
-                    <div style={{ minHeight: '300px' }}>
+                    <div className="dashboard-report-content">
                         {yearlySummary.isError && !yearlySummary.data ? <p role="alert">{yearlySummary.error.message}</p> : activeSubTab === 'table' ? (
                             <div ref={tableRef} style={{ overflowX: 'auto' }}>
                                 {renderTable()}
                             </div>
                         ) : (
-                            <div ref={chartRef} style={{ backgroundColor: 'white' }}>
+                            <div ref={chartRef} className="dashboard-chart">
                                 {renderGraph()}
                             </div>
                         )}

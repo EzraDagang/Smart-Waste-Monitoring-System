@@ -27,9 +27,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerTitle }) => {
                 minWidth: 0, 
                 height: '100vh' 
             }}>
-                <div className="layout-heading" style={{ padding: '40px 40px 0 40px' }}>
+                {headerTitle && <div className="layout-heading" style={{ padding: '40px 40px 0 40px' }}>
                     <Header title={headerTitle} />
-                </div>
+                </div>}
                 <div className="layout-page" style={{ flex: 1, padding: '0 40px 40px 40px', overflowY: 'auto' }}>
                     <Outlet />
                 </div>

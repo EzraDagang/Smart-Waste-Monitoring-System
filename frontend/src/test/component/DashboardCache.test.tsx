@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import Dashboard from '../../pages/Dashboard';
 import { apiFetch } from '../../services/apiFetch';
@@ -46,7 +46,11 @@ it('reuses dashboard reads across visits and years, refreshes after writes and i
     const otherYear = year === '2020' ? '2021' : '2020';
     fireEvent.change(screen.getByLabelText('Year:'), { target: { value: otherYear } });
     await screen.findByText('Month (' + otherYear + ')');
+    const totals = screen.getByRole('region', { name: 'Yearly category totals for ' + otherYear });
+    expect(within(totals).getByText('5.00').textContent).toBe('5.00 kg');
     fireEvent.change(screen.getByLabelText('Category:'), { target: { value: 'textileWaste' } });
+    expect(within(totals).getByText('2.50').textContent).toBe('2.50 kg');
+    expect(within(totals).queryByText(/Green Waste/)).toBeNull();
     expect(screen.getByRole('columnheader', { name: /Textile Waste/ })).toBeTruthy();
     expect(screen.queryByRole('columnheader', { name: /Green Waste/ })).toBeNull();
     expect(screen.getByRole('row', { name: 'January 2.50 2.50' })).toBeTruthy();
