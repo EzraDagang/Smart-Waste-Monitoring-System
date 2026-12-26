@@ -2,6 +2,7 @@ import React, {createContext, useContext, useEffect, useState} from 'react';
 import type {User} from '@supabase/supabase-js';
 import {supabase} from '../config/supabaseClient'; // Ensure your path is correct
 import { DEFAULT_ROLE_PERMISSIONS } from '../constants/permissions.ts';
+import { getRoleById } from '../repositories/userRolesRepository';
 
 // Define the shape of our global state
 interface AuthContextType {
@@ -34,11 +35,7 @@ export const AuthProvider= ({children} : AuthProviderProps) => {
     useEffect(() => {
         // 1. Helper function to fetch the role from our custom table
         const fetchRole = async (userId: string) => {
-            const {data, error} = await supabase
-                .from('user_roles')
-                .select('role')
-                .eq('id', userId)
-                .single();
+            const {data, error} = await getRoleById(userId);
 
             if (error) {
                 console.error('Error fetching role:', error);

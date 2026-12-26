@@ -1,5 +1,5 @@
 import { db, supabaseClient } from '../config/databaseConnection.js';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { auditLogs } from '../db/schema.js';
 import type { AuditLogInsert } from '../types/auditLog.js';
 import { applyFilters, type Filter } from '../utils/filter.js';
@@ -36,4 +36,12 @@ export function getById(logId: string) {
 
 export function setStatus(tx: Transaction, logId: string, status: 'RESTORED' | 'EXPIRED') {
     return tx.update(auditLogs).set({ status }).where(eq(auditLogs.id, logId));
+}
+
+export function expireByIds(tx: Transaction, ids: string[]) {
+    return tx.update(auditLogs).set({ status: 'EXPIRED' }).where(inArray(auditLogs.id, ids));
+}
+
+export function expireByRecordIds(tx: Transaction, recordIds: string[]) {
+    return tx.update(auditLogs).set({ status: 'EXPIRED' }).where(inArray(auditLogs.recordId, recordIds));
 }

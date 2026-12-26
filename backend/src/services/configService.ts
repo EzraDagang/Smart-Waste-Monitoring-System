@@ -1,4 +1,4 @@
-import * as wasteColumnOperations from '../repositories/wasteColumnOperations.js';
+import * as wasteColumnOperations from '../db/operations/wasteColumnOperations.js';
 import * as wasteColumnsRepository from '../repositories/wasteColumnsRepository.js';
 import * as configRepository from '../repositories/configRepository.js';
 import {LogLevels, logService} from "../utils/logger.js";

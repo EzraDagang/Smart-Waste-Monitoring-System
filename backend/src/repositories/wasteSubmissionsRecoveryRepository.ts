@@ -1,5 +1,5 @@
 import { db, supabaseClient } from '../config/databaseConnection.js';
-import { inArray, sql } from 'drizzle-orm';
+import { inArray, lt, sql } from 'drizzle-orm';
 import { wasteSubmissionsRecovery } from '../db/schema.js';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -10,6 +10,12 @@ export function getByIds(ids: string[]) {
 
 export function removeByIds(tx: Transaction, ids: string[]) {
     return tx.delete(wasteSubmissionsRecovery).where(inArray(wasteSubmissionsRecovery.id, ids));
+}
+
+export function removeExpired(tx: Transaction, expiryDate: Date) {
+    return tx.delete(wasteSubmissionsRecovery)
+        .where(lt(wasteSubmissionsRecovery.deletedAt, expiryDate))
+        .returning({ deleteLogId: wasteSubmissionsRecovery.deleteLogId });
 }
 
 export async function insert(tx: Transaction, itemToDelete: Record<string, unknown>, logId: string) {

@@ -8,6 +8,13 @@ export function listActive() {
     return supabaseClient.from('waste_columns').select('*').eq('is_active', true).order('id', { ascending: true });
 }
 
+export function listExpired(expiryDate: Date) {
+    return supabaseClient.from('waste_columns')
+        .select('column_name, label')
+        .eq('is_active', false)
+        .lt('deactivated_at', expiryDate.toISOString());
+}
+
 export function getByLabel(columnLabel: string) {
     return supabaseClient.from('waste_columns').select('*').eq('label', columnLabel).single();
 }

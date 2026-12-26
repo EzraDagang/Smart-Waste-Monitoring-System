@@ -1,4 +1,4 @@
-import { db, supabaseClient } from '../config/databaseConnection.js';
+import { db, supabaseClient } from '../../config/databaseConnection.js';
 import { sql } from 'drizzle-orm';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];

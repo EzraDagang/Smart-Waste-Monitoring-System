@@ -6,6 +6,10 @@ import type { UserProvisioningPayload, UserUpdatePayload } from '../models/userM
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 class UserRolesRepository {
+    getRoleById(id: string) {
+        return supabaseClient.from('user_roles').select('role').eq('id', id).single();
+    }
+
     async getByIds(ids: string[], executor: typeof db | Transaction = db) {
         if (!ids.length) return [];
         return executor.select({ id: userRoles.id, email: userRoles.email, role: userRoles.role })

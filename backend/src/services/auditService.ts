@@ -1,7 +1,7 @@
 import * as wasteSubmissionsRepository from '../repositories/wasteSubmissionsRepository.js';
 import * as wasteSubmissionsRecoveryRepository from '../repositories/wasteSubmissionsRecoveryRepository.js';
 import * as auditLogsRepository from '../repositories/auditLogsRepository.js';
-import * as wasteColumnOperations from '../repositories/wasteColumnOperations.js';
+import * as wasteColumnOperations from '../db/operations/wasteColumnOperations.js';
 import * as wasteColumnsRepository from '../repositories/wasteColumnsRepository.js';
 import { db } from "../config/databaseConnection.js";
 import { LogLevels, logService } from "../utils/logger.js";

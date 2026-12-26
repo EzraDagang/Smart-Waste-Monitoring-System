@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { supabaseClient } from '../config/databaseConnection.js';
+import userRolesRepository from '../repositories/userRolesRepository.js';
 import { ApplicationError } from '../utils/applicationError.js';
 import { LogLevels, logService } from '../utils/logger.js';
 
@@ -17,11 +18,7 @@ const allowRoles = (roles: string[], forbiddenMessage = 'Permission error occurr
             throw new ApplicationError('UNAUTHORIZED', 'Invalid or expired token', 401);
         }
 
-        const { data, error: roleError } = await supabaseClient
-            .from('user_roles')
-            .select('role')
-            .eq('id', user.id)
-            .single();
+        const { data, error: roleError } = await userRolesRepository.getRoleById(user.id);
 
         if (roleError || !data || !roles.includes(data.role)) {
             logService('AuthMiddleware', 'allowRoles', LogLevels.ERROR, `Permission denied for user ${user.id}`);
