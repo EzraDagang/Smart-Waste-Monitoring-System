@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useState} from 'react';
+import ActionButton from '../components/ActionButton.tsx';
 import FormInput from '../components/form/FormInput.tsx';
 import FormDropdown from '../components/form/FormDropdown.tsx';
 import FilterDropdown from '../components/filter/FilterDropdown.tsx';
@@ -8,6 +9,7 @@ import FilterOperatorDropdown from '../components/filter/FilterOperatorDropdown.
 import FilterValueInput from '../components/filter/FilterValueInput.tsx';
 import FilterRemoveButton from '../components/filter/FilterRemoveButton.tsx';
 import EditCell from '../components/dataManagement/EditCell.tsx';
+import ExportDataModal from '../components/dataManagement/ExportDataModal.tsx';
 import FormModal from '../components/form/FormModal.tsx';
 import {addData, deleteData, deleteMultipleData, getAllData, updateData, addColumn, deleteColumn} from '../services/dataManagementService.ts';
 import {useNotification} from '../context/NotificationContext';
@@ -33,6 +35,7 @@ const DataManagement = () => {
     const [modalConfig, setModalConfig] = useState<{ isOpen: boolean, action: 'edit' | 'delete' | 'deleteMultiple' | 'deleteColumn', data?: any, message: string } | null>(null);
     const [countdown, setCountdown] = useState(WARNING_COUNTDOWN);
     const [isInsertModalOpen, setIsInsertModalOpen] = useState(false);
+    const [isExportModalOpen, setIsExportModalOpen] = useState(false);
     const [newRowData, setNewRowData] = useState<any>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
     const {data: fieldConfigs = [], isLoading, syncColumnConfig } = useColumnConfig();
@@ -487,6 +490,14 @@ const DataManagement = () => {
 
     return (
         <div className="dashboard-card" style={{ maxWidth: '100%', minWidth: 0 }}>
+            {isExportModalOpen && (
+                <ExportDataModal
+                    columns={getAllFields()}
+                    filters={filters}
+                    collectionPoints={collectionPoints.allPoints}
+                    onClose={() => setIsExportModalOpen(false)}
+                />
+            )}
             {isInsertModalOpen && (
                 <FormModal
                     title="Insert New Row"
@@ -625,8 +636,8 @@ const DataManagement = () => {
                         </div>
 
                         <div style={{ display: 'flex', gap: '1rem', marginTop: '1.5rem' }}>
-                            <button onClick={handleDeleteColumn} className="btn-action btn-reject">Delete</button>
-                            <button onClick={() => setIsDeleteColumnModalOpen(false)} className="btn-action">Cancel</button>
+                            <ActionButton action={handleDeleteColumn} actionType="reject" actionName="Delete column">Delete</ActionButton>
+                            <ActionButton action={() => setIsDeleteColumnModalOpen(false)}>Cancel</ActionButton>
                         </div>
                     </div>
                 </div>
@@ -637,14 +648,15 @@ const DataManagement = () => {
                         <h3>Confirm Action</h3>
                         <p>{modalConfig.message}</p>
                         <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
-                            <button
-                                onClick={handleConfirm}
-                                className="btn-action btn-approve"
+                            <ActionButton
+                                action={handleConfirm}
+                                actionType="approve"
+                                actionName="Confirm action"
                                 disabled={countdown > 0 || isSubmitting}
                             >
                                 {isSubmitting ? 'Processing...' : (countdown > 0 ? `Wait (${countdown}s)` : 'Confirm')}
-                            </button>
-                            <button onClick={handleCancel} className="btn-action" disabled={isSubmitting}>Cancel</button>
+                            </ActionButton>
+                            <ActionButton action={handleCancel} disabled={isSubmitting}>Cancel</ActionButton>
                         </div>
                     </div>
                 </div>
@@ -654,16 +666,19 @@ const DataManagement = () => {
                     <div style={{ marginBottom: '1rem', display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
                         {/* Row & Data Controls Group */}
                         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                            <button onClick={openInsertModal} className="btn-action btn-approve">Insert Row</button>
-                            <button onClick={addFilter} className="btn-action btn-approve">Add Filter</button>
-                            <button
-                                onClick={handleDeleteSelected}
-                                className="btn-action btn-reject"
+                            <ActionButton action={openInsertModal} actionType="approve" actionName="Open insert row form">Insert Row</ActionButton>
+                            <ActionButton action={addFilter} actionType="approve" actionName="Add filter">Add Filter</ActionButton>
+                            <ActionButton action={() => setIsExportModalOpen(true)} actionName="Open Excel export" disabled={isLoading || fieldConfigs.length === 0}>
+                                Export
+                            </ActionButton>
+                            <ActionButton
+                                action={handleDeleteSelected}
+                                actionType="reject"
+                                actionName="Delete selected rows"
                                 disabled={selectedIds.length === 0}
-                                style={{ opacity: selectedIds.length === 0 ? 0.5 : 1 }}
                             >
                                 Delete Selected ({selectedIds.length})
-                            </button>
+                            </ActionButton>
                         </div>
 
                         {/* Prominent Vertical Separator Bar */}
@@ -679,12 +694,12 @@ const DataManagement = () => {
 
                         {/* Column / Schema Management Group */}
                         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                            <button onClick={openAddColumnModal} className="btn-action btn-approve">
+                            <ActionButton action={openAddColumnModal} actionType="approve" actionName="Open add column form">
                                 Add Column
-                            </button>
-                            <button onClick={openDeleteColumnModal} className="btn-action btn-reject">
+                            </ActionButton>
+                            <ActionButton action={openDeleteColumnModal} actionType="reject" actionName="Open delete column form">
                                 Delete Column
-                            </button>
+                            </ActionButton>
                         </div>
                     </div>
                     {filters.map((filter, index) => {
@@ -793,14 +808,13 @@ const DataManagement = () => {
                             Showing {(currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, totalItems)} of {totalItems} entries
                         </div>
                         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                            <button 
-                                onClick={() => setCurrentPage(p => Math.max(1, p - 1))} 
+                            <ActionButton
+                                action={() => setCurrentPage(p => Math.max(1, p - 1))}
+                                actionName="Go to previous page"
                                 disabled={currentPage === 1}
-                                className="btn-action"
-                                style={{ opacity: currentPage === 1 ? 0.5 : 1 }}
                             >
                                 Previous
-                            </button>
+                            </ActionButton>
                             
                             <div style={{ display: 'flex', gap: '0.25rem' }}>
                                 {[...Array(totalPages)].map((_, i) => {
@@ -808,14 +822,14 @@ const DataManagement = () => {
                                     // Only show a limited number of page buttons
                                     if (pageNum === 1 || pageNum === totalPages || (pageNum >= currentPage - 1 && pageNum <= currentPage + 1)) {
                                         return (
-                                            <button
+                                            <ActionButton
                                                 key={pageNum}
-                                                onClick={() => setCurrentPage(pageNum)}
-                                                className={`btn-action ${currentPage === pageNum ? 'btn-approve' : ''}`}
-                                                style={{ minWidth: '2.5rem' }}
+                                                action={() => setCurrentPage(pageNum)}
+                                                actionName={`Go to page ${pageNum}`}
+                                                actionType={currentPage === pageNum ? 'approve' : 'default'}
                                             >
                                                 {pageNum}
-                                            </button>
+                                            </ActionButton>
                                         );
                                     } else if (pageNum === currentPage - 2 || pageNum === currentPage + 2) {
                                         return <span key={pageNum} style={{ padding: '0 0.5rem' }}>...</span>;
@@ -824,14 +838,13 @@ const DataManagement = () => {
                                 })}
                             </div>
 
-                            <button 
-                                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} 
+                            <ActionButton
+                                action={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                                actionName="Go to next page"
                                 disabled={currentPage === totalPages || totalPages === 0}
-                                className="btn-action"
-                                style={{ opacity: (currentPage === totalPages || totalPages === 0) ? 0.5 : 1 }}
                             >
                                 Next
-                            </button>
+                            </ActionButton>
 
                             <select 
                                 value={pageSize} 

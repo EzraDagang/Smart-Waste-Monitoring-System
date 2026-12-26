@@ -28,7 +28,8 @@ class DataManagementService {
             .from('waste_submissions')
             .select('*', { count: 'exact' })
             .eq('status', 'Approved')
-            .order('date', { ascending: false });
+            .order('date', { ascending: false })
+            .order('id', { ascending: false });
 
         query = applyFilters(query, filters, {
             exactFields: ['id', "collection_point_id", "data_resource"]
