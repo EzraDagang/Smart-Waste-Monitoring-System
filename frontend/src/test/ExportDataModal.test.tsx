@@ -33,7 +33,7 @@ it('exports the selected columns and all pages with the same filters', async () 
     );
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Notes' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Download Excel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
     await waitFor(() => expect(saveAs).toHaveBeenCalledTimes(1));
     expect(getAllData).toHaveBeenNthCalledWith(1, 1, 100, filters);
     expect(getAllData).toHaveBeenNthCalledWith(2, 2, 100, filters);

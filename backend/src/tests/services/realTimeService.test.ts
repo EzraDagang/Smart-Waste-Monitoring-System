@@ -6,7 +6,7 @@ import { sseService } from '../../services/realtime/SSEService.js';
 import { logService } from '../../utils/logger.js';
 
 vi.mock('../../config/databaseConnection.js', () => ({ supabaseClient: { channel: vi.fn() } }));
-vi.mock('../../services/SSEService.js', () => ({ sseService: { broadcastToTopic: vi.fn() } }));
+vi.mock('../../services/realtime/SSEService.js', () => ({ sseService: { broadcastToTopic: vi.fn() } }));
 vi.mock('../../utils/logger.js', () => ({
     logService: vi.fn(), LogLevels: { DEBUG: 'DEBUG', INFO: 'INFO', WARN: 'WARN', ERROR: 'ERROR' },
 }));
