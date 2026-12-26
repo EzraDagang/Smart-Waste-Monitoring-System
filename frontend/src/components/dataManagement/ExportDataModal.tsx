@@ -114,9 +114,9 @@ export default function ExportDataModal({ columns, filters, collectionPoints, on
             showSuccess={false}
         >
             <p>Choose columns to include. All records matching the current filters will be exported.</p>
-            <fieldset disabled={Boolean(progress)}>
-                <legend>Columns</legend>
-                <label style={{ display: 'block' }}>
+            <fieldset disabled={Boolean(progress)} style={{ border: 0, margin: 0, padding: 0 }}>
+                <legend style={{ fontWeight: 700 }}>Columns</legend>
+                <label style={{ display: 'block', marginBottom: '0.5rem' }}>
                     <input
                         type="checkbox"
                         checked={selectedColumns.length === columns.length}
@@ -124,24 +124,41 @@ export default function ExportDataModal({ columns, filters, collectionPoints, on
                     />
                     Select all
                 </label>
-                {columns.map(column => (
-                    <label key={column.key} style={{ display: 'block' }}>
-                        <input
-                            type="checkbox"
-                            checked={selectedKeys.has(column.key)}
-                            onChange={event => {
-                                const checked = event.target.checked;
-                                setSelectedKeys(previous => {
-                                    const next = new Set(previous);
-                                    if (checked) next.add(column.key);
-                                    else next.delete(column.key);
-                                    return next;
-                                });
-                            }}
-                        />
-                        {columnLabel(column)}
-                    </label>
-                ))}
+                <div style={{
+                    maxHeight: 'min(16rem, 35dvh)',
+                    overflowY: 'auto',
+                    overscrollBehaviorY: 'contain',
+                    scrollbarGutter: 'stable',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                    columnGap: '1.5rem',
+                    background: 'linear-gradient(var(--border), var(--border)) center / 1px 100% no-repeat',
+                }}>
+                    {columns.map((column, index) => (
+                        <label key={column.key} style={{
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: '0.375rem',
+                            padding: '0.375rem 0',
+                            borderTop: index >= 2 ? '1px solid var(--border)' : undefined,
+                        }}>
+                            <input
+                                type="checkbox"
+                                checked={selectedKeys.has(column.key)}
+                                onChange={event => {
+                                    const checked = event.target.checked;
+                                    setSelectedKeys(previous => {
+                                        const next = new Set(previous);
+                                        if (checked) next.add(column.key);
+                                        else next.delete(column.key);
+                                        return next;
+                                    });
+                                }}
+                            />
+                            {columnLabel(column)}
+                        </label>
+                    ))}
+                </div>
             </fieldset>
             {progress && <p role="status">{progress}</p>}
             {error && <p role="alert">{error}</p>}
