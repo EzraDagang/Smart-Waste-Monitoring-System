@@ -81,7 +81,7 @@ export default function ExportDataModal({ columns, filters, collectionPoints, on
                 for (const row of result.data as Record<string, unknown>[]) {
                     exported++;
                     sheet.addRow(selectedColumns.map(column =>
-                        column.key === 'index' ? exported : excelValue(row[column.key], column, pointNames)
+                        excelValue(row[column.key], column, pointNames)
                     ));
                 }
                 if (exported < total) {
@@ -161,7 +161,7 @@ export default function ExportDataModal({ columns, filters, collectionPoints, on
                 </div>
             </fieldset>
             {progress && <p role="status">{progress}</p>}
-            {error && <p role="alert">{error}</p>}
+            {error && <p role="alert" style={{ color: '#b91c1c' }}>{error}</p>}
         </FormModal>
     );
 }

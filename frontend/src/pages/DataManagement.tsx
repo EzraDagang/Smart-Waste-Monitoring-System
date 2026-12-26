@@ -492,7 +492,7 @@ const DataManagement = () => {
         <div className="dashboard-card" style={{ maxWidth: '100%', minWidth: 0 }}>
             {isExportModalOpen && (
                 <ExportDataModal
-                    columns={getAllFields()}
+                    columns={fieldConfigs}
                     filters={filters}
                     collectionPoints={collectionPoints.allPoints}
                     onClose={() => setIsExportModalOpen(false)}
