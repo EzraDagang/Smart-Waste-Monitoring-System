@@ -13,6 +13,7 @@ import FilterValueInput from '../components/filter/FilterValueInput.tsx';
 import FilterRemoveButton from '../components/filter/FilterRemoveButton.tsx';
 import { useCollectionPoints } from '../hooks/useCollectionPoint.ts';
 import { CollectionPointUtil } from '../utils/collectionPointsUtil.ts';
+import { uploadCsvChunks, type CsvUploadRow } from '../utils/uploadCsvChunks';
 
 const FILTERS_STORAGE_KEY = 'dataSubmission.filters';
 type SubmissionFilter = { field: string; operator: string; value: string };
@@ -28,6 +29,7 @@ export const DataSubmission = () => {
     const { data: config = [] } = useColumnConfig();
     const collectionPoints = useCollectionPoints();
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [uploadProgress, setUploadProgress] = useState<string | null>(null);
     const [isDragging, setIsDragging] = useState(false);
     const [validationErrors, setValidationErrors] = useState<{ row: string; message: string }[]>([]);
     const [formData, setFormData] = useState<Record<string, FormFieldValue>>({});
@@ -159,6 +161,7 @@ export const DataSubmission = () => {
     const handleDrop = (e: React.DragEvent) => {
         e.preventDefault();
         setIsDragging(false);
+        if (uploadProgress !== null) return;
         const files = e.dataTransfer.files;
         if (files.length > 0) {
             setSelectedFile(files[0]);
@@ -180,8 +183,8 @@ export const DataSubmission = () => {
         if (input) input.value = '';
     };
 
-    const validateCSV = (text: string): { data: any[], errors: { row: string, message: string }[] } => {
-        const lines = text.split('\n').map(l => l.trim()).filter(line => line !== '');
+    const validateCSV = (text: string): { data: CsvUploadRow[], errors: { row: string, message: string }[] } => {
+        const lines = text.split('\n').map((value, index) => ({ value: value.trim(), line: index + 1 })).filter(row => row.value !== '');
         const errors: { row: string, message: string }[] = [];
 
         if (lines.length < 2) {
@@ -189,7 +192,7 @@ export const DataSubmission = () => {
             return { data: [], errors };
         }
 
-        const headers = lines[0].split(',').map(h => h.trim());
+        const headers = lines[0].value.split(',').map(h => h.trim());
         const expectedHeaders = [
             'date', 'wet_waste_mix', 'dry_waste_landscape', 'food_waste_compost_open_air',
             'food_waste_anaerobic_digestion', 'green_waste_compost_open_air', 'textile_waste_recycled_reused',
@@ -214,10 +217,10 @@ export const DataSubmission = () => {
             '1st Residential College (Kolej Kediaman Tuanku Abdul Rahman)', '2nd Residential College (Kolej Kediaman Tuanku Bahiyah)', '3rd Residential College (Kolej Kediaman Tuanku Kurshiah)', '4th Residential College (Kolej Kediaman Bestari)', '5th Residential College (Kolej Kediaman Dayasari)', '6th Residential College (Kolej Kediaman Ibnu Sina)', '7th Residential College (Kolej Kediaman Za\'ba)', '8th Residential College (Kolej Kediaman Kinabalu)', '9th Residential College (Kolej Kediaman Tun Syed Zahiruddin)', '10th Residential College (Kolej Kediaman Tun Ahmad Zaidi)', '11th Residential College (Kolej Kediaman Ungku Aziz)', '12th Residential College (Kolej Kediaman Raja Dr. Nazrin Shah)', '13th Residential College (KK13)', 'Faculty of Computer Science and Information Technology (FCSIT/FSKTM)', 'Faculty of Engineering', 'Faculty of Science', 'Faculty of Medicine', 'Faculty of Dentistry', 'Faculty of Pharmacy', 'Faculty of Law', 'Faculty of Business and Economics', 'Faculty of Built Environment', 'Faculty of Arts and Social Sciences', 'Faculty of Languages and Linguistics', 'Faculty of Education', 'Academy of Islamic Studies', 'Academy of Malay Studies', 'Centre for Foundation Studies (PASUM)', 'Sports and Exercise Sciences Centre', 'Cultural Centre (Pusat Kebudayaan)', 'Universiti Malaya Centre for Continuing Education (UMCCeD)', 'Chancellery (Pansor)', 'Universiti Malaya Medical Centre (UMMC/PPUM)', 'Main Library (Universiti Malaya Library)', 'Institute for Advanced Studies (IAS)', 'Asia-Europe Institute (AEI)', 'International Institute of Public Policy and Management (INPUMA)', 'Perdanasiswa Complex (Student Affairs Department/HEP)', 'Dewan Tunku Canselor (DTC)', 'UM Arena Complex / Varsity Stadium'
         ];
 
-        const payload: any[] = [];
+        const payload: CsvUploadRow[] = [];
         for (let i = 1; i < lines.length; i++) {
-            const values = lines[i].split(',').map(v => v.trim());
-            const rowLabel = `Row ${i + 1}`;
+            const values = lines[i].value.split(',').map(v => v.trim());
+            const rowLabel = `Row ${lines[i].line}`;
             if (values.length !== expectedHeaders.length) {
                 errors.push({ row: rowLabel, message: `Column count mismatch (expected ${expectedHeaders.length}, found ${values.length}).` });
                 continue;
@@ -260,18 +263,17 @@ export const DataSubmission = () => {
                     else row[header] = val;
                 }
             });
-            if (!rowHasError) payload.push(row);
+            if (!rowHasError) payload.push({ line: lines[i].line, data: row });
         }
         return { data: payload, errors };
     };
 
-    const handleUpload = () => {
-        if (!selectedFile) return;
+    const handleUpload = async () => {
+        if (!selectedFile || uploadProgress !== null) return;
         setValidationErrors([]);
-
-        const reader = new FileReader();
-        reader.onload = async (e) => {
-            const text = e.target?.result as string;
+        setUploadProgress('Checking CSV…');
+        try {
+            const text = await selectedFile.text();
             const { data, errors } = validateCSV(text);
 
             if (errors.length > 0) {
@@ -279,20 +281,18 @@ export const DataSubmission = () => {
                 return;
             }
 
-            try {
-                const batchId = `BATCH-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
-
-                for (const row of data) {
-                    await submitData({ ...row, data_resource: "Batch Upload", batch_id: batchId }, user?.email || 'Unknown');
-                }
-                showToast(`Successfully uploaded batch with ${data.length} records!`);
-                handleRemoveFile();
-                setActiveTab('history');
-            } catch (err: any) {
-                setValidationErrors([{ row: 'Server', message: err.message }]);
-            }
-        };
-        reader.readAsText(selectedFile);
+            const batchId = `BATCH-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+            const reportProgress = (count: number) => setUploadProgress(`${count} of ${data.length} rows confirmed`);
+            reportProgress(0);
+            await uploadCsvChunks(data, batchId, records => submitData(records, user?.email || 'Unknown'), reportProgress);
+            showToast(`Successfully uploaded batch with ${data.length} records!`);
+            handleRemoveFile();
+            setActiveTab('history');
+        } catch (error) {
+            setValidationErrors([{ row: 'Upload', message: error instanceof Error ? error.message : String(error) }]);
+        } finally {
+            setUploadProgress(null);
+        }
     };
 
     const tabStyle = (tab: 'submit' | 'upload' | 'history') => ({
@@ -456,6 +456,7 @@ export const DataSubmission = () => {
                             type="file"
                             id="file-upload"
                             accept=".csv"
+                            disabled={uploadProgress !== null}
                             style={{ display: 'none' }}
                             onChange={handleFileSelect}
                         />
@@ -480,6 +481,7 @@ export const DataSubmission = () => {
                                 <button
                                     className="btn-action"
                                     onClick={handleUpload}
+                                    disabled={uploadProgress !== null}
                                 >
                                     Upload {selectedFile.name}
                                 </button>
@@ -487,6 +489,7 @@ export const DataSubmission = () => {
                                     className="btn-action"
                                     style={{ backgroundColor: '#fee2e2', color: '#991b1b', border: '1px solid #fee2e2' }}
                                     onClick={handleRemoveFile}
+                                    disabled={uploadProgress !== null}
                                 >
                                     Remove
                                 </button>
@@ -497,6 +500,7 @@ export const DataSubmission = () => {
                         This package contains the CSV template and a description file for accepted disposal methods and collection areas.
                     </p>
 
+                    {uploadProgress && <p role="status">{uploadProgress}</p>}
                     {validationErrors.length > 0 && (
                         <div style={{
                             marginTop: '2rem',
@@ -509,7 +513,7 @@ export const DataSubmission = () => {
                             margin: '2rem auto 0 auto'
                         }}>
                             <h4 style={{ color: '#991b1b', margin: '0 0 1rem 0', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                Validation Errors ({validationErrors.length})
+                                Upload issues ({validationErrors.length})
                             </h4>
                             <div style={{
                                 maxHeight: '300px',
@@ -534,9 +538,6 @@ export const DataSubmission = () => {
                                     </tbody>
                                 </table>
                             </div>
-                            <p style={{ marginTop: '1rem', fontSize: '0.8rem', fontStyle: 'italic', color: '#991b1b' }}>
-                                Please correct these issues in your CSV and try uploading again.
-                            </p>
                         </div>
                     )}
                 </div>
