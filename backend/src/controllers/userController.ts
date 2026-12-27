@@ -1,6 +1,8 @@
 import type { Request, Response, NextFunction } from 'express';
 import * as userService from '../services/userService.js';
-import type { UserProvisioningPayload } from '../models/userModel.js';
+import { USER_ROLES, type UserProvisioningPayload } from '../models/userModel.js';
+
+const invalidRoleMessage = `Role must be one of: ${USER_ROLES.join(', ')}`;
 
 export const provisionAccount = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -8,6 +10,11 @@ export const provisionAccount = async (req: Request, res: Response, next: NextFu
 
         if (!email || !password || !role) {
             res.status(400).json({ error: 'Email, password, and role are required' });
+            return;
+        }
+
+        if (!USER_ROLES.includes(role)) {
+            res.status(400).json({ error: invalidRoleMessage });
             return;
         }
 
@@ -38,6 +45,11 @@ export const updateAccount = async (req: Request, res: Response, next: NextFunct
 
         if (!id) {
             res.status(400).json({ error: 'User ID is required' });
+            return;
+        }
+
+        if (payload.role !== undefined && !USER_ROLES.includes(payload.role)) {
+            res.status(400).json({ error: invalidRoleMessage });
             return;
         }
 

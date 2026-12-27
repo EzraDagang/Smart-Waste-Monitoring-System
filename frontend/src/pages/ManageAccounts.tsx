@@ -2,7 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import * as userApiService from '../services/userService';
 import * as configService from '../services/configService';
 import { useNotification } from '../context/NotificationContext';
-import { AVAILABLE_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS } from '../constants/permissions.ts';
+import { AVAILABLE_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS, ROLES } from '../constants/permissions.ts';
+
+const DEFAULT_ROLES_DATA = ROLES.map(role => ({ ...role, permissions: [...DEFAULT_ROLE_PERMISSIONS[role.value]] }));
 
 export const ManageAccounts: React.FC = () => {
     const { showToast, showModal } = useNotification();
@@ -14,11 +16,7 @@ export const ManageAccounts: React.FC = () => {
 
     // Data State
     const [accounts, setAccounts] = useState<any[]>([]);
-    const [rolesData, setRolesData] = useState<any[]>([
-        { name: 'Super Admin', value: 'super_admin', permissions: [...DEFAULT_ROLE_PERMISSIONS.super_admin] },
-        { name: 'Admin', value: 'admin', permissions: [...DEFAULT_ROLE_PERMISSIONS.admin] },
-        { name: 'PTJ', value: 'ptj', permissions: [...DEFAULT_ROLE_PERMISSIONS.ptj] }
-    ]);
+    const [rolesData, setRolesData] = useState<any[]>(DEFAULT_ROLES_DATA);
 
     // State for Permissions (Roles Tab)
     const [selectedRoleForPerms, setSelectedRoleForPerms] = useState<string | null>(null);
@@ -38,7 +36,9 @@ export const ManageAccounts: React.FC = () => {
         try {
             const data = await configService.getConfig('role_permissions');
             if (data && Array.isArray(data)) {
-                setRolesData(data);
+                // Keep the saved config, adding any role it does not have yet.
+                const missing = DEFAULT_ROLES_DATA.filter(role => !data.some(saved => saved.value === role.value));
+                setRolesData([...data, ...missing]);
             }
         } catch (error) {
             console.error('Failed to fetch permissions, using defaults');
@@ -352,9 +352,7 @@ export const ManageAccounts: React.FC = () => {
                                     onChange={(e) => setSelectedAccount({ ...selectedAccount, role: e.target.value })}
                                     style={{ appearance: 'auto' }}
                                 >
-                                    <option value="ptj">PTJ</option>
-                                    <option value="admin">Admin</option>
-                                    <option value="super_admin">Super Admin</option>
+                                    {ROLES.map(role => <option key={role.value} value={role.value}>{role.name}</option>)}
                                 </select>
                             </div>
                             <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -425,9 +423,7 @@ export const ManageAccounts: React.FC = () => {
                                         onChange={(e) => setNewAccount({ ...newAccount, role: e.target.value })}
                                         style={{ appearance: 'auto' }}
                                     >
-                                        <option value="ptj">PTJ</option>
-                                        <option value="admin">Admin</option>
-                                        <option value="super_admin">Super Admin</option>
+                                        {ROLES.map(role => <option key={role.value} value={role.value}>{role.name}</option>)}
                                     </select>
                                 </div>
                                 <button type="submit" disabled={isLoading} className="btn-action btn-approve" style={{ marginTop: '1rem', width: '100%', border: 'none', padding: '12px' }}>

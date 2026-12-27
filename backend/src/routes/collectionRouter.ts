@@ -20,6 +20,6 @@ router.get('/:id/deactivation-kpi-targets', isAdmin, controller.getDeactivationK
 router.patch('/:id/deactivate', isAdmin, controller.deactivate);
 router.delete('/:id', isAdmin, controller.remove);
 router.patch('/:id/level',isPTJ, controller.updateLevel);
-router.patch('/:id/collected', controller.markCollected);
+router.patch('/:id/collected', isTruckDriver, controller.markCollected);
 
 export default router;

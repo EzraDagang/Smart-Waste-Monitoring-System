@@ -50,7 +50,7 @@ export const AuthProvider= ({children} : AuthProviderProps) => {
             try {
                 const allPermissions = await apiFetch('/config/role_permissions');
                 const roleConfig = allPermissions.find((r: any) => r.value === roleValue);
-                return roleConfig ? roleConfig.permissions : [];
+                return roleConfig ? roleConfig.permissions : DEFAULT_ROLE_PERMISSIONS[roleValue] || [];
             } catch (error) {
                 console.error('Error fetching dynamic permissions:', error);
             }
