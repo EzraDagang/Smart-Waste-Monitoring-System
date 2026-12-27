@@ -10,9 +10,13 @@ function sampleValue(field: SubmissionCsvField, choices: readonly string[]): str
     }
 }
 
-function encodeCell(value: string): string {
+export function spreadsheetText(value: string): string {
     // Configured labels and point names are spreadsheet text, even if they start like formulas.
-    const text = /^[\t\r\n]|^\s*[=+@-]/.test(value) ? "'" + value : value;
+    return /^[\t\r\n]|^\s*[=+@-]/.test(value) ? "'" + value : value;
+}
+
+function encodeCell(value: string): string {
+    const text = spreadsheetText(value);
     return /[",\r\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
 }
 
