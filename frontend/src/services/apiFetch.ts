@@ -1,6 +1,7 @@
 import { supabase } from '../config/supabaseClient';
 
-export const API_BASE_URL = 'http://localhost:5000/api';
+export const API_BASE_URL: string =
+    import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5000/api' : '/api');
 
 export class ApiError extends Error {
     public readonly success = false;

@@ -2,6 +2,7 @@ import React, {createContext, useContext, useEffect, useState} from 'react';
 import type {User} from '@supabase/supabase-js';
 import {supabase} from '../config/supabaseClient'; // Ensure your path is correct
 import { DEFAULT_ROLE_PERMISSIONS } from '../constants/permissions.ts';
+import { apiFetch } from '../services/apiFetch';
 import { getRoleById } from '../repositories/userRolesRepository';
 
 // Define the shape of our global state
@@ -47,12 +48,9 @@ export const AuthProvider= ({children} : AuthProviderProps) => {
         // 2. Helper function to fetch permissions for a role
         const fetchPermissions = async (roleValue: string) => {
             try {
-                const response = await fetch('http://localhost:5000/api/config/role_permissions');
-                if (response.ok) {
-                    const allPermissions = await response.json();
-                    const roleConfig = allPermissions.find((r: any) => r.value === roleValue);
-                    return roleConfig ? roleConfig.permissions : [];
-                }
+                const allPermissions = await apiFetch('/config/role_permissions');
+                const roleConfig = allPermissions.find((r: any) => r.value === roleValue);
+                return roleConfig ? roleConfig.permissions : [];
             } catch (error) {
                 console.error('Error fetching dynamic permissions:', error);
             }

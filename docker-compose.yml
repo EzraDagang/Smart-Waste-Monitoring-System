@@ -2,26 +2,32 @@ services:
   frontend:
     build:
       context: ./frontend
-      secrets:
-        - frontend_env
+      args:
+        VITE_API_URL: ${VITE_API_URL}
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY}
     ports:
       - "127.0.0.1:5173:80"
     depends_on:
       - backend
+    restart: unless-stopped
 
   backend:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    env_file:
-      - ./backend/.env
     environment:
       PORT: "5000"
-    # The backend's existing AI URL uses 127.0.0.1:8000.
+      NODE_ENV: production
+      SUPABASE_URL: ${SUPABASE_URL}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
+      DATABASE_URL: ${DATABASE_URL}
+    # Keeps 127.0.0.1:8000 working between backend and ai-service
     network_mode: service:ai-service
     depends_on:
       ai-service:
         condition: service_healthy
+    restart: unless-stopped
 
   ai-service:
     build: ./ai-service
@@ -33,7 +39,4 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
-
-secrets:
-  frontend_env:
-    file: ./frontend/.env
+    restart: unless-stopped
