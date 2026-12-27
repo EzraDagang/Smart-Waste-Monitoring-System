@@ -1,7 +1,11 @@
 export interface UserProvisioningPayload {
     email: string;
     role: 'super_admin' | 'admin' | 'ptj';
-    password?: string;
+}
+
+export interface ProvisionedAccount {
+    user: UserResponse;
+    temporaryPassword: string;
 }
 
 export interface UserResponse {

@@ -9,15 +9,10 @@ export const getPtjCount = async (): Promise<{ count: number }> => {
     return apiFetch('/users/ptj-count');
 };
 
-export const provisionAccount = async (payload: { email: string; role: string; password?: string }) => {
-    const finalPayload = {
-        ...payload,
-        password: payload.password || 'TemporaryPassword123!'
-    };
-
+export const provisionAccount = async (payload: { email: string; role: string }) => {
     return refreshDashboardAfter(apiFetch('/users/provision', {
         method: 'POST',
-        body: JSON.stringify(finalPayload),
+        body: JSON.stringify(payload),
     }), 'accounts');
 };
 

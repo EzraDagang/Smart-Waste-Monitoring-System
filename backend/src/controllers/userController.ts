@@ -4,18 +4,19 @@ import type { UserProvisioningPayload } from '../models/userModel.js';
 
 export const provisionAccount = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const { email, password, role }: UserProvisioningPayload = req.body;
+        const { email, role }: UserProvisioningPayload = req.body;
 
-        if (!email || !password || !role) {
-            res.status(400).json({ error: 'Email, password, and role are required' });
+        if (!email || !role) {
+            res.status(400).json({ error: 'Email and role are required' });
             return;
         }
 
-        const newUser = await userService.provisionUser({ email, password, role } as any);
+        const { user, temporaryPassword } = await userService.provisionUser({ email, role });
 
-        res.status(201).json({
+        res.set('Cache-Control', 'no-store').status(201).json({
             message: 'User provisioned successfully',
-            user: newUser
+            user,
+            temporaryPassword
         });
     } catch (error: any) {
         next(error);

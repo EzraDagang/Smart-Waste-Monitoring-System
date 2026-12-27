@@ -1,16 +1,26 @@
+import { randomInt } from 'node:crypto';
 import { sql, eq } from 'drizzle-orm';
 import { userRoles } from '../db/schema.js';
 import { ApplicationError } from '../utils/applicationError.js';
 import { db, supabaseClient } from '../config/databaseConnection.js';
-import type { UserProvisioningPayload, UserResponse, UserUpdatePayload } from '../models/userModel.js';
+import type { ProvisionedAccount, UserProvisioningPayload, UserResponse, UserUpdatePayload } from '../models/userModel.js';
 import { LogLevels, logService } from "../utils/logger.js";
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
     logService("UserService", method, level, message, data)
 };
 
-export const provisionUser = async (payload: Required<UserProvisioningPayload>): Promise<UserResponse> => {
-    const { email, password, role } = payload;
+const generateTemporaryPassword = (): string => {
+    const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()_+';
+    let password: string;
+    do {
+        password = Array.from({ length: 16 }, () => alphabet[randomInt(alphabet.length)]).join('');
+    } while (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[^a-zA-Z0-9]/.test(password));
+    return password;
+};
+
+export const provisionUser = async ({ email, role }: UserProvisioningPayload): Promise<ProvisionedAccount> => {
+    const password = generateTemporaryPassword();
 
     // 1. Create the user in Supabase Auth via the Admin API
     const { data: authData, error: authError } = await supabaseClient.auth.admin.createUser({
@@ -44,9 +54,8 @@ export const provisionUser = async (payload: Required<UserProvisioningPayload>):
     log("provisionUser", LogLevels.INFO, "User provisioned successfully", { id: newUserId, email, role });
 
     return {
-        id: newUserId,
-        email,
-        role
+        user: { id: newUserId, email, role },
+        temporaryPassword: password
     };
 };
 

@@ -118,15 +118,6 @@ export const ManageAccounts: React.FC = () => {
         setCopySuccess(false);
     };
 
-    const generateRandomPassword = () => {
-        const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()_+";
-        let retVal = "";
-        for (let i = 0; i < 12; ++i) {
-            retVal += charset.charAt(Math.floor(Math.random() * charset.length));
-        }
-        return retVal;
-    };
-
     const openManageAccount = (account: any) => {
         setErrorMessage(null);
         setSelectedAccount({ ...account });
@@ -138,11 +129,9 @@ export const ManageAccounts: React.FC = () => {
         setIsLoading(true);
         setErrorMessage(null);
         
-        const password = generateRandomPassword();
-        
         try {
-            await userApiService.provisionAccount({ ...newAccount, password });
-            setGeneratedPassword(password);
+            const { temporaryPassword } = await userApiService.provisionAccount(newAccount);
+            setGeneratedPassword(temporaryPassword);
         } catch (error: any) {
             setErrorMessage(error.message);
         } finally {
