@@ -1,5 +1,6 @@
 export const PERMISSIONS = {
     DASHBOARD: 'Dashboard',
+    AI_ASSISTANT: 'AI Assistant',
     DATA_SUBMISSION: 'Data Submission',
     SUBMISSION_REVIEW: 'Submission Review',
     DATA_MANAGEMENT: 'Data Management',
@@ -8,15 +9,12 @@ export const PERMISSIONS = {
     ACCOUNTS_AND_ROLES: 'Accounts & Roles',
     KPI_MONITORING: 'KPI Monitoring',
     REPORTS: 'Reports',
-    COLLECTION: 'Collection',
     COLLECTION_POINT_MANAGEMENT: 'Collection Point Management',
     COLLECTION_POINT_PICKUP: 'Collection Point Pickup',
     UPDATE_COLLECTION_POINT: 'Update Collection Point',
 } as const;
 
-export const AVAILABLE_PERMISSIONS = Object.values(PERMISSIONS);
-
-// The assistant is part of dashboard analytics. The API also requires a staff role.
+// The assistant API requires a staff role in addition to its page permission.
 export const isAssistantStaff = (role: string | null) => role === 'admin' || role === 'super_admin';
 
 export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {

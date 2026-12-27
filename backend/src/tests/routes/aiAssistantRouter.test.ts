@@ -8,6 +8,9 @@ import type { AssistantResponse } from '../../types/aiAssistant.js';
 import * as historyStore from '../../services/conversationStore.js';
 import { ApplicationError } from '../../utils/applicationError.js';
 
+import configService from '../../services/configService.js';
+
+vi.mock('../../services/configService.js', () => ({ default: { getConfig: vi.fn() } }));
 vi.mock('../../services/conversationStore.js', () => ({
     loadContext: vi.fn(), appendTurn: vi.fn(), loadRerun: vi.fn(), listConversations: vi.fn(), conversationHistory: vi.fn(),
 }));
@@ -58,6 +61,9 @@ afterAll(async () => {
 beforeEach(() => {
     user++;
     vi.resetAllMocks();
+    vi.mocked(configService.getConfig).mockResolvedValue(['admin', 'super_admin'].map(value => ({
+        value, permissions: ['AI Assistant'],
+    })));
     vi.mocked(historyStore.appendTurn).mockResolvedValue({ conversationId, messageId, turn: 1, rerunOf: null });
     vi.mocked(historyStore.loadContext).mockResolvedValue({ id: conversationId, turnCount: 1, context: null });
     log.mockClear();
@@ -100,6 +106,12 @@ describe('assistant HTTP boundary', () => {
             expect(gemini).not.toHaveBeenCalled();
             expect(database).not.toHaveBeenCalled();
         });
+
+    it('denies staff with only Dashboard access', async () => {
+        vi.mocked(configService.getConfig).mockResolvedValue([{ value: 'admin', permissions: ['Dashboard'] }]);
+        expect((await post()).status).toBe(403);
+        expect(gemini).not.toHaveBeenCalled();
+    });
 
     it('rejects malformed, empty, oversized and untrusted inputs before interpretation', async () => {
         for (const body of ['{"private":', 'null', [], {}, { question: 42 }, { question: ' ' }, { question: 'a'.repeat(2001) },

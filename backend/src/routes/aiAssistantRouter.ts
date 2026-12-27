@@ -1,6 +1,7 @@
 import express, { type ErrorRequestHandler } from 'express';
 import { conversations, history, queryAssistant, rerun } from '../controllers/aiAssistantController.js';
 import { isStaff } from '../middleware/authMiddleware.js';
+import configService from '../services/configService.js';
 import type { AssistantError } from '../types/aiAssistant.js';
 import { ApplicationError } from '../utils/applicationError.js';
 
@@ -11,7 +12,17 @@ router.use((req, res, next) => {
         return next(new ApplicationError('UNAUTHORIZED', 'Sign in to use the assistant.', 401));
     }
     next();
-}, isStaff);
+}, isStaff, async (req, _res, next) => {
+    try {
+        const roles = await configService.getConfig('role_permissions');
+        const allowed = Array.isArray(roles) && roles.some(role =>
+            role?.value === req.userRole && Array.isArray(role.permissions) && role.permissions.includes('AI Assistant'));
+        if (!allowed) throw new ApplicationError('PERMISSION_ERROR', 'AI Assistant access is required.', 403);
+        next();
+    } catch (error) {
+        next(error);
+    }
+});
 
 router.post('/query', express.json({ limit: '16kb', inflate: false }), queryAssistant);
 router.get('/conversations', conversations);
@@ -25,7 +36,7 @@ function publicError(error: unknown): ApplicationError {
         switch (error.errorType) {
             case 'UNAUTHORIZED': return new ApplicationError('UNAUTHORIZED', 'Sign in to use the assistant.', 401);
             case 'PERMISSION_ERROR':
-            case 'FORBIDDEN': return new ApplicationError(error.errorType, 'Administrator access is required.', 403);
+            case 'FORBIDDEN': return new ApplicationError(error.errorType, 'AI Assistant access is required.', 403);
             case 'INVALID_QUESTION':
             case 'INVALID_HISTORY_REQUEST':
             case 'HISTORY_NOT_FOUND':

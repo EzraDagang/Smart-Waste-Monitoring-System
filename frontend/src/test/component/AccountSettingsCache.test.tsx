@@ -44,6 +44,11 @@ it('displays UMZWC role labels for existing saved roles while using the original
     fireEvent.click(within(row).getByRole('button'));
     expect(screen.getByRole('heading', { name: 'UMZWC Admin Permissions' })).toBeTruthy();
     expect((within(screen.getByText('Dashboard').closest('li')!).getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole('checkbox', { name: 'AI Assistant' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Data Submission' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Submission Review' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Collection Points' })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: 'Collection' })).toBeNull();
 });
 
 it('restores account filters and tab, reuses reads, and refreshes the list after account changes', async () => {

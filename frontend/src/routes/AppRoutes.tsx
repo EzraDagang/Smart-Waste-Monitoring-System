@@ -22,18 +22,19 @@ import KpiMonitoring from '../pages/KpiMonitoring';
 import CollectionPoint from '../pages/CollectionPoint';
 import CollectionPointPickup from '../pages/CollectionPointPickup';
 import UpdateCollectionLevel from '../pages/UpdateCollectionLevel';
+import { getNavigationItems } from '../constants/navigation';
 import { isAssistantStaff, PERMISSIONS } from '../constants/permissions';
 
 const AiAssistant = lazy(() => import('../pages/AiAssistant'));
 
 const AppRoutes = () => {
-    const { user, role, isLoading, requiresPasswordChange } = useAuth();
+    const { user, role, permissions, isLoading, requiresPasswordChange } = useAuth();
     const location = useLocation();
 
     const getTitle = () => {
         switch (location.pathname) {
             case '/':
-                return role === 'ptj' ? 'Data Submission' : 'Dashboard';
+                return 'Dashboard';
             case '/submit':
                 return 'Data Submission';
             case '/approve':
@@ -93,9 +94,15 @@ const AppRoutes = () => {
             {/* Authenticated Layout Wrapper */}
             <Route element={<MainLayout headerTitle={getTitle()} />}>
 
-                {/* DASHBOARD ACCESS */}
-                <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.DASHBOARD} />}>
-                    {role !== 'ptj' && <Route path="/" element={<Dashboard key={user?.id} />} />}
+                {user && role && !permissions.includes(PERMISSIONS.DASHBOARD) ? (
+                    <Route path="/" element={<Navigate to={getNavigationItems(role, permissions)[0]?.path ?? '/unauthorized'} replace />} />
+                ) : (
+                    <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.DASHBOARD} />}>
+                        <Route path="/" element={<Dashboard key={user?.id} />} />
+                    </Route>
+                )}
+
+                <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.AI_ASSISTANT} />}>
                     <Route path="/assistant" element={isAssistantStaff(role)
                         ? <Suspense fallback={<p role="status">Loading assistant…</p>}><AiAssistant key={user?.id} /></Suspense>
                         : <Navigate to="/unauthorized" replace />} />
@@ -106,8 +113,6 @@ const AppRoutes = () => {
                     <Route path="/submit" element={<DataSubmission />} />
                     <Route path="/view/:id" element={<SubmissionView />} />
                     <Route path="/view/batch/:batchId" element={<SubmissionView />} />
-                    {/* If PTJ lands on root, send to submit */}
-                    {role === 'ptj' && <Route path="/" element={<Navigate to="/submit" replace />} />}
                 </Route>
 
                 {/* SUBMISSION REVIEW ACCESS */}

@@ -6,7 +6,8 @@ import { ApiError } from '../services/apiFetch';
 import * as userApiService from '../services/userService';
 import * as configService from '../services/configService';
 import { useNotification } from '../context/NotificationContext';
-import { AVAILABLE_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS } from '../constants/permissions.ts';
+import { getRolePages } from '../constants/navigation';
+import { DEFAULT_ROLE_PERMISSIONS } from '../constants/permissions.ts';
 import FilterDropdown from '../components/filter/FilterDropdown';
 import FilterValueInput from '../components/filter/FilterValueInput';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
@@ -253,6 +254,8 @@ export const ManageAccounts: React.FC = () => {
         fontSize: '1rem',
         transition: 'all 0.2s ease'
     });
+
+    const permissionRole = rolesData.find(role => role.value === selectedRoleForPerms);
 
     return (
         <div className="dashboard-card" style={{ position: 'relative' }}>
@@ -532,21 +535,22 @@ export const ManageAccounts: React.FC = () => {
                         </div>
                         <div style={{ flex: 1, overflowY: 'auto' }}>
                             <p style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '1rem' }}>
-                                Select the pages and features this role can access:
+                                Select the pages this role can open.
                             </p>
                             <ul style={{ listStyle: 'none', padding: 0 }}>
-                                {AVAILABLE_PERMISSIONS.map(perm => {
-                                    const role = rolesData.find(r => r.value === selectedRoleForPerms);
-                                    const isChecked = role?.permissions.includes(perm);
+                                {getRolePages(selectedRoleForPerms).map(({ permission, name }) => {
                                     return (
-                                        <li key={perm} style={{ padding: '0.75rem', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '0.75rem', color: 'var(--text)' }}>
-                                            <input 
+                                        <li key={permission} style={{ padding: '0.75rem', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '0.75rem', color: 'var(--text)' }}>
+                                            <input
+                                                id={`page-permission-${permission.replaceAll(' ', '-')}`}
                                                 type="checkbox" 
-                                                checked={isChecked}
-                                                onChange={() => role && togglePermission(role.value, perm)}
+                                                checked={permissionRole?.permissions.includes(permission) ?? false}
+                                                onChange={() => permissionRole && togglePermission(permissionRole.value, permission)}
                                                 style={{ width: '18px', height: '18px', cursor: 'pointer' }}
                                             />
-                                            <span style={{ fontSize: '0.95rem' }}>{perm}</span>
+                                            <label htmlFor={`page-permission-${permission.replaceAll(' ', '-')}`} style={{ fontSize: '0.95rem' }}>
+                                                {name}
+                                            </label>
                                         </li>
                                     );
                                 })}
