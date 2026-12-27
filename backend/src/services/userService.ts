@@ -1,4 +1,7 @@
-import { supabaseClient } from '../config/databaseConnection.js';
+import { sql, eq } from 'drizzle-orm';
+import { userRoles } from '../db/schema.js';
+import { ApplicationError } from '../utils/applicationError.js';
+import { db, supabaseClient } from '../config/databaseConnection.js';
 import type { UserProvisioningPayload, UserResponse, UserUpdatePayload } from '../models/userModel.js';
 import { LogLevels, logService } from "../utils/logger.js";
 
@@ -74,7 +77,7 @@ export const getPtjCount = async (): Promise<number> => {
     return count;
 };
 
-export const updateUser = async (id: string | string[], payload: UserUpdatePayload): Promise<UserResponse> => {
+const applyUserUpdate = async (id: string | string[], payload: UserUpdatePayload): Promise<UserResponse> => {
     const { email, role } = payload;
 
     // 1. Update Auth if email is provided
@@ -112,7 +115,7 @@ export const updateUser = async (id: string | string[], payload: UserUpdatePaylo
     };
 };
 
-export const deleteUser = async (id: string | string[]): Promise<void> => {
+const removeUser = async (id: string | string[]): Promise<void> => {
     // 1. Delete from Auth (this usually triggers cascaded delete if RLS/Triggers are set,
     // but in Supabase it's safer to delete both manually or rely on Auth delete)
     const { error: authError } = await supabaseClient.auth.admin.deleteUser(<string>id);
@@ -134,3 +137,35 @@ export const deleteUser = async (id: string | string[]): Promise<void> => {
 
     log("deleteUser", LogLevels.INFO, "User deleted successfully", { id });
 };
+
+const superAdminMessages = {
+    reassign: 'There must be at least 1 UMZWC Super Admin role in the system. Assign another account as UMZWC Super Admin before reassigning this account role.',
+    delete: 'The system must have at least one UMZWC Super Admin. Assign the UMZWC Super Admin role to another account before deleting this account.',
+};
+
+async function protectLastSuperAdmin<T>(
+    id: string | string[],
+    operation: keyof typeof superAdminMessages,
+    mutate: () => Promise<T>,
+): Promise<T> {
+    return db.transaction(async tx => {
+        // Serialize removals across API instances until the Supabase write completes.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('user_roles.last_super_admin'))`);
+        const admins = await tx.select({ isTarget: sql<boolean>`${userRoles.id} = ${String(id)}::uuid` }).from(userRoles)
+            .where(eq(userRoles.role, 'super_admin')).limit(2);
+        if (admins.length === 1 && admins[0]?.isTarget) {
+            throw new ApplicationError('LAST_SUPER_ADMIN', superAdminMessages[operation], 409);
+        }
+        return await mutate();
+    });
+}
+
+export const updateUser = (id: string | string[], payload: UserUpdatePayload) => {
+    const update = () => applyUserUpdate(id, payload);
+    return payload.role && payload.role !== 'super_admin'
+        ? protectLastSuperAdmin(id, 'reassign', update)
+        : update();
+};
+
+export const deleteUser = (id: string | string[]) =>
+    protectLastSuperAdmin(id, 'delete', () => removeUser(id));

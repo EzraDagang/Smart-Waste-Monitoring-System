@@ -3,20 +3,20 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ManageAccounts } from '../../pages/ManageAccounts';
-import { apiFetch } from '../../services/apiFetch';
+import { NotificationProvider } from '../../context/NotificationContext';
+import { ApiError, apiFetch } from '../../services/apiFetch';
 import { deleteAccount } from '../../services/userService';
 import { queryClient } from '../../utils/queryClient';
 
 const auth = vi.hoisted(() => ({ user: { id: 'first' }, role: 'super_admin' }));
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => auth }));
-vi.mock('../../context/NotificationContext', () => ({ useNotification: () => ({}) }));
 vi.mock('../../config/supabaseClient', () => ({ supabase: {} }));
 vi.mock('../../services/apiFetch', async original => ({
     ...await original<typeof import('../../services/apiFetch')>(), apiFetch: vi.fn(),
 }));
 
 function mount() {
-    return render(<QueryClientProvider client={queryClient}><ManageAccounts /></QueryClientProvider>);
+    return render(<QueryClientProvider client={queryClient}><NotificationProvider><ManageAccounts /></NotificationProvider></QueryClientProvider>);
 }
 
 afterEach(() => {
@@ -81,4 +81,29 @@ it('restores account filters and tab, reuses reads, and refreshes the list after
     expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('');
     expect(screen.getByRole('combobox').textContent).toContain('All roles');
     expect(fetch.mock.calls.filter(([path]) => path === '/users/')).toHaveLength(3);
+});
+
+it.each([
+    ['Update Role', 'There must be at least 1 UMZWC Super Admin role in the system. Assign another account as UMZWC Super Admin before reassigning this account role.'],
+    ['Delete Account', 'The system must have at least one UMZWC Super Admin. Assign the UMZWC Super Admin role to another account before deleting this account.'],
+])('shows the server warning in a popup for %s', async (action, message) => {
+    vi.mocked(apiFetch).mockImplementation(async (path, options) => {
+        if (options?.method) throw new ApiError('LAST_SUPER_ADMIN', 409, message);
+        return path === '/users/' ? [{ id: '1', email: 'only@example.com', role: 'super_admin' }] : [];
+    });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage Account' }));
+    if (action === 'Update Role') {
+        const option = screen.getByRole('option', { name: 'UMZWC Admin' });
+        fireEvent.change(option.closest('select')!, { target: { value: 'admin' } });
+    }
+    fireEvent.click(screen.getByRole('button', { name: action }));
+    if (action === 'Delete Account') {
+        const confirmation = screen.getByRole('heading', { name: 'Confirm Delete' }).parentElement!;
+        fireEvent.click(within(confirmation).getByRole('button', { name: action }));
+    }
+    const popup = (await screen.findByRole('heading', { name: 'UMZWC Super Admin required' })).parentElement!;
+    expect(within(popup).getByText(message)).toBeTruthy();
+    fireEvent.click(within(popup).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByText(message)).toBeNull();
 });

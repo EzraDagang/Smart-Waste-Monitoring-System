@@ -128,6 +128,7 @@ export const ManageAccounts: React.FC = () => {
     };
 
     const openManageAccount = (account: any) => {
+        setErrorMessage(null);
         setSelectedAccount({ ...account });
         setIsManageAccountOpen(true);
     };
@@ -149,6 +150,14 @@ export const ManageAccounts: React.FC = () => {
         }
     };
 
+    const handleAccountError = (error: Error) => {
+        if (error instanceof ApiError && error.errorType === 'LAST_SUPER_ADMIN') {
+            showModal({ title: 'UMZWC Super Admin required', message: error.message, type: 'warning' });
+            return;
+        }
+        setErrorMessage(error.message);
+    };
+
     const handleUpdateAccount = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsLoading(true);
@@ -160,7 +169,7 @@ export const ManageAccounts: React.FC = () => {
             });
             setIsManageAccountOpen(false);
         } catch (error: any) {
-            setErrorMessage(error.message);
+            handleAccountError(error);
         } finally {
             setIsLoading(false);
         }
@@ -181,7 +190,7 @@ export const ManageAccounts: React.FC = () => {
                     await userApiService.deleteAccount(selectedAccount.id);
                     setIsManageAccountOpen(false);
                 } catch (error: any) {
-                    setErrorMessage(error.message);
+                    handleAccountError(error);
                 } finally {
                     setIsLoading(false);
                 }
@@ -234,7 +243,7 @@ export const ManageAccounts: React.FC = () => {
     return (
         <div className="dashboard-card" style={{ position: 'relative' }}>
             {/* Error Message Display */}
-            {errorMessage && (
+            {errorMessage && !isManageAccountOpen && (
                 <div style={{ padding: '1rem', marginBottom: '1rem', backgroundColor: '#fee2e2', color: '#b91c1c', borderRadius: '0.5rem', border: '1px solid #fecaca' }}>
                     Error: {errorMessage}
                 </div>
@@ -384,6 +393,7 @@ export const ManageAccounts: React.FC = () => {
                             <h2 className="green-header" style={{ margin: 0 }}>Manage Account</h2>
                             <button onClick={() => setIsManageAccountOpen(false)} style={{ background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer', color: 'var(--text)' }}>✕</button>
                         </div>
+                        {actionError && <p role="alert">{actionError}</p>}
                         <form onSubmit={handleUpdateAccount} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
                             <div className="form-group">
                                 <label className="form-label">Account (Email)</label>

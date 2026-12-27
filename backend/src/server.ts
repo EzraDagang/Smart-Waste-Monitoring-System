@@ -58,10 +58,8 @@ app.use( "/api/ai-service", AIRouter);
 app.use("/api/submission-anomalies", submissionAnomalyRouter);
 app.use("/api/kpi-targets", kpiRouter);
 app.use('/api/collection-points', collectionRouter);
-app.use(errorHandler);
-
-// Routes
 app.use("/api/users", userRoutes);
+app.use(errorHandler);
 
 app.get("/", (req, res) => {
     res.send("Backend running yeahhh.");
