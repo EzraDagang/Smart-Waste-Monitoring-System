@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
 import { useSessionStorageState } from '../hooks/useSessionStorageState';
@@ -9,6 +9,7 @@ import { useNotification } from '../context/NotificationContext';
 import { AVAILABLE_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS } from '../constants/permissions.ts';
 import FilterDropdown from '../components/filter/FilterDropdown';
 import FilterValueInput from '../components/filter/FilterValueInput';
+import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 
 type Account = { id: string; email: string; role: string };
 type Role = { name: string; value: string; permissions: string[] };
@@ -52,7 +53,8 @@ export const ManageAccounts: React.FC = () => {
     const accounts = accountsQuery.data ?? [];
     const [roleDraft, setRoleDraft] = useState<Role[] | null>(null);
     const rolesData = roleDraft ?? rolesQuery.data ?? defaultRoles;
-    const [isLoading, setIsLoading] = useState(false);
+    const [pendingAction, setPendingAction] = useState<'permissions' | 'create' | 'update' | 'delete' | null>(null);
+    const isLoading = pendingAction !== null;
     const [actionError, setErrorMessage] = useState<string | null>(null);
     const errorMessage = actionError ?? rolesQuery.error?.message ??
         (activeTab === 'accounts' ? accountsQuery.error?.message : null);
@@ -70,6 +72,12 @@ export const ManageAccounts: React.FC = () => {
     // State for Managing Existing Account
     const [isManageAccountOpen, setIsManageAccountOpen] = useState(false);
     const [selectedAccount, setSelectedAccount] = useState<any>(null);
+    const [originalAccount, setOriginalAccount] = useState<Account | null>(null);
+    const [showUnsavedChanges, setShowUnsavedChanges] = useState(false);
+    const accountForm = useRef<HTMLFormElement>(null);
+    const hasAccountChanges = Boolean(selectedAccount && originalAccount && (
+        selectedAccount.email !== originalAccount.email || selectedAccount.role !== originalAccount.role
+    ));
 
     const togglePermission = (roleValue: string, perm: string) => {
         setRoleDraft(prev => (prev ?? rolesData).map(role => {
@@ -85,7 +93,7 @@ export const ManageAccounts: React.FC = () => {
     };
 
     const handleSavePermissions = async () => {
-        setIsLoading(true);
+        setPendingAction('permissions');
         try {
             await configService.updateConfig('role_permissions', rolesData);
             await client.cancelQueries({ queryKey: ['account-settings', 'roles'] });
@@ -95,7 +103,7 @@ export const ManageAccounts: React.FC = () => {
         } catch (error: any) {
             setErrorMessage(error.message);
         } finally {
-            setIsLoading(false);
+            setPendingAction(null);
         }
     };
 
@@ -118,15 +126,30 @@ export const ManageAccounts: React.FC = () => {
         setCopySuccess(false);
     };
 
-    const openManageAccount = (account: any) => {
+    const openManageAccount = (account: Account) => {
         setErrorMessage(null);
+        setOriginalAccount({ ...account });
         setSelectedAccount({ ...account });
         setIsManageAccountOpen(true);
     };
 
+    const closeManageAccount = () => {
+        setShowUnsavedChanges(false);
+        setIsManageAccountOpen(false);
+    };
+
+    const requestCloseManageAccount = () => {
+        if (isLoading) return;
+        if (hasAccountChanges) {
+            setShowUnsavedChanges(true);
+        } else {
+            closeManageAccount();
+        }
+    };
+
     const handleCreateAccount = async (e: React.FormEvent) => {
         e.preventDefault();
-        setIsLoading(true);
+        setPendingAction('create');
         setErrorMessage(null);
         
         try {
@@ -135,7 +158,7 @@ export const ManageAccounts: React.FC = () => {
         } catch (error: any) {
             setErrorMessage(error.message);
         } finally {
-            setIsLoading(false);
+            setPendingAction(null);
         }
     };
 
@@ -149,18 +172,20 @@ export const ManageAccounts: React.FC = () => {
 
     const handleUpdateAccount = async (e: React.FormEvent) => {
         e.preventDefault();
-        setIsLoading(true);
+        if (!hasAccountChanges || isLoading) return;
+        setPendingAction('update');
         setErrorMessage(null);
         try {
             await userApiService.updateAccount(selectedAccount.id, { 
                 email: selectedAccount.email, 
                 role: selectedAccount.role 
             });
-            setIsManageAccountOpen(false);
+            closeManageAccount();
         } catch (error: any) {
+            setShowUnsavedChanges(false);
             handleAccountError(error);
         } finally {
-            setIsLoading(false);
+            setPendingAction(null);
         }
     };
 
@@ -173,7 +198,7 @@ export const ManageAccounts: React.FC = () => {
             type: 'warning',
             confirmText: 'Delete Account',
             onConfirm: async () => {
-                setIsLoading(true);
+                setPendingAction('delete');
                 setErrorMessage(null);
                 try {
                     await userApiService.deleteAccount(selectedAccount.id);
@@ -181,7 +206,7 @@ export const ManageAccounts: React.FC = () => {
                 } catch (error: any) {
                     handleAccountError(error);
                 } finally {
-                    setIsLoading(false);
+                    setPendingAction(null);
                 }
             }
         });
@@ -376,14 +401,14 @@ export const ManageAccounts: React.FC = () => {
             {/* Manage Account Panel */}
             {isManageAccountOpen && (
                 <>
-                    <div className="overlay" onClick={() => setIsManageAccountOpen(false)} />
+                    <div className="overlay" onClick={requestCloseManageAccount} />
                     <div className="slide-panel">
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
                             <h2 className="green-header" style={{ margin: 0 }}>Manage Account</h2>
-                            <button onClick={() => setIsManageAccountOpen(false)} style={{ background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer', color: 'var(--text)' }}>✕</button>
+                            <button onClick={requestCloseManageAccount} disabled={isLoading} style={{ background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer', color: 'var(--text)' }}>✕</button>
                         </div>
                         {actionError && <p role="alert">{actionError}</p>}
-                        <form onSubmit={handleUpdateAccount} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                        <form ref={accountForm} onSubmit={handleUpdateAccount} onInvalid={() => setShowUnsavedChanges(false)} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
                             <div className="form-group">
                                 <label className="form-label">Account (Email)</label>
                                 <input 
@@ -405,15 +430,25 @@ export const ManageAccounts: React.FC = () => {
                                 </select>
                             </div>
                             <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                                <button type="submit" disabled={isLoading} className="btn-action btn-approve" style={{ width: '100%', border: 'none', padding: '12px' }}>
-                                    {isLoading ? 'Updating...' : 'Update Role'}
+                                <button type="submit" disabled={isLoading || !hasAccountChanges} className="btn-action btn-approve" style={{ width: '100%', border: 'none', padding: '12px' }}>
+                                    {pendingAction === 'update' ? 'Updating...' : 'Update Role'}
                                 </button>
                                 <button type="button" disabled={isLoading} onClick={handleDeleteAccount} className="btn-action btn-reject" style={{ width: '100%', border: 'none', padding: '12px' }}>
-                                    {isLoading ? 'Deleting...' : 'Delete Account'}
+                                    {pendingAction === 'delete' ? 'Deleting...' : 'Delete Account'}
                                 </button>
                             </div>
                         </form>
                     </div>
+                    {showUnsavedChanges && (
+                        <UnsavedChangesDialog
+                            title="Save Account Changes?"
+                            message="You have unsaved changes to this account. What would you like to do before leaving?"
+                            saving={pendingAction === 'update'}
+                            onSave={() => accountForm.current?.requestSubmit()}
+                            onDiscard={closeManageAccount}
+                            onCancel={() => setShowUnsavedChanges(false)}
+                        />
+                    )}
                 </>
             )}
 
@@ -478,7 +513,7 @@ export const ManageAccounts: React.FC = () => {
                                     </select>
                                 </div>
                                 <button type="submit" disabled={isLoading} className="btn-action btn-approve" style={{ marginTop: '1rem', width: '100%', border: 'none', padding: '12px' }}>
-                                    {isLoading ? 'Provisioning...' : 'Provision Account'}
+                                    {pendingAction === 'create' ? 'Provisioning...' : 'Provision Account'}
                                 </button>
                             </form>
                         )}
@@ -523,7 +558,7 @@ export const ManageAccounts: React.FC = () => {
                             onClick={handleSavePermissions}
                             disabled={isLoading}
                         >
-                            {isLoading ? 'Saving...' : 'Save Configuration'}
+                            {pendingAction === 'permissions' ? 'Saving...' : 'Save Configuration'}
                         </button>
                     </div>
                 </>

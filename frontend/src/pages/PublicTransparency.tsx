@@ -6,6 +6,7 @@ import { loadJSON, saveJSON } from '../utils/sessionStorage';
 import { useBlocker } from 'react-router-dom';
 import { getConfig, updateConfig } from '../services/configService';
 import { useNotification } from '../context/NotificationContext';
+import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import { normalizePublicDashboardCategories, normalizePublicDashboardTabs, wasteDiversionCategories } from '../utils/dashboardSummary';
 
 const CATEGORIES = {
@@ -167,59 +168,14 @@ const PublicTransparency: React.FC = () => {
     return (
         <div ref={page} style={{ padding: '0.75rem' }}>
             {blocker.state === 'blocked' && (
-                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-                    <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '1rem', maxWidth: '400px', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)' }}>
-                        <h3 style={{ marginTop: 0, marginBottom: '0.5rem', color: '#111827' }}>Save Configuration?</h3>
-                        <p style={{ color: '#6b7280', marginBottom: '1.5rem', fontSize: '0.95rem' }}>
-                            You have unsaved changes in your configuration. What would you like to do before leaving?
-                        </p>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                            <button 
-                                onClick={handleSaveAndExit}
-                                disabled={saving}
-                                className="nav-button"
-                                style={{ 
-                                    backgroundColor: 'var(--sidebar-primary)', 
-                                    color: 'white', 
-                                    justifyContent: 'center',
-                                    fontWeight: 600,
-                                    padding: '0.6rem'
-                                }}
-                            >
-                                {saving ? 'Saving...' : 'Save & Leave'}
-                            </button>
-                            <button 
-                                disabled={saving}
-                                onClick={() => { storeDraft(null); blocker.proceed?.(); }}
-                                className="nav-button"
-                                style={{ 
-                                    backgroundColor: '#fee2e2', 
-                                    color: '#b91c1c', 
-                                    justifyContent: 'center',
-                                    fontWeight: 600,
-                                    padding: '0.6rem'
-                                }}
-                            >
-                                Leave Without Saving
-                            </button>
-                            <button 
-                                disabled={saving}
-                                onClick={() => blocker.reset?.()}
-                                className="nav-button"
-                                style={{ 
-                                    backgroundColor: 'white', 
-                                    color: '#4b5563', 
-                                    justifyContent: 'center',
-                                    border: '1px solid #d1d5db',
-                                    fontWeight: 600,
-                                    padding: '0.6rem'
-                                }}
-                            >
-                                Cancel & Return
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                <UnsavedChangesDialog
+                    title="Save Configuration?"
+                    message="You have unsaved changes in your configuration. What would you like to do before leaving?"
+                    saving={saving}
+                    onSave={handleSaveAndExit}
+                    onDiscard={() => { storeDraft(null); blocker.proceed?.(); }}
+                    onCancel={() => blocker.reset?.()}
+                />
             )}
             <div style={{ marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
                 <p style={{ color: '#666', margin: 0, fontSize: '0.95rem' }}>

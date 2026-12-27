@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ManageAccounts } from '../../pages/ManageAccounts';
 import { NotificationProvider } from '../../context/NotificationContext';
@@ -81,6 +81,91 @@ it('restores account filters and tab, reuses reads, and refreshes the list after
     expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('');
     expect(screen.getByRole('combobox').textContent).toContain('All roles');
     expect(fetch.mock.calls.filter(([path]) => path === '/users/')).toHaveLength(3);
+});
+
+it('enables account updates only while the email or role differs from the original', async () => {
+    vi.mocked(apiFetch).mockImplementation(async path => path === '/users/'
+        ? [{ id: '1', email: 'faculty@example.com', role: 'ptj' }]
+        : []);
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage Account' }));
+    const update = screen.getByRole('button', { name: 'Update Role' }) as HTMLButtonElement;
+    const email = screen.getByDisplayValue('faculty@example.com');
+    const role = screen.getByRole('option', { name: 'UMZWC Admin' }).closest('select')!;
+
+    expect(update.disabled).toBe(true);
+    fireEvent.change(email, { target: { value: 'new@example.com' } });
+    expect(update.disabled).toBe(false);
+    fireEvent.change(role, { target: { value: 'admin' } });
+    fireEvent.change(email, { target: { value: 'faculty@example.com' } });
+    expect(update.disabled).toBe(false);
+    fireEvent.change(role, { target: { value: 'ptj' } });
+    expect(update.disabled).toBe(true);
+});
+
+it('prompts before discarding or saving edits when closing Manage Account', async () => {
+    const fetch = vi.mocked(apiFetch);
+    let account = { id: '1', email: 'faculty@example.com', role: 'ptj' };
+    fetch.mockImplementation(async (path, options) => {
+        if (options?.method === 'PUT') {
+            account = { ...account, ...JSON.parse(options.body as string) };
+            return account;
+        }
+        return path === '/users/' ? [account] : [];
+    });
+    mount();
+    const open = () => fireEvent.click(screen.getByRole('button', { name: 'Manage Account' }));
+    const close = () => fireEvent.click(screen.getByRole('button', { name: '✕' }));
+    await screen.findByText(account.email);
+    open();
+    close();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    open();
+    fireEvent.change(screen.getByDisplayValue(account.email), { target: { value: 'new@example.com' } });
+    close();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel & Return' }));
+    expect(screen.getByDisplayValue('new@example.com')).toBeTruthy();
+    close();
+    fireEvent.click(screen.getByRole('button', { name: 'Leave Without Saving' }));
+    expect(screen.queryByRole('heading', { name: 'Manage Account' })).toBeNull();
+    expect(fetch.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(false);
+    open();
+    fireEvent.change(screen.getByDisplayValue(account.email), { target: { value: 'invalid' } });
+    close();
+    fireEvent.click(screen.getByRole('button', { name: 'Save & Leave' }));
+    expect(screen.getByRole('heading', { name: 'Manage Account' })).toBeTruthy();
+    expect(fetch.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(false);
+    fireEvent.change(screen.getByDisplayValue('invalid'), { target: { value: 'new@example.com' } });
+    close();
+    fireEvent.click(screen.getByRole('button', { name: 'Save & Leave' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Manage Account' })).toBeNull());
+    expect(fetch).toHaveBeenCalledWith('/users/1', expect.objectContaining({
+        method: 'PUT', body: JSON.stringify({ email: 'new@example.com', role: 'ptj' })
+    }));
+    expect(await screen.findByText('new@example.com')).toBeTruthy();
+});
+
+it.each([
+    ['Update Role', 'Updating...', 'Delete Account'],
+    ['Delete Account', 'Deleting...', 'Update Role'],
+])('shows the loading label only on %s', async (action, pendingLabel, otherLabel) => {
+    let finishRequest!: () => void;
+    const request = new Promise<void>(resolve => { finishRequest = resolve; });
+    vi.mocked(apiFetch).mockImplementation(async (path, options) => {
+        if (options?.method) return request;
+        return path === '/users/' ? [{ id: '1', email: 'faculty@example.com', role: 'ptj' }] : [];
+    });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage Account' }));
+    fireEvent.change(screen.getByDisplayValue('faculty@example.com'), { target: { value: 'new@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: action }));
+    if (action === 'Delete Account') {
+        const confirmation = screen.getByRole('heading', { name: 'Confirm Delete' }).parentElement!;
+        fireEvent.click(within(confirmation).getByRole('button', { name: action }));
+    }
+    expect((screen.getByRole('button', { name: pendingLabel }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: otherLabel }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { finishRequest(); });
 });
 
 it.each([
