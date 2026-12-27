@@ -12,7 +12,7 @@ function sampleValue(field: SubmissionCsvField, choices: readonly string[]): str
 
 export function spreadsheetText(value: string): string {
     // Configured labels and point names are spreadsheet text, even if they start like formulas.
-    return /^[\t\r\n]|^\s*[=+@-]/.test(value) ? "'" + value : value;
+    return /^['\t\r\n]|^\s*[=+@-]/.test(value) ? "'" + value : value;
 }
 
 function encodeCell(value: string): string {
