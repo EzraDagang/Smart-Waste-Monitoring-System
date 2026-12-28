@@ -611,36 +611,29 @@ const DataManagement = () => {
 
             {/* Delete Column Popup Modal */}
             {isDeleteColumnModalOpen && (
-                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-                    <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '0.5rem', minWidth: '400px', maxHeight: '80vh', overflowY: 'auto' }}>
-                        <h3 style={{ marginTop: 0, marginBottom: '0.5rem' }}>Delete Column</h3>
-                        <p style={{ marginBottom: '1rem', color: '#666' }}>Select the column you want to remove:</p>
-
-                        <div style={{ marginBottom: '1rem' }}>
-                            <select
-                                value={selectedColumnToDelete}
-                                onChange={(e) => {
-                                    setSelectedColumnToDelete(e.target.value)}
-                                }
-                                style={{ width: '100%', padding: '0.5rem' }}
-                            >
-                                <option value="" key = "">
-                                    Columns
-                                </option>
-                                {fieldConfigs.filter(f => f.isDeletable).map(field => (
-                                    <option key={field.key} value={field.key}>
-                                        {field.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div style={{ display: 'flex', gap: '1rem', marginTop: '1.5rem' }}>
-                            <ActionButton action={handleDeleteColumn} actionType="reject" actionName="Delete column">Delete</ActionButton>
-                            <ActionButton action={() => setIsDeleteColumnModalOpen(false)}>Cancel</ActionButton>
-                        </div>
-                    </div>
-                </div>
+                <FormModal
+                    title="Delete Column"
+                    busy={isSubmitting}
+                    onCancel={() => setIsDeleteColumnModalOpen(false)}
+                    onSubmit={handleDeleteColumn}
+                    submitLabel="Delete"
+                    submitActionName="Delete column"
+                    submitActionType="reject"
+                    showSuccess={false}
+                >
+                        <FormDropdown
+                            id="delete-column-select"
+                            label="Select the column you want to remove"
+                            value={selectedColumnToDelete}
+                            onChange={(e) => setSelectedColumnToDelete(e.target.value)}
+                            options={[
+                                { value: '', label: 'Select Columns' },
+                                ...fieldConfigs
+                                    .filter(f => f.isDeletable)
+                                    .map(field => ({ value: field.key, label: field.label })),
+                            ]}
+                        />
+                </FormModal>
             )}
             {modalConfig?.isOpen && (
                 <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
