@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import './styles/index.css'
 import App from './App.tsx'
+import './styles/responsive.css'
 
 const router = createBrowserRouter([
   {

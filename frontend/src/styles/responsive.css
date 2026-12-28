@@ -1,0 +1,223 @@
+/* --- App shell --- */
+.app-shell {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.app-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100vh;
+}
+
+.app-header-wrap {
+  padding: 40px 40px 0;
+}
+
+.app-content {
+  flex: 1;
+  padding: 0 40px 40px;
+  overflow-y: auto;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 2rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.app-title {
+  color: #16a34a;
+  font-size: 30px;
+  font-weight: 640;
+}
+
+/* --- Update Collection Point --- */
+.update-point-card {
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+  padding: 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.update-point-card .update-point-range {
+  display: block;
+  width: 100%;
+  margin: 1rem 0;
+}
+
+.update-point-card .update-point-field {
+  display: block;
+  width: auto;
+  margin: .5rem 0 1rem;
+}
+
+.update-point-step {
+  display: none;
+}
+
+/* --- Mobile. Keep in step with hooks/useIsMobile.ts --- */
+@media (max-width: 767px) {
+  .app-shell {
+    flex-direction: column;
+    height: 100dvh;
+  }
+
+  .app-main {
+    height: auto;
+    min-height: 0;
+  }
+
+  .app-header-wrap {
+    padding: env(safe-area-inset-top) 12px 0;
+  }
+
+  .app-header {
+    padding: .75rem .25rem;
+    margin-bottom: .75rem;
+  }
+
+  .app-title {
+    font-size: 20px;
+  }
+
+  .app-content {
+    padding: 0 12px 12px;
+  }
+
+  /* The navigation comes first in the markup but sits below the content. */
+  .mobile-nav {
+    order: 1;
+    flex: 0 0 auto;
+  }
+
+  .mobile-nav-bar {
+    position: relative;
+    z-index: 902;
+    display: flex;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--sidebar);
+    border-top: 1px solid var(--sidebar-border);
+  }
+
+  .mobile-nav .mobile-nav-item {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border: 0;
+    background: transparent;
+    color: #000000;
+    font-size: .75rem;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .mobile-nav .mobile-nav-item.active {
+    color: var(--sidebar-primary);
+  }
+
+  .mobile-nav-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    background: rgba(0, 0, 0, .4);
+  }
+
+  .mobile-nav-sheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(57px + env(safe-area-inset-bottom));
+    z-index: 901;
+    max-height: 70dvh;
+    overflow-y: auto;
+    padding: .5rem .75rem;
+    background: var(--sidebar);
+    border-radius: 1rem 1rem 0 0;
+  }
+
+  .mobile-nav-sheet .nav-button {
+    min-height: 48px;
+  }
+
+  .mobile-nav-sheet .mobile-nav-logout {
+    color: #dc2626;
+  }
+
+  .app-content .dashboard-card {
+    padding: 1rem;
+    border-radius: 14px !important;
+  }
+
+  /* Pickup */
+  .app-content .collection-pickup-card {
+    display: block;
+    padding: 1rem;
+    overflow-wrap: anywhere;
+  }
+
+  .app-content .collection-pickup-card progress {
+    width: 100%;
+    height: 1.25rem;
+  }
+
+  .app-content .collection-pickup-action {
+    margin-top: 1rem;
+  }
+
+  .app-content .collection-pickup-action button {
+    width: 100%;
+    min-height: 48px;
+    margin: 0;
+  }
+
+  /* Update Collection Point */
+  .update-point-card {
+    padding: 1rem;
+    overflow-wrap: anywhere;
+  }
+
+  .update-point-slider {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+  }
+
+  .update-point-card .update-point-range {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+  }
+
+  .update-point-step {
+    display: block;
+    flex: 0 0 48px;
+    height: 48px;
+    border: 1px solid var(--border);
+    border-radius: .5rem;
+    background: var(--card);
+    color: var(--foreground);
+  }
+
+  .update-point-card .update-point-field {
+    width: 100%;
+    min-height: 48px;
+  }
+
+  .update-point-card .update-point-save {
+    width: 100%;
+    min-height: 48px;
+    margin: 0;
+  }
+}

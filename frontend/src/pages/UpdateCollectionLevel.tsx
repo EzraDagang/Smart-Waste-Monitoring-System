@@ -46,15 +46,19 @@ export default function UpdateCollectionLevel() {
         {loading ? <p>Loading assigned points...</p> : !error && (points.length ? points.map(point => {
             const draft = drafts[point.id];
             if (!draft) return null;
-            return <form key={point.id} onSubmit={event => void save(event, point.id)} style={{ border: '1px solid var(--border)', borderRadius: '.75rem', padding: '1.25rem', marginBottom: '1rem' }}>
+            return <form key={point.id} onSubmit={event => void save(event, point.id)} className="update-point-card">
                 <h3>{point.name}</h3>
                 <p>Last reported: {point.fillLevel}% · {point.status}</p>
                 <label className="form-label" htmlFor={`fill-${point.id}`}>Current fill level: <strong>{draft.fillLevel}% — {fillStatus(draft.fillLevel)}</strong></label>
-                <input id={`fill-${point.id}`} type="range" min="0" max="100" value={draft.fillLevel} onChange={e => change(point.id, { fillLevel: Number(e.target.value) })} style={{ width: '100%', display: 'block', margin: '1rem 0' }} />
+                <div className="update-point-slider">
+                    <button type="button" className="update-point-step" aria-label={`Decrease ${point.name} fill level by 5%`} disabled={draft.fillLevel <= 0} onClick={() => change(point.id, { fillLevel: Math.max(0, draft.fillLevel - 5) })}>−5</button>
+                    <input id={`fill-${point.id}`} className="update-point-range" type="range" min="0" max="100" value={draft.fillLevel} onChange={e => change(point.id, { fillLevel: Number(e.target.value) })} />
+                    <button type="button" className="update-point-step" aria-label={`Increase ${point.name} fill level by 5%`} disabled={draft.fillLevel >= 100} onClick={() => change(point.id, { fillLevel: Math.min(100, draft.fillLevel + 5) })}>+5</button>
+                </div>
                 <label className="form-label" htmlFor={`ready-${point.id}`}>Collection readiness</label>
-                <select className="form-input" id={`ready-${point.id}`} value={draft.readyForCollection ? 'ready' : 'not-ready'} onChange={e => change(point.id, { readyForCollection: e.target.value === 'ready' })} style={{ width: 'auto', display: 'block', margin: '.5rem 0 1rem' }}><option value="ready">Ready for collection</option><option value="not-ready">Not ready for collection</option></select>
-                {!draft.readyForCollection && <label className="form-label" htmlFor={`reason-${point.id}`}>Reason (optional)<input className="form-input" id={`reason-${point.id}`} type="text" value={draft.notReadyReason} onChange={e => change(point.id, { notReadyReason: e.target.value })} placeholder="e.g. Access blocked" style={{ width: 'auto', display: 'block', margin: '.5rem 0 1rem' }} /></label>}
-                <button className="btn-action btn-approve" disabled={saving !== null}>{saving === point.id ? 'Saving...' : 'Save Update'}</button>
+                <select className="form-input update-point-field" id={`ready-${point.id}`} value={draft.readyForCollection ? 'ready' : 'not-ready'} onChange={e => change(point.id, { readyForCollection: e.target.value === 'ready' })}><option value="ready">Ready for collection</option><option value="not-ready">Not ready for collection</option></select>
+                {!draft.readyForCollection && <label className="form-label" htmlFor={`reason-${point.id}`}>Reason (optional)<input className="form-input update-point-field" id={`reason-${point.id}`} type="text" value={draft.notReadyReason} onChange={e => change(point.id, { notReadyReason: e.target.value })} placeholder="e.g. Access blocked" /></label>}
+                <button className="btn-action btn-approve update-point-save" disabled={saving !== null}>{saving === point.id ? 'Saving...' : 'Save Update'}</button>
             </form>;
         }) : <p>No collection points available.</p>)}
     </div>;
