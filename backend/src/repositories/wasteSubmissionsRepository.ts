@@ -274,15 +274,15 @@ export async function restore(tx: Transaction, cleanedItemToRestore: Record<stri
     `);
 }
 
-export function getKpiObservations(target: KpiTargetRow) {
+export function getKpiObservations(target: KpiTargetRow, reader: Pick<typeof db, 'select'> = db, throughDate = target.endDate) {
     // Count submissions as rows; otherwise quote the configured metric column for aggregation.
-    const metric = target.metricKey === 'submissions' ? sql`1` : sql.identifier(target.metricKey!);
+    const metric = target.aggregation === 'count' || target.metricKey === 'submissions' ? sql`1` : sql.identifier(target.metricKey!);
     // Only approved submissions within the KPI period contribute to progress.
     // Optional scope fields narrow the results when they have a value.
     const filters = and(
         eq(wasteSubmissions.status, 'Approved'),
         gte(wasteSubmissions.date, target.startDate),
-        lte(wasteSubmissions.date, target.endDate),
+        lte(wasteSubmissions.date, throughDate < target.endDate ? throughDate : target.endDate),
         target.collectionPointId != null
             ? sql`${sql.identifier('collection_point_id')} = ${target.collectionPointId}`
             : undefined,
@@ -295,8 +295,8 @@ export function getKpiObservations(target: KpiTargetRow) {
             : target.aggregation === 'average'
               ? sql<number>`avg(${metric}::numeric)`
               : sql<number>`sum(${metric}::numeric)`;
-    return db
-        .select({ date: wasteSubmissions.date, value: expression, count: sql<number>`count(*)` })
+    return reader
+        .select({ date: wasteSubmissions.date, value: expression, count: sql<number>`count(*)`, measured: sql<number>`count(${metric})` })
         .from(wasteSubmissions)
         .where(filters)
         .groupBy(wasteSubmissions.date)

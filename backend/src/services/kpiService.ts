@@ -1,3 +1,4 @@
+import type { db } from '../config/databaseConnection.js';
 import * as wasteSubmissionsRepository from '../repositories/wasteSubmissionsRepository.js';
 import * as wasteColumnsRepository from '../repositories/wasteColumnsRepository.js';
 import { kpiAggregationEnum, mainDisposalMethodEnum } from '../db/schema.js';
@@ -74,12 +75,13 @@ function statusFor(value: number, target: KpiTargetRow) {
     return value / target.targetValue >= elapsed ? 'On Track' as const : 'Behind' as const;
 }
 
-async function withProgress(target: KpiTargetRow) {
+export async function loadKpiHistory(target: KpiTargetRow, reader?: Pick<typeof db, 'select'>,
+    throughDate = target.endDate) {
     if (!validDate(target.startDate) || !validDate(target.endDate) ||
         target.endDate < target.startDate || !withinKpiDateSpan(target.startDate, target.endDate)) {
         throw new ApplicationError('INVALID_KPI_DATE_RANGE', 'KPI target has an invalid date range.', 500);
     }
-    const observations = await wasteSubmissionsRepository.getKpiObservations(target);
+    const observations = await wasteSubmissionsRepository.getKpiObservations(target, reader, throughDate);
 
     // Build a cumulative chart: sums and counts accumulate daily; averages use
     // the total number of matching rows so days with more submissions weigh more.
@@ -97,6 +99,11 @@ async function withProgress(target: KpiTargetRow) {
     });
     // Include a planned target for every day, but never invent actual observations.
     const historyData = buildKpiHistory(target.startDate, target.endDate, target.targetValue, observedValues, target.aggregation);
+    return { historyData, observations, observedValues };
+}
+
+async function withProgress(target: KpiTargetRow) {
+    const { historyData, observedValues } = await loadKpiHistory(target);
     // The most recent observation is the current progress; no observations means zero.
     const currentValue = observedValues.at(-1)?.value ?? 0;
     // Normalize nullable database fields for the API and calculate the live status.

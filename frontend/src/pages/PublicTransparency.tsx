@@ -1,8 +1,13 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../context/AuthContext';
+import { ApiError } from '../services/apiFetch';
+import { loadJSON, saveJSON } from '../utils/sessionStorage';
 import { useBlocker } from 'react-router-dom';
 import { getConfig, updateConfig } from '../services/configService';
 import { useNotification } from '../context/NotificationContext';
-import { normalizePublicDashboardCategories, wasteDiversionCategories } from '../utils/dashboardSummary';
+import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
+import { normalizePublicDashboardCategories, normalizePublicDashboardTabs, wasteDiversionCategories } from '../utils/dashboardSummary';
 
 const CATEGORIES = {
     diversion: wasteDiversionCategories,
@@ -22,30 +27,74 @@ const CATEGORIES = {
     ]
 };
 
+type TransparencyConfig = {
+    enabled_tabs: string[];
+    enabled_subtabs: string[];
+    enabled_categories: Record<string, string[]>;
+    year_range: { start: string; end: string };
+    is_published: boolean;
+};
+
+const configName = 'public_transparency_config';
+const configKey = ['public-transparency'] as const;
+
+async function loadConfig(): Promise<TransparencyConfig> {
+    try {
+        const data = await getConfig(configName);
+        if (data) return {
+            ...data,
+            enabled_tabs: normalizePublicDashboardTabs(data.enabled_tabs),
+            enabled_categories: normalizePublicDashboardCategories(data.enabled_categories),
+        };
+    } catch (error) {
+        if (!(error instanceof ApiError && error.statusCode === 404)) throw error;
+    }
+    return {
+        enabled_tabs: ['diversion'],
+        enabled_subtabs: ['table', 'graph'],
+        enabled_categories: Object.fromEntries(Object.entries(CATEGORIES).map(([tab, cats]) => [tab, cats.map(c => c.key)])),
+        year_range: { start: '2020', end: new Date().getFullYear().toString() },
+        is_published: false,
+    };
+}
+
 const PublicTransparency: React.FC = () => {
     const { showToast, showModal } = useNotification();
-    const [config, setConfig] = useState<any>({
-        enabled_tabs: ['diversion', 'recycled', 'breakdown'],
-        enabled_subtabs: ['table', 'graph'],
-        enabled_categories: {
-            diversion: CATEGORIES.diversion.map(c => c.key),
-            recycled: CATEGORIES.recycled.map(c => c.key),
-            breakdown: CATEGORIES.breakdown.map(c => c.key)
-        },
-        year_range: {
-            start: '2020',
-            end: new Date().getFullYear().toString()
-        },
-        is_published: false
+    const { user, role } = useAuth();
+    const client = useQueryClient();
+    const viewKey = `public-transparency.view.${user?.id}`;
+    const draftKey = viewKey + '.draft';
+    const query = useQuery({
+        queryKey: [...configKey, user?.id, role],
+        queryFn: loadConfig,
+        enabled: Boolean(user && role),
+        staleTime: 60_000,
+        retry: false,
     });
-    const [savedConfig, setSavedConfig] = useState<any>(null);
-    const [loading, setLoading] = useState(true);
+    const [draft, setDraft] = useState(() => loadJSON<TransparencyConfig | null>(draftKey, null));
+    const config = draft ?? query.data;
     const [saving, setSaving] = useState(false);
+    const page = useRef<HTMLDivElement>(null);
+    const isDirty = Boolean(draft && query.data && JSON.stringify(draft) !== JSON.stringify(query.data));
 
-    const isDirty = useMemo(() => {
-        if (!savedConfig) return false;
-        return JSON.stringify(config) !== JSON.stringify(savedConfig);
-    }, [config, savedConfig]);
+    function storeDraft(next: TransparencyConfig | null) {
+        saveJSON(draftKey, next);
+        setDraft(next);
+    }
+
+    function setConfig(next: TransparencyConfig) {
+        storeDraft(JSON.stringify(next) === JSON.stringify(query.data) ? null : next);
+    }
+
+    useLayoutEffect(() => {
+        const container = page.current?.closest<HTMLElement>('.layout-page');
+        if (!container) return;
+        const key = viewKey + '.scroll';
+        container.scrollTop = loadJSON(key, 0);
+        const remember = () => saveJSON(key, container.scrollTop);
+        container.addEventListener('scroll', remember, { passive: true });
+        return () => container.removeEventListener('scroll', remember);
+    }, [viewKey, query.isSuccess]);
 
     // Navigation blocker for unsaved changes
     const blocker = useBlocker(
@@ -65,70 +114,39 @@ const PublicTransparency: React.FC = () => {
         return () => window.removeEventListener('beforeunload', handleBeforeUnload);
     }, [isDirty]);
 
-    useEffect(() => {
-        const fetchConfig = async () => {
-            try {
-                const data = await getConfig('public_transparency_config');
-                if (data) {
-                    const normalizedConfig = { ...data, enabled_categories: normalizePublicDashboardCategories(data.enabled_categories) };
-                    setConfig(normalizedConfig);
-                    setSavedConfig(normalizedConfig);
-                }
-            } catch (error) {
-                console.error('Failed to fetch config:', error);
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchConfig();
-    }, []);
+    const publicUrl = `${window.location.origin}/public-dashboard`;
+    if (query.isPending) return <div style={{ padding: '2rem' }}>Loading configuration...</div>;
+    if (!config || !query.data) return <p role="alert">Unable to load configuration. <button onClick={() => void query.refetch()}>Retry</button></p>;
 
     const handleToggleTab = (tab: string) => {
-        setConfig((prev: any) => ({
-            ...prev,
-            enabled_tabs: prev.enabled_tabs.includes(tab)
-                ? prev.enabled_tabs.filter((t: string) => t !== tab)
-                : [...prev.enabled_tabs, tab]
-        }));
+        setConfig({ ...config, enabled_tabs: config.enabled_tabs.includes(tab)
+            ? config.enabled_tabs.filter(t => t !== tab) : [...config.enabled_tabs, tab] });
     };
 
-    const handleToggleSubTab = (subtab: string) => {
-        setConfig((prev: any) => ({
-            ...prev,
-            enabled_subtabs: prev.enabled_subtabs.includes(subtab)
-                ? prev.enabled_subtabs.filter((s: string) => s !== subtab)
-                : [...prev.enabled_subtabs, subtab]
-        }));
+    const handleToggleSubTab = (tab: string) => {
+        setConfig({ ...config, enabled_subtabs: config.enabled_subtabs.includes(tab)
+            ? config.enabled_subtabs.filter(t => t !== tab) : [...config.enabled_subtabs, tab] });
     };
 
-    const handleToggleCategory = (tab: string, catKey: string) => {
-        setConfig((prev: any) => ({
-            ...prev,
-            enabled_categories: {
-                ...prev.enabled_categories,
-                [tab]: prev.enabled_categories[tab].includes(catKey)
-                    ? prev.enabled_categories[tab].filter((k: string) => k !== catKey)
-                    : [...prev.enabled_categories[tab], catKey]
-            }
-        }));
+    const handleToggleCategory = (tab: string, key: string) => {
+        const selected = config.enabled_categories[tab] ?? [];
+        setConfig({ ...config, enabled_categories: { ...config.enabled_categories,
+            [tab]: selected.includes(key) ? selected.filter(k => k !== key) : [...selected, key] } });
     };
 
     const handleYearChange = (field: 'start' | 'end', value: string) => {
-        setConfig((prev: any) => ({
-            ...prev,
-            year_range: {
-                ...prev.year_range,
-                [field]: value
-            }
-        }));
+        setConfig({ ...config, year_range: { ...config.year_range, [field]: value } });
     };
 
     const handleSave = async (silent = false) => {
-        if (!isDirty && !saving) return true;
+        if (saving) return false;
+        if (!isDirty) return true;
         setSaving(true);
         try {
-            await updateConfig('public_transparency_config', config);
-            setSavedConfig(config);
+            await updateConfig(configName, config);
+            await client.cancelQueries({ queryKey: configKey });
+            client.setQueriesData({ queryKey: configKey }, config);
+            storeDraft(null);
             if (!silent) showToast('Configuration saved successfully!');
             return true;
         } catch (error) {
@@ -147,64 +165,17 @@ const PublicTransparency: React.FC = () => {
         }
     };
 
-    const publicUrl = `${window.location.origin}/public-dashboard`;
-
-    if (loading) return <div style={{ padding: '2rem' }}>Loading configuration...</div>;
-
     return (
-        <div style={{ padding: '0.75rem' }}>
+        <div ref={page} style={{ padding: '0.75rem' }}>
             {blocker.state === 'blocked' && (
-                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-                    <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '1rem', maxWidth: '400px', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)' }}>
-                        <h3 style={{ marginTop: 0, marginBottom: '0.5rem', color: '#111827' }}>Save Configuration?</h3>
-                        <p style={{ color: '#6b7280', marginBottom: '1.5rem', fontSize: '0.95rem' }}>
-                            You have unsaved changes in your configuration. What would you like to do before leaving?
-                        </p>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                            <button 
-                                onClick={handleSaveAndExit}
-                                disabled={saving}
-                                className="nav-button"
-                                style={{ 
-                                    backgroundColor: 'var(--sidebar-primary)', 
-                                    color: 'white', 
-                                    justifyContent: 'center',
-                                    fontWeight: 600,
-                                    padding: '0.6rem'
-                                }}
-                            >
-                                {saving ? 'Saving...' : 'Save & Leave'}
-                            </button>
-                            <button 
-                                onClick={() => blocker.proceed?.()}
-                                className="nav-button"
-                                style={{ 
-                                    backgroundColor: '#fee2e2', 
-                                    color: '#b91c1c', 
-                                    justifyContent: 'center',
-                                    fontWeight: 600,
-                                    padding: '0.6rem'
-                                }}
-                            >
-                                Leave Without Saving
-                            </button>
-                            <button 
-                                onClick={() => blocker.reset?.()}
-                                className="nav-button"
-                                style={{ 
-                                    backgroundColor: 'white', 
-                                    color: '#4b5563', 
-                                    justifyContent: 'center',
-                                    border: '1px solid #d1d5db',
-                                    fontWeight: 600,
-                                    padding: '0.6rem'
-                                }}
-                            >
-                                Cancel & Return
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                <UnsavedChangesDialog
+                    title="Save Configuration?"
+                    message="You have unsaved changes in your configuration. What would you like to do before leaving?"
+                    saving={saving}
+                    onSave={handleSaveAndExit}
+                    onDiscard={() => { storeDraft(null); blocker.proceed?.(); }}
+                    onCancel={() => blocker.reset?.()}
+                />
             )}
             <div style={{ marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
                 <p style={{ color: '#666', margin: 0, fontSize: '0.95rem' }}>
@@ -236,7 +207,7 @@ const PublicTransparency: React.FC = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1rem' }}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
                         <input 
-                            type="checkbox" 
+                            type="checkbox" disabled={saving}
                             checked={config.is_published} 
                             onChange={(e) => setConfig({ ...config, is_published: e.target.checked })}
                         />
@@ -280,7 +251,7 @@ const PublicTransparency: React.FC = () => {
                 <div style={{ display: 'flex', gap: '2rem' }}>
                     <div>
                         <label style={{ display: 'block', fontSize: '0.9rem', marginBottom: '0.3rem' }}>Start Year</label>
-                        <select 
+                        <select disabled={saving}
                             value={config.year_range.start} 
                             onChange={(e) => handleYearChange('start', e.target.value)}
                             style={{ padding: '0.5rem', borderRadius: '0.4rem', border: '1px solid #cbd5e1' }}
@@ -290,7 +261,7 @@ const PublicTransparency: React.FC = () => {
                     </div>
                     <div>
                         <label style={{ display: 'block', fontSize: '0.9rem', marginBottom: '0.3rem' }}>End Year</label>
-                        <select 
+                        <select disabled={saving}
                             value={config.year_range.end} 
                             onChange={(e) => handleYearChange('end', e.target.value)}
                             style={{ padding: '0.5rem', borderRadius: '0.4rem', border: '1px solid #cbd5e1' }}
@@ -307,16 +278,8 @@ const PublicTransparency: React.FC = () => {
                     <p style={{ fontWeight: 600, marginBottom: '0.5rem' }}>Tabs</p>
                     <div style={{ display: 'flex', gap: '1.5rem' }}>
                         <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
-                            <input type="checkbox" checked={config.enabled_tabs.includes('diversion')} onChange={() => handleToggleTab('diversion')} />
+                            <input type="checkbox" disabled={saving} checked={config.enabled_tabs.includes('diversion')} onChange={() => handleToggleTab('diversion')} />
                             Waste Diversion
-                        </label>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
-                            <input type="checkbox" checked={config.enabled_tabs.includes('recycled')} onChange={() => handleToggleTab('recycled')} />
-                            Recycled & Treated
-                        </label>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
-                            <input type="checkbox" checked={config.enabled_tabs.includes('breakdown')} onChange={() => handleToggleTab('breakdown')} />
-                            Monthly Breakdown
                         </label>
                     </div>
                 </div>
@@ -325,11 +288,11 @@ const PublicTransparency: React.FC = () => {
                     <p style={{ fontWeight: 600, marginBottom: '0.5rem' }}>Sub-tabs</p>
                     <div style={{ display: 'flex', gap: '1.5rem' }}>
                         <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
-                            <input type="checkbox" checked={config.enabled_subtabs.includes('table')} onChange={() => handleToggleSubTab('table')} />
+                            <input type="checkbox" disabled={saving} checked={config.enabled_subtabs.includes('table')} onChange={() => handleToggleSubTab('table')} />
                             Table View
                         </label>
                         <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
-                            <input type="checkbox" checked={config.enabled_subtabs.includes('graph')} onChange={() => handleToggleSubTab('graph')} />
+                            <input type="checkbox" disabled={saving} checked={config.enabled_subtabs.includes('graph')} onChange={() => handleToggleSubTab('graph')} />
                             Graph View
                         </label>
                     </div>
@@ -339,16 +302,16 @@ const PublicTransparency: React.FC = () => {
             <div className="dashboard-card" style={{ padding: '1.5rem' }}>
                 <h3 style={{ marginTop: 0, marginBottom: '1rem' }}>Category Visibility (Sub-graphs)</h3>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '2rem' }}>
-                    {Object.entries(CATEGORIES).map(([tab, cats]) => (
+                    {Object.entries(CATEGORIES).filter(([tab]) => tab === 'diversion').map(([tab, cats]) => (
                         <div key={tab}>
                             <p style={{ fontWeight: 600, textTransform: 'capitalize', marginBottom: '0.5rem', borderBottom: '1px solid #eee', paddingBottom: '0.3rem' }}>
-                                {tab === 'diversion' ? 'Waste Diversion' : tab === 'recycled' ? 'Recycled & Treated' : 'Monthly Breakdown'}
+                                Waste Diversion
                             </p>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                                 {cats.map(cat => (
                                     <label key={cat.key} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', fontSize: '0.85rem' }}>
                                         <input 
-                                            type="checkbox" 
+                                            type="checkbox" disabled={saving}
                                             checked={config.enabled_categories[tab]?.includes(cat.key)} 
                                             onChange={() => handleToggleCategory(tab, cat.key)} 
                                         />

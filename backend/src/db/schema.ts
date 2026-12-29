@@ -15,6 +15,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type {GenerationMetadata, TemplateManifest} from '../types/report.js';
+import type { AnalyticalCall } from '../config/analyticalTools.js';
 
 export const reportTemplates = pgTable('report_templates', {
     id: uuid('id').primaryKey(),
@@ -71,6 +72,28 @@ export const userRoles = pgTable(
     emailUnique: uniqueIndex('user_roles_email_key').on(table.email),
   }),
 );
+
+export const aiConversations = pgTable('ai_conversations', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: uuid('owner_id').notNull().references(() => userRoles.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    turnCount: integer('turn_count').notNull(),
+    context: jsonb('context').$type<AnalyticalCall>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [index('ai_conversations_recent').on(table.ownerId, table.updatedAt.desc(), table.id.desc())]);
+
+export const aiMessages = pgTable('ai_messages', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    conversationId: uuid('conversation_id').notNull().references(() => aiConversations.id, { onDelete: 'cascade' }),
+    turn: integer('turn').notNull(),
+    role: text('role').$type<'user' | 'assistant'>().notNull(),
+    question: text('question'),
+    // Historical snapshots can outlive a particular version of the response contract.
+    reply: jsonb('reply'),
+    rerunOf: uuid('rerun_of'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const config = pgTable(
   'config',

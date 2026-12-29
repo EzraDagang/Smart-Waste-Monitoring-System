@@ -8,6 +8,10 @@ export const wasteDiversionCategories: { key: DashboardCategoryKey; label: strin
     { key: 'foodWasteOpenAir', label: 'Food Waste Compost (Open Air Piles)' },
 ];
 
+export function normalizePublicDashboardTabs(tabs: DashboardTab[]): DashboardTab[] {
+    return tabs.filter(tab => tab === 'diversion');
+}
+
 export function normalizePublicDashboardCategories(categories: Partial<Record<DashboardTab, DashboardCategoryKey[]>>) {
     const diversion = (categories.diversion ?? []).flatMap((key): DashboardCategoryKey[] =>
         key === 'foodWaste' ? ['foodWasteAnaerobic', 'foodWasteOpenAir'] : [key]);

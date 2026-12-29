@@ -1,25 +1,29 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import {Link, useLocation, useNavigate} from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import {
-    faBars, faChartLine, faClipboardCheck, faDatabase, faFileLines, faFileWord, faGauge,
-    faGlobe, faList, faRecycle, faRightFromBracket, faTruck, faUser,
-    faUsers, faWrench,
-} from '@fortawesome/free-solid-svg-icons';
+import { faBars, faRightFromBracket, faUser } from '@fortawesome/free-solid-svg-icons';
 import { supabase } from '../config/supabaseClient';
 import { useAuth } from '../context/AuthContext';
-import {PERMISSIONS} from "../constants/permissions.ts";
+import { getNavigationItems } from '../constants/navigation';
 import { useIsMobile } from '../hooks/useIsMobile';
 import MobileNav from './MobileNav';
 
 const SIDEBAR_STORAGE_KEY = 'sidebar.collapsed';
+const narrowScreen = globalThis.matchMedia?.('(max-width: 640px)');
+function observeWidth(update: () => void) {
+    narrowScreen?.addEventListener('change', update);
+    return () => narrowScreen?.removeEventListener('change', update);
+}
 
 export const Sidebar = () => {
     const location = useLocation();
     const navigate = useNavigate();
-    const { user, permissions } = useAuth();
     const isMobile = useIsMobile();
-    const [collapsed, setCollapsed] = useState(() => {
+    const { user, role, permissions } = useAuth();
+    const narrow = useSyncExternalStore(observeWidth, () => narrowScreen?.matches ?? false);
+    const compactChat = narrow && location.pathname === '/assistant';
+    const [expanded, setExpanded] = useState(false);
+    const [preference, setCollapsed] = useState(() => {
         try {
             return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true';
         } catch {
@@ -27,7 +31,9 @@ export const Sidebar = () => {
         }
     });
 
+    const collapsed = compactChat ? !expanded : preference;
     const toggleCollapsed = () => {
+        if (compactChat) return setExpanded(!expanded);
         setCollapsed(previous => {
             const next = !previous;
             try {
@@ -39,22 +45,7 @@ export const Sidebar = () => {
         });
     };
 
-    const navItems = [
-        { name: 'Dashboard', shortName: 'Home', path: '/', permission: PERMISSIONS.DASHBOARD, icon: faGauge },
-        { name: 'Data Submission', shortName: 'Submit', path: '/submit', permission: PERMISSIONS.DATA_SUBMISSION, icon: faFileLines },
-        { name: 'Submission Review', shortName: 'Review', path: '/approve', permission: PERMISSIONS.SUBMISSION_REVIEW, icon: faClipboardCheck },
-        { name: 'Data Management', shortName: 'Data', path: '/data', permission: PERMISSIONS.DATA_MANAGEMENT, icon: faDatabase },
-        { name: 'KPI Monitoring', shortName: 'KPI', path: '/kpi', permission: PERMISSIONS.KPI_MONITORING, icon: faChartLine },
-        { name: 'Reports', shortName: 'Reports', path: '/reports', permission: PERMISSIONS.REPORTS, icon: faFileWord },
-        { name: 'Collection Points', shortName: 'Points', path: '/collection', permission: PERMISSIONS.COLLECTION_POINT_MANAGEMENT, icon: faRecycle },
-        { name: 'Collection Point Pickup', shortName: 'Pickup', path: '/collection/pickup', permission: PERMISSIONS.COLLECTION_POINT_PICKUP, icon: faTruck },
-        { name: 'Update Collection Point', shortName: 'Update', path: '/collection/update', permission: PERMISSIONS.UPDATE_COLLECTION_POINT, icon: faWrench },
-        { name: 'Public Transparency', shortName: 'Public', path: '/transparency', permission: PERMISSIONS.PUBLIC_TRANSPARENCY, icon: faGlobe },
-        { name: 'Account Settings', shortName: 'Accounts', path: '/settings', permission: PERMISSIONS.ACCOUNTS_AND_ROLES, icon: faUsers },
-        { name: 'Audit Logs', shortName: 'Audit', path: '/audit-logs', permission: PERMISSIONS.AUDIT_LOGS, icon: faList },
-    ];
-
-    const filteredNavItems = navItems.filter(item => permissions.includes(item.permission));
+    const filteredNavItems = getNavigationItems(role, permissions);
 
     const handleLogout = async () => {
         const { error } = await supabase.auth.signOut();
@@ -72,7 +63,7 @@ export const Sidebar = () => {
     }
 
     return (
-        <aside className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}`}>
+        <aside className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}${compactChat && expanded ? ' wa-nav-open' : ''}`}>
             <div className="sidebar-header">
                 <span aria-hidden="true">♻️</span>
                 {!collapsed && <span>UMZWC</span>}

@@ -1,5 +1,6 @@
 export const PERMISSIONS = {
     DASHBOARD: 'Dashboard',
+    AI_ASSISTANT: 'AI Assistant',
     DATA_SUBMISSION: 'Data Submission',
     SUBMISSION_REVIEW: 'Submission Review',
     DATA_MANAGEMENT: 'Data Management',
@@ -13,7 +14,8 @@ export const PERMISSIONS = {
     UPDATE_COLLECTION_POINT: 'Update Collection Point',
 } as const;
 
-export const AVAILABLE_PERMISSIONS = Object.values(PERMISSIONS);
+// The assistant API requires a staff role in addition to its page permission.
+export const isAssistantStaff = (role: string | null) => role === 'admin' || role === 'super_admin';
 
 export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     super_admin: [

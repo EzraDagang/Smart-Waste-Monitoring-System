@@ -70,6 +70,14 @@ describe('applyFilters', () => {
     // 4. Date & Timestamp Formatting Rules
     // =========================================================================
     describe('4. Date & Timestamp Formatting Rules', () => {
+        it('keeps both bounds of an inclusive reporting date range', () => {
+            applyFilters(mockQuery, [
+                { field: 'date', operator: '>=', value: '2025-01-01' },
+                { field: 'date', operator: '<=', value: '2025-12-31' },
+            ]);
+            expect(mockQuery.gte).toHaveBeenCalledExactlyOnceWith('date', '2025-01-01');
+            expect(mockQuery.lte).toHaveBeenCalledExactlyOnceWith('date', '2025-12-31');
+        });
         it('TC-07: should expand date with ">" operator to end-of-day timestamp T23:59:59', () => {
             applyFilters(mockQuery, [{ field: 'date', value: '2026-05-10', operator: '>' }]);
             expect(mockQuery.gt).toHaveBeenCalledWith('date', '2026-05-10T23:59:59');

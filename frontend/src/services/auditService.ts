@@ -1,3 +1,4 @@
+import { refreshDashboardAfter } from '../utils/dashboardCache';
 import { apiFetch } from "./apiFetch.ts";
 import type { AuditLogApiResponse } from "../types/AuditLog.ts";
 import type { Pagination } from "../types/Pagination.ts";
@@ -14,29 +15,29 @@ export const getAuditLogs = async (page?: number, pageSize?: number, filters?: F
 };
 
 export const restoreRecords = async (ids: string[], logId: string) => {
-    return apiFetch('/audit/restore', {
+    return refreshDashboardAfter(apiFetch('/audit/restore', {
         method: 'POST',
         body: JSON.stringify({ ids, logId }),
-    });
+    }), 'waste');
 };
 
 export const restoreColumn = async (columnName: string, logId: string) => {
-    return apiFetch('/audit/restore-column', {
+    return refreshDashboardAfter(apiFetch('/audit/restore-column', {
         method: 'POST',
         body: JSON.stringify({ columnName, logId }),
-    });
+    }), 'waste');
 };
 
 export const deleteRecordsPermanently = async (logId: string) => {
-    return apiFetch('/audit/delete-records-permanently', {
+    return refreshDashboardAfter(apiFetch('/audit/delete-records-permanently', {
         method: 'POST',
         body: JSON.stringify({ logId }),
-    });
+    }), 'waste');
 };
 
 export const deleteColumnPermanently = async (logId: string) => {
-    return apiFetch('/audit/delete-column-permanently', {
+    return refreshDashboardAfter(apiFetch('/audit/delete-column-permanently', {
         method: 'POST',
         body: JSON.stringify({ logId }),
-    });
+    }), 'waste');
 };

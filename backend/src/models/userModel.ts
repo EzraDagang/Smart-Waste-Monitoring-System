@@ -4,7 +4,11 @@ export type UserRole = typeof USER_ROLES[number];
 export interface UserProvisioningPayload {
     email: string;
     role: UserRole;
-    password?: string;
+}
+
+export interface ProvisionedAccount {
+    user: UserResponse;
+    temporaryPassword: string;
 }
 
 export interface UserResponse {

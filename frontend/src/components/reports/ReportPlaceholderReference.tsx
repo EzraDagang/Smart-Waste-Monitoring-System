@@ -1,4 +1,5 @@
 import {useRef, useState} from 'react';
+import {useSessionStorageState} from '../../hooks/useSessionStorageState';
 import {
     diversionTableRows, graphPlaceholders, reportPlaceholder, scalarPlaceholders, tablePlaceholders,
 } from '../../config/reportPlaceholderCatalog';
@@ -12,7 +13,17 @@ function selectContents(element: HTMLElement) {
     selection.addRange(range);
 }
 
-export default function ReportPlaceholderReference() {
+export default function ReportPlaceholderReference({viewKey}: {viewKey: string}) {
+    const [sections, setSections] = useSessionStorageState<Record<string, boolean>>(viewKey + '.sections', {});
+    function sectionProps(key: string) {
+        return {
+            open: sections[key] ?? false,
+            onToggle: (event: React.SyntheticEvent<HTMLDetailsElement>) => {
+                const open = event.currentTarget.open;
+                setSections(previous => previous[key] === open ? previous : {...previous, [key]: open});
+            },
+        };
+    }
     const [feedback, setFeedback] = useState('');
     const sampleTable = useRef<HTMLTableElement>(null);
 
@@ -75,17 +86,17 @@ export default function ReportPlaceholderReference() {
             <p>Download the current template, edit it in Word and upload the revised DOCX. Copy a placeholder exactly as shown to restore that field. Remove placeholders for content you no longer need, including any unwanted headings or labels.</p>
             <p role="status" aria-live="polite" className="reports-copy-feedback">{feedback}</p>
 
-            <details>
+            <details {...sectionProps('annual')}>
                 <summary>Text and annual values</summary>
                 <p>Insert these anywhere in ordinary Word text, including headers and footers. They are optional and may appear more than once. Add unit labels such as kg separately.</p>
                 {placeholderList(scalarPlaceholders)}
             </details>
-            <details>
+            <details {...sectionProps('graphs')}>
                 <summary>Graphs</summary>
                 <p>Use any combination of the six graphs. Put each placeholder in its own paragraph in the document body, once per graph. Leave at least 14.82 cm for the image.</p>
                 {placeholderList(graphPlaceholders)}
             </details>
-            <details>
+            <details {...sectionProps('diversion')}>
                 <summary>Monthly waste diversion table</summary>
                 <p>The entire table is optional. To restore it, copy the sample below into Word. Keep the seven columns, the monthly placeholder row and the TOTAL row together. Every table placeholder must appear exactly once.</p>
                 <div className="reports-sample-table-scroll" tabIndex={0} aria-label="Sample monthly waste diversion table">

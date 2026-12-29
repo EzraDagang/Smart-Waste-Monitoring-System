@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import * as userController from '../controllers/userController.js';
-import { isAdmin } from '../middleware/authMiddleware.js';
+import { isAdmin, isStaff } from '../middleware/authMiddleware.js';
 
 const router = Router();
+
+router.get('/ptj-count', isStaff, userController.getPtjCount);
 
 // All routes here are for administrative use
 router.get('/', isAdmin, userController.fetchAllAccounts);

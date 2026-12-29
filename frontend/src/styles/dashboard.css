@@ -1,0 +1,113 @@
+.dashboard-overview {
+    --dashboard-cell-padding: clamp(2px, calc(1.4vh - 7px), 9px);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-height: 100%;
+}
+
+.dashboard-overview .dashboard-report {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+
+.dashboard-report > :first-child {
+    border-radius: inherit;
+}
+
+.dashboard-report-body, .dashboard-report-content, .dashboard-chart {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+    min-width: 0;
+}
+
+.dashboard-report-body {
+    padding: 12px;
+    gap: 14px;
+}
+
+.dashboard-category-totals {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+    overflow-x: auto;
+}
+
+.dashboard-category-total {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    flex: 1 0 155px;
+    min-width: 155px;
+    padding: 0.3rem 0.75rem;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--sidebar-primary);
+    border-radius: 8px;
+    background: var(--card);
+}
+
+.dashboard-category-total:only-child {
+    max-width: 240px;
+}
+
+.dashboard-category-total span {
+    color: #64748b;
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+
+.dashboard-category-total strong {
+    color: var(--text-h);
+    font-size: 1.1rem;
+    font-weight: 800;
+    line-height: 1.25;
+}
+
+.dashboard-category-total small {
+    font-size: 0.7em;
+}
+
+.dashboard-category-total .dashboard-category-total-caption {
+    color: #64748b;
+    font-size: 0.65rem;
+    line-height: 1.2;
+}
+
+.dashboard-report .data-table {
+    margin-top: 0;
+}
+
+.dashboard-chart {
+    background: white;
+}
+
+.dashboard-overview:has(.dashboard-chart) {
+    height: 100%;
+}
+
+.dashboard-overview:has(.dashboard-chart) .dashboard-report,
+.dashboard-overview:has(.dashboard-chart) .dashboard-report-body,
+.dashboard-overview:has(.dashboard-chart) .dashboard-report-content,
+.dashboard-chart {
+    flex: 1 1 auto;
+}
+
+.dashboard-chart-plot {
+    position: relative;
+    flex: 1 1 240px;
+    min-height: 200px;
+}
+
+.dashboard-chart-plot > .recharts-responsive-container {
+    position: absolute;
+    inset: 0;
+}
+

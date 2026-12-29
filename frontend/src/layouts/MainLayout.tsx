@@ -21,10 +21,10 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerTitle }) => {
             {user && <Sidebar />}
 
             <main className="app-main">
-                <div className="app-header-wrap">
+                {headerTitle && <div className="app-header-wrap layout-heading">
                     <Header title={headerTitle} />
-                </div>
-                <div className="app-content">
+                </div>}
+                <div className="app-content layout-page">
                     <Outlet />
                 </div>
             </main>
