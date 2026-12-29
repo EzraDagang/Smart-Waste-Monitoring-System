@@ -14,6 +14,13 @@ import FilterValueInput from '../components/filter/FilterValueInput.tsx';
 import FilterRemoveButton from '../components/filter/FilterRemoveButton.tsx';
 import { useCollectionPoints } from '../hooks/useCollectionPoint.ts';
 import { CollectionPointUtil } from '../utils/collectionPointsUtil.ts';
+import { uploadCsvChunks } from '../utils/uploadCsvChunks';
+import { saveAs } from 'file-saver';
+import { getSubmissionCsvFields } from '../utils/submissionCsvFields';
+import { createCsvCollectionPointLookup } from '../utils/csvCollectionPoints';
+import { generateSubmissionCsvTemplate } from '../utils/submissionCsvTemplate';
+import { parseSubmissionCsv } from '../utils/parseSubmissionCsv';
+import { validateSubmissionCsv } from '../utils/validateSubmissionCsv';
 
 const FILTERS_STORAGE_KEY = 'dataSubmission.filters';
 type SubmissionFilter = { field: string; operator: string; value: string };
@@ -28,10 +35,11 @@ export const DataSubmission = () => {
     const [selectedTab, setActiveTab] = useState<Tabs>('submit');
     const activeTab = selectedTab === 'config' && !canConfigureForm ? 'submit' : selectedTab;
     const [history, setHistory] = useState<any[]>([]);
-    const { data: config = [], syncColumnConfig } = useColumnConfig();
+    const { data: config = [], isLoading: configLoading, syncColumnConfig } = useColumnConfig();
     const [isUpdatingConfig, setIsUpdatingConfig] = useState(false);
     const collectionPoints = useCollectionPoints();
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [uploadProgress, setUploadProgress] = useState<string | null>(null);
     const [isDragging, setIsDragging] = useState(false);
     const [validationErrors, setValidationErrors] = useState<{ row: string; message: string }[]>([]);
     const [formData, setFormData] = useState<Record<string, FormFieldValue>>({});
@@ -166,11 +174,18 @@ export const DataSubmission = () => {
         }
     };
 
+    const csvLoading = configLoading || (collectionPoints.isLoading && config.some(field =>
+        field.isInForm && field.key === 'collection_point_id'));
+
     const handleDownloadTemplate = () => {
-        const a = document.createElement('a');
-        a.href = '/template.zip';
-        a.download = 'waste_submission_template.zip';
-        a.click();
+        try {
+            const fields = getSubmissionCsvFields(config);
+            const points = createCsvCollectionPointLookup(collectionPoints.allPoints);
+            const csv = generateSubmissionCsvTemplate(fields, points.choices);
+            saveAs(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }), 'waste_submission_template.csv');
+        } catch (error) {
+            setValidationErrors([{ row: 'Template', message: error instanceof Error ? error.message : String(error) }]);
+        }
     };
 
     const handleDragOver = (e: React.DragEvent) => {
@@ -185,6 +200,7 @@ export const DataSubmission = () => {
     const handleDrop = (e: React.DragEvent) => {
         e.preventDefault();
         setIsDragging(false);
+        if (uploadProgress !== null) return;
         const files = e.dataTransfer.files;
         if (files.length > 0) {
             setSelectedFile(files[0]);
@@ -206,119 +222,38 @@ export const DataSubmission = () => {
         if (input) input.value = '';
     };
 
-    const validateCSV = (text: string): { data: any[], errors: { row: string, message: string }[] } => {
-        const lines = text.split('\n').map(l => l.trim()).filter(line => line !== '');
-        const errors: { row: string, message: string }[] = [];
 
-        if (lines.length < 2) {
-            errors.push({ row: 'System', message: 'File is empty or missing data rows.' });
-            return { data: [], errors };
-        }
-
-        const headers = lines[0].split(',').map(h => h.trim());
-        const expectedHeaders = [
-            'date', 'wet_waste_mix', 'dry_waste_landscape', 'food_waste_compost_open_air',
-            'food_waste_anaerobic_digestion', 'green_waste_compost_open_air', 'textile_waste_recycled_reused',
-            'waste_separated_collected', 'used_cooking_oil', 'aerobic_composting', 'anaerobic_composting',
-            'waste_composted', 'waste_to_landfill', 'main_disposal_method', 'main_collection_area', 'data_resource'
-        ];
-
-        if (headers.length !== expectedHeaders.length) {
-            errors.push({ row: 'Header', message: `Header count mismatch. Expected ${expectedHeaders.length}, found ${headers.length}.` });
-        } else {
-            for (let i = 0; i < expectedHeaders.length; i++) {
-                if (headers[i] !== expectedHeaders[i]) {
-                    errors.push({ row: 'Header', message: `Header mismatch at column ${i + 1}. Expected "${expectedHeaders[i]}", found "${headers[i]}".` });
-                }
-            }
-        }
-
-        if (errors.length > 0) return { data: [], errors };
-
-        const allowedMethods = ['Composting', 'Anaerobic Digestion', 'Recycling', 'Landfill'];
-        const allowedZones = [
-            '1st Residential College (Kolej Kediaman Tuanku Abdul Rahman)', '2nd Residential College (Kolej Kediaman Tuanku Bahiyah)', '3rd Residential College (Kolej Kediaman Tuanku Kurshiah)', '4th Residential College (Kolej Kediaman Bestari)', '5th Residential College (Kolej Kediaman Dayasari)', '6th Residential College (Kolej Kediaman Ibnu Sina)', '7th Residential College (Kolej Kediaman Za\'ba)', '8th Residential College (Kolej Kediaman Kinabalu)', '9th Residential College (Kolej Kediaman Tun Syed Zahiruddin)', '10th Residential College (Kolej Kediaman Tun Ahmad Zaidi)', '11th Residential College (Kolej Kediaman Ungku Aziz)', '12th Residential College (Kolej Kediaman Raja Dr. Nazrin Shah)', '13th Residential College (KK13)', 'Faculty of Computer Science and Information Technology (FCSIT/FSKTM)', 'Faculty of Engineering', 'Faculty of Science', 'Faculty of Medicine', 'Faculty of Dentistry', 'Faculty of Pharmacy', 'Faculty of Law', 'Faculty of Business and Economics', 'Faculty of Built Environment', 'Faculty of Arts and Social Sciences', 'Faculty of Languages and Linguistics', 'Faculty of Education', 'Academy of Islamic Studies', 'Academy of Malay Studies', 'Centre for Foundation Studies (PASUM)', 'Sports and Exercise Sciences Centre', 'Cultural Centre (Pusat Kebudayaan)', 'Universiti Malaya Centre for Continuing Education (UMCCeD)', 'Chancellery (Pansor)', 'Universiti Malaya Medical Centre (UMMC/PPUM)', 'Main Library (Universiti Malaya Library)', 'Institute for Advanced Studies (IAS)', 'Asia-Europe Institute (AEI)', 'International Institute of Public Policy and Management (INPUMA)', 'Perdanasiswa Complex (Student Affairs Department/HEP)', 'Dewan Tunku Canselor (DTC)', 'UM Arena Complex / Varsity Stadium'
-        ];
-
-        const payload: any[] = [];
-        for (let i = 1; i < lines.length; i++) {
-            const values = lines[i].split(',').map(v => v.trim());
-            const rowLabel = `Row ${i + 1}`;
-            if (values.length !== expectedHeaders.length) {
-                errors.push({ row: rowLabel, message: `Column count mismatch (expected ${expectedHeaders.length}, found ${values.length}).` });
-                continue;
-            }
-            const row: any = {};
-            let rowHasError = false;
-            expectedHeaders.forEach((header, index) => {
-                const val = values[index];
-                if (['wet_waste_mix', 'dry_waste_landscape', 'food_waste_compost_open_air', 'food_waste_anaerobic_digestion', 'green_waste_compost_open_air', 'textile_waste_recycled_reused', 'waste_separated_collected', 'used_cooking_oil', 'aerobic_composting', 'anaerobic_composting', 'waste_composted', 'waste_to_landfill'].includes(header)) {
-                    if (val === '') { errors.push({ row: rowLabel, message: `${header} cannot be empty.` }); rowHasError = true; }
-                    else {
-                        const num = Number.parseFloat(val);
-                        if (Number.isNaN(num)) { errors.push({ row: rowLabel, message: `${header} must be a valid number (found "${val}").` }); rowHasError = true; }
-                        else if (num < 0) { errors.push({ row: rowLabel, message: `${header} must be a positive number (found "${val}").` }); rowHasError = true; }
-                        else row[header] = num;
-                    }
-                } else if (header === 'date') {
-                    if (!val) {
-                        errors.push({ row: rowLabel, message: 'date cannot be empty.' });
-                        rowHasError = true;
-                    } else if (!/^\d{2}\/\d{2}\/\d{4}$/.test(val)) {
-                        errors.push({ row: rowLabel, message: `date must be in DD/MM/YYYY format (found "${val}").` });
-                        rowHasError = true;
-                    } else {
-                        const [day, month, year] = val.split('/').map(Number);
-                        const d = new Date(year, month - 1, day);
-                        if (Number.isNaN(d.getTime()) || d.getDate() !== day || d.getMonth() !== month - 1 || d.getFullYear() !== year) {
-                            errors.push({ row: rowLabel, message: `Invalid chronological date: "${val}".` });
-                            rowHasError = true;
-                        } else {
-                            row[header] = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-                        }
-                    }
-                }
-                else if (header === 'main_disposal_method') {
-                    if (!allowedMethods.includes(val)) { errors.push({ row: rowLabel, message: `Invalid main_disposal_method "${val}". Allowed: ${allowedMethods.join(', ')}.` }); rowHasError = true; }
-                    else row[header] = val;
-                } else if (header === 'main_collection_area') {
-                    if (!allowedZones.includes(val)) { errors.push({ row: rowLabel, message: `Invalid main_collection_area "${val}". Did you spell it correctly?` }); rowHasError = true; }
-                    else row[header] = val;
-                }
-            });
-            if (!rowHasError) payload.push(row);
-        }
-        return { data: payload, errors };
-    };
-
-    const handleUpload = () => {
-        if (!selectedFile) return;
+    const handleUpload = async () => {
+        if (!selectedFile || uploadProgress !== null) return;
         setValidationErrors([]);
-
-        const reader = new FileReader();
-        reader.onload = async (e) => {
-            const text = e.target?.result as string;
-            const { data, errors } = validateCSV(text);
+        setUploadProgress('Checking CSV…');
+        try {
+            const text = await selectedFile.text();
+            const fields = getSubmissionCsvFields(config);
+            const points = createCsvCollectionPointLookup(collectionPoints.allPoints);
+            const { rows: data, errors } = validateSubmissionCsv(parseSubmissionCsv(text, fields), fields, points);
 
             if (errors.length > 0) {
-                setValidationErrors(errors);
+                setValidationErrors(errors.map(error => ({ row: `Row ${error.line}, ${error.column}`, message: error.message })));
+                return;
+            }
+            if (!data.length) {
+                setValidationErrors([{ row: 'Entries', message: 'Enter at least one row in the columns on the left.' }]);
                 return;
             }
 
-            try {
-                const batchId = `BATCH-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
-
-                for (const row of data) {
-                    await submitData({ ...row, data_resource: "Batch Upload", batch_id: batchId }, user?.email || 'Unknown');
-                }
-                showToast(`Successfully uploaded batch with ${data.length} records!`);
-                handleRemoveFile();
-                setActiveTab('history');
-            } catch (err: any) {
-                setValidationErrors([{ row: 'Server', message: err.message }]);
-            }
-        };
-        reader.readAsText(selectedFile);
+            const batchId = `BATCH-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+            const reportProgress = (count: number) => setUploadProgress(`${count} of ${data.length} rows confirmed`);
+            reportProgress(0);
+            await uploadCsvChunks(data, batchId, records => submitData(records, user?.email || 'Unknown'), reportProgress);
+            showToast(`Successfully uploaded batch with ${data.length} records!`);
+            handleRemoveFile();
+            setActiveTab('history');
+        } catch (error) {
+            setValidationErrors([{ row: 'Upload', message: error instanceof Error ? error.message : String(error) }]);
+        } finally {
+            setUploadProgress(null);
+        }
     };
 
     const tabStyle = (tab: Tabs) => ({
@@ -501,6 +436,7 @@ export const DataSubmission = () => {
                             type="file"
                             id="file-upload"
                             accept=".csv"
+                            disabled={uploadProgress !== null}
                             style={{ display: 'none' }}
                             onChange={handleFileSelect}
                         />
@@ -515,16 +451,18 @@ export const DataSubmission = () => {
                     <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', alignItems: 'center' }}>
                         <button
                             onClick={handleDownloadTemplate}
+                            disabled={csvLoading}
                             className="btn-action"
                             style={{ backgroundColor: '#ffffff', color: 'var(--sidebar-primary)', border: '1px solid var(--sidebar-primary)' }}
                         >
-                            Download Template Package
+                            Download CSV Template
                         </button>
                         {selectedFile && (
                             <div style={{ display: 'flex', gap: '0.75rem' }}>
                                 <button
                                     className="btn-action"
                                     onClick={handleUpload}
+                                    disabled={csvLoading || uploadProgress !== null}
                                 >
                                     Upload {selectedFile.name}
                                 </button>
@@ -532,6 +470,7 @@ export const DataSubmission = () => {
                                     className="btn-action"
                                     style={{ backgroundColor: '#fee2e2', color: '#991b1b', border: '1px solid #fee2e2' }}
                                     onClick={handleRemoveFile}
+                                    disabled={uploadProgress !== null}
                                 >
                                     Remove
                                 </button>
@@ -539,9 +478,10 @@ export const DataSubmission = () => {
                         )}
                     </div>
                     <p style={{ marginTop: '1rem', fontSize: '0.85rem', color: '#666' }}>
-                        This package contains the CSV template and a description file for accepted disposal methods and collection areas.
+                        Enter records on the left. Copy the sample row or individual accepted values from the right.
                     </p>
 
+                    {uploadProgress && <p role="status">{uploadProgress}</p>}
                     {validationErrors.length > 0 && (
                         <div style={{
                             marginTop: '2rem',
@@ -554,7 +494,7 @@ export const DataSubmission = () => {
                             margin: '2rem auto 0 auto'
                         }}>
                             <h4 style={{ color: '#991b1b', margin: '0 0 1rem 0', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                Validation Errors ({validationErrors.length})
+                                Upload issues ({validationErrors.length})
                             </h4>
                             <div style={{
                                 maxHeight: '300px',
@@ -579,9 +519,6 @@ export const DataSubmission = () => {
                                     </tbody>
                                 </table>
                             </div>
-                            <p style={{ marginTop: '1rem', fontSize: '0.8rem', fontStyle: 'italic', color: '#991b1b' }}>
-                                Please correct these issues in your CSV and try uploading again.
-                            </p>
                         </div>
                     )}
                 </div>

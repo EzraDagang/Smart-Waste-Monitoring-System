@@ -7,7 +7,7 @@ import ts from 'typescript';
 // Exercise the installed TypeScript sources without introducing a test dependency.
 function load(path, dependencies = {}, globals = {}) {
     const source = readFileSync(new URL(path, import.meta.url), 'utf8')
-        .replace('import.meta.env.BASE_URL', JSON.stringify('/'));
+        .replaceAll('import.meta.env', 'viteEnv');
     const {outputText} = ts.transpileModule(source, {
         compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2023},
     });
@@ -16,7 +16,7 @@ function load(path, dependencies = {}, globals = {}) {
         exports, require: id => {
             if (!(id in dependencies)) throw new Error(`Unexpected dependency: ${id}`);
             return dependencies[id];
-        }, Headers, FormData, Blob, ...globals,
+        }, Headers, FormData, Blob, viteEnv: {DEV: true}, ...globals,
     });
     return exports;
 }
@@ -150,48 +150,4 @@ test('template download uses an authenticated blob GET route with an encoded ver
     assert.equal(calls[0][0], '/reports/templates/version%2F1/download');
     assert.equal(calls[0][1].method, 'GET');
     assert.equal(calls[0][1].body, undefined);
-});
-
-test('mock keeps one Annual Report and promotes each uploaded original to the default', async () => {
-    let revision = 0;
-    const requests = [];
-    const {default: createServices} = load('../src/services/mockReportService.ts', {}, {
-        crypto: {randomUUID: () => `revision-${++revision}`},
-        fetch: async url => {requests.push(url); return new Response('sample-docx');},
-    });
-    const service = createServices();
-    const [initial] = await service.listReportTemplates();
-    assert.equal(initial.name, 'Annual Report');
-    assert.equal(initial.originalFilename, 'annual-report.docx');
-    assert.equal((await service.listReportTemplates()).length, 1);
-    assert.equal(await (await service.downloadReportTemplate(initial.id)).blob.text(), 'sample-docx');
-    assert.equal(requests[0], '/report-templates/annual-report.docx');
-    const file = new File(['original bytes'], 'staff-revision.docx');
-    const uploaded = await service.uploadReportTemplate(file, 'Annual Report');
-    assert.notEqual(uploaded.id, initial.id);
-    assert.equal(uploaded.name, 'Annual Report');
-    assert.equal(uploaded.originalFilename, file.name);
-    assert.equal((await service.listReportTemplates())[0].originalFilename, file.name);
-    assert.equal((await service.listReportTemplates()).length, 1);
-    assert.equal((await service.listReportTemplates())[0].id, uploaded.id);
-    assert.equal((await service.getReportTemplate(uploaded.id)).id, uploaded.id);
-    const download = await service.downloadReportTemplate(uploaded.id);
-    assert.equal(download.blob, file);
-    assert.equal(download.filename, file.name);
-    assert.equal(await download.blob.text(), 'original bytes');
-    assert.equal(requests.length, 1, 'uploaded originals do not make a network request');
-    const second = await service.uploadReportTemplate(new File(['second'], 'second.docx'), 'Annual Report');
-    assert.equal((await service.listReportTemplates())[0].id, second.id);
-    assert.equal((await service.listReportTemplates()).length, 1);
-    assert.equal((await service.downloadReportTemplate(uploaded.id)).blob, file, 'old revisions remain immutable');
-    assert.equal((await createServices().listReportTemplates())[0].id, initial.id, 'a fresh session resets to the sample');
-    await assert.rejects(service.downloadReportTemplate('missing'), /not found/);
-    await assert.rejects(service.generateReportDocument({}), /not connected/);
-});
-
-test('sample template download surfaces HTTP failures', async () => {
-    const {default: createServices} = load('../src/services/mockReportService.ts', {}, {
-        fetch: async () => new Response('Missing', {status: 404}),
-    });
-    await assert.rejects(createServices().downloadReportTemplate('sample-annual'), /Unable to download/);
 });

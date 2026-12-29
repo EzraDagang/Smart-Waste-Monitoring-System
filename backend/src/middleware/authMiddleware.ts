@@ -35,5 +35,5 @@ const allowRoles = (roles: string[], forbiddenMessage = 'Permission error occurr
 
 export const isPTJ = allowRoles(['ptj', 'super_admin'], "Forbidden: PTJ access required");
 export const isTruckDriver = allowRoles(['truck_driver', 'super_admin'], "Forbidden: Truck Driver access required");
-export const isAdmin = allowRoles(['super_admin'], 'Forbidden: Super Admin access required');
+export const isAdmin = allowRoles(['super_admin'], 'Forbidden: UMZWC Super Admin access required');
 export const isStaff = allowRoles(['admin', 'super_admin'], 'Forbidden: Staff access required');

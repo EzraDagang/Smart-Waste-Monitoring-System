@@ -1,4 +1,4 @@
-import { normalizePublicDashboardCategories, selectDashboardSummary, wasteDiversionCategories } from '../utils/dashboardSummary';
+import { normalizePublicDashboardCategories, normalizePublicDashboardTabs, selectDashboardSummary, wasteDiversionCategories } from '../utils/dashboardSummary';
 import type { DashboardBreakdownSelection, DashboardCategoryKey, DashboardSummary } from '../types/dashboardSummary';
 import React, { useMemo, useEffect, useState, useRef } from 'react';
 import '../styles/App.css';
@@ -54,11 +54,14 @@ const PublicDashboard: React.FC = () => {
                 if (!data || !data.is_published) {
                     setError('This dashboard is not publicly available.');
                 } else {
-                    setConfig({ ...data, enabled_categories: normalizePublicDashboardCategories(data.enabled_categories) });
-                    // Set initial active tab based on what's enabled
-                    if (data.enabled_tabs.length > 0) {
-                        setActiveMainTab(data.enabled_tabs[0]);
+                    const enabledTabs = normalizePublicDashboardTabs(data.enabled_tabs);
+                    if (enabledTabs.length === 0) {
+                        setError('This dashboard is not publicly available.');
+                        return;
                     }
+                    setConfig({ ...data, enabled_tabs: enabledTabs, enabled_categories: normalizePublicDashboardCategories(data.enabled_categories) });
+                    // Set initial active tab based on what's enabled
+                    setActiveMainTab(enabledTabs[0]!);
                     if (data.enabled_subtabs.length > 0) {
                         setActiveSubTab(data.enabled_subtabs[0]);
                     }
@@ -86,7 +89,9 @@ const PublicDashboard: React.FC = () => {
     const breakdownQuery = useMemo(() => {
         if (!config) return null;
         return JSON.stringify(Object.fromEntries(Object.entries(CATEGORIES_DATA).map(([tab, choices]) => [tab,
-            choices.filter(c => (config.enabled_categories[tab] || []).includes(c.key)).map(c => c.key),
+            config.enabled_tabs.includes(tab)
+                ? choices.filter(c => (config.enabled_categories[tab] || []).includes(c.key)).map(c => c.key)
+                : [],
         ])));
     }, [config]);
     useEffect(() => {

@@ -3,6 +3,8 @@ import {useEffect, useRef, useState} from 'react';
 
 import type {ReportsState} from '../types/report';
 import useReports from '../hooks/useReports';
+import {useAuth} from '../context/AuthContext';
+import {useSessionStorageState} from '../hooks/useSessionStorageState';
 import {saveReportDownload} from '../utils/reportDownload';
 import ReportTemplateUpload from '../components/reports/ReportTemplateUpload';
 import ReportPlaceholderReference from '../components/reports/ReportPlaceholderReference';
@@ -38,7 +40,9 @@ function validateReportForm(
 }
 
 export default function Reports() {
-    const [activeTab, setActiveTab] = useState<'generate' | 'update'>('generate');
+    const {user} = useAuth();
+    const viewKey = `reports.view.${user?.id}`;
+    const [activeTab, setActiveTab] = useSessionStorageState<'generate' | 'update'>(viewKey + '.tab', 'generate');
     const reports = useReports();
     const [file, setFile] = useState<File | null>(null);
 
@@ -49,7 +53,7 @@ export default function Reports() {
     const [loaded, setLoaded] = useState<{id: string; template: Template | null; error: string}>({id: '', template: null, error: ''});
     const template = loaded.id === templateId ? loaded.template : null;
     const loadingTemplate = Boolean(templateId && loaded.id !== templateId);
-    const [selectedYear, setYear] = useState('');
+    const [selectedYear, setYear] = useSessionStorageState(viewKey + '.year', '');
     const year = reports.availableYears.includes(Number(selectedYear)) ? selectedYear : '';
     const [errors, setErrors] = useState<string[]>([]);
     const [success, setSuccess] = useState('');
@@ -224,7 +228,7 @@ export default function Reports() {
                     </div>
                 <ReportTemplateUpload file={file} error={uploadError} pending={uploading || generating}
                     onFileChange={handleTemplateFileChange} onUpload={handleUploadTemplate}/>
-                <ReportPlaceholderReference/>
+                <ReportPlaceholderReference viewKey={viewKey}/>
             </div>
             {errors.length > 0 && <ul className="reports-feedback reports-error" role="alert">{errors.map(error => <li key={error}>{error}</li>)}</ul>}
             {success && <p className="reports-feedback reports-success" role="status">{success}</p>}

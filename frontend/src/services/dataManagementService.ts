@@ -1,3 +1,4 @@
+import { refreshDashboardAfter } from '../utils/dashboardCache';
 import type { DashboardBreakdownSelection, DashboardCategoryKey, DashboardSummary } from '../types/dashboardSummary';
 import { apiFetch } from "./apiFetch.ts";
 import type { ColumnType } from "../types/FieldConfig.ts";
@@ -21,34 +22,34 @@ export const getSummaryByYear = async (year: string, categories?: DashboardCateg
 };
 
 export const addData = async (data: any) => {
-    return apiFetch('/data-management/', {
+    return refreshDashboardAfter(apiFetch('/data-management/', {
         method: 'POST',
         body: JSON.stringify(data),
-    });
+    }), 'waste');
 };
 
 export const updateData = async (id: string, data: any) => {
-    return apiFetch(`/data-management/${id}`, {
+    return refreshDashboardAfter(apiFetch(`/data-management/${id}`, {
         method: 'PUT',
         body: JSON.stringify(data),
-    });
+    }), 'waste');
 };
 
 export const deleteData = async (id: string) => {
-    return apiFetch(`/data-management/${id}`, {
+    return refreshDashboardAfter(apiFetch(`/data-management/${id}`, {
         method: 'DELETE',
-    });
+    }), 'waste');
 };
 
 export const deleteMultipleData = async (ids: string[]) => {
-    return apiFetch('/data-management/', {
+    return refreshDashboardAfter(apiFetch('/data-management/', {
         method: 'DELETE',
         body: JSON.stringify({ ids }),
-    });
+    }), 'waste');
 };
 
 export const addColumn = async (label: string, type: ColumnType, defaultValue: string | null, unit = '') => {
-    return apiFetch('/data-management/column', {
+    return refreshDashboardAfter(apiFetch('/data-management/column', {
         method: 'POST',
         body: JSON.stringify({
             colLabel: label,
@@ -56,14 +57,14 @@ export const addColumn = async (label: string, type: ColumnType, defaultValue: s
             defaultVal: defaultValue,
             unit
         }),
-    });
+    }), 'waste');
 };
 
 export const deleteColumn = async (colName: string) => {
-    return apiFetch('/data-management/column', {
+    return refreshDashboardAfter(apiFetch('/data-management/column', {
         method: 'DELETE',
         body: JSON.stringify({
             colName: colName
         }),
-    });
+    }), 'waste');
 };

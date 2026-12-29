@@ -58,13 +58,13 @@ describe('marking a point as collected', () => {
 
 describe('account role validation', () => {
     const response = () => {
-        const res = { status: vi.fn(), json: vi.fn() };
+        const res = { set: vi.fn().mockReturnThis(), status: vi.fn(), json: vi.fn() };
         res.status.mockReturnValue(res);
         return res;
     };
     const create = async (role: string) => {
         const res = response();
-        const body = { email: 'driver@example.com', password: 'password', role };
+        const body = { email: 'driver@example.com', role };
         await provisionAccount({ body } as Request, res as unknown as Response, vi.fn());
         return res;
     };
@@ -75,6 +75,10 @@ describe('account role validation', () => {
     };
 
     it('accepts truck_driver on create and update', async () => {
+        vi.mocked(userService.provisionUser).mockResolvedValue({
+            user: { id: 'user', email: 'driver@example.com', role: 'truck_driver' },
+            temporaryPassword: 'test-only',
+        });
         expect((await create('truck_driver')).status).toHaveBeenCalledWith(201);
         expect((await update('truck_driver')).status).toHaveBeenCalledWith(200);
     });

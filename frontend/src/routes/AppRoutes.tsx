@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ProtectedRoute from '../components/ProtectedRoute';
@@ -21,22 +22,27 @@ import KpiMonitoring from '../pages/KpiMonitoring';
 import CollectionPoint from '../pages/CollectionPoint';
 import CollectionPointPickup from '../pages/CollectionPointPickup';
 import UpdateCollectionLevel from '../pages/UpdateCollectionLevel';
-import { PERMISSIONS } from '../constants/permissions';
+import { getNavigationItems } from '../constants/navigation';
+import { isAssistantStaff, PERMISSIONS } from '../constants/permissions';
+
+const AiAssistant = lazy(() => import('../pages/AiAssistant'));
 
 const AppRoutes = () => {
-    const { user, role, isLoading, requiresPasswordChange } = useAuth();
+    const { user, role, permissions, isLoading, requiresPasswordChange } = useAuth();
     const location = useLocation();
 
     const getTitle = () => {
         switch (location.pathname) {
             case '/':
-                return role === 'ptj' ? 'Data Submission' : 'Dashboard';
+                return 'Dashboard';
             case '/submit':
                 return 'Data Submission';
             case '/approve':
                 return 'Submission Review';
             case '/reports':
                 return 'Reports';
+            case '/assistant':
+                return 'AI Assistant';
             case '/data':
                 return 'Data Management';
             case '/kpi':
@@ -88,9 +94,18 @@ const AppRoutes = () => {
             {/* Authenticated Layout Wrapper */}
             <Route element={<MainLayout headerTitle={getTitle()} />}>
 
-                {/* DASHBOARD ACCESS */}
-                <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.DASHBOARD} />}>
-                    {role !== 'ptj' && <Route path="/" element={<Dashboard />} />}
+                {user && role && !permissions.includes(PERMISSIONS.DASHBOARD) ? (
+                    <Route path="/" element={<Navigate to={getNavigationItems(role, permissions)[0]?.path ?? '/unauthorized'} replace />} />
+                ) : (
+                    <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.DASHBOARD} />}>
+                        <Route path="/" element={<Dashboard key={user?.id} />} />
+                    </Route>
+                )}
+
+                <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.AI_ASSISTANT} />}>
+                    <Route path="/assistant" element={isAssistantStaff(role)
+                        ? <Suspense fallback={<p role="status">Loading assistant…</p>}><AiAssistant key={user?.id} /></Suspense>
+                        : <Navigate to="/unauthorized" replace />} />
                 </Route>
 
                 {/* DATA SUBMISSION ACCESS */}
@@ -98,8 +113,6 @@ const AppRoutes = () => {
                     <Route path="/submit" element={<DataSubmission />} />
                     <Route path="/view/:id" element={<SubmissionView />} />
                     <Route path="/view/batch/:batchId" element={<SubmissionView />} />
-                    {/* If PTJ lands on root, send to submit */}
-                    {role === 'ptj' && <Route path="/" element={<Navigate to="/submit" replace />} />}
                 </Route>
 
                 {/* SUBMISSION REVIEW ACCESS */}
@@ -110,7 +123,7 @@ const AppRoutes = () => {
                 </Route>
 
                 <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.REPORTS} />}>
-                    <Route path="/reports" element={<Reports />} />
+                    <Route path="/reports" element={<Reports key={user?.id} />} />
                 </Route>
                 {/* DATA MANAGEMENT ACCESS */}
                 <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.DATA_MANAGEMENT} />}>
@@ -124,12 +137,12 @@ const AppRoutes = () => {
 
                 {/* PUBLIC TRANSPARENCY ACCESS */}
                 <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.PUBLIC_TRANSPARENCY} />}>
-                    <Route path="/transparency" element={<PublicTransparency />} />
+                    <Route path="/transparency" element={<PublicTransparency key={user?.id} />} />
                 </Route>
 
                 {/* ACCOUNTS & ROLES ACCESS */}
                 <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.ACCOUNTS_AND_ROLES} />}>
-                    <Route path="/settings" element={<ManageAccounts />} />
+                    <Route path="/settings" element={<ManageAccounts key={user?.id} />} />
                 </Route>
 
                 <Route element={<ProtectedRoute requiredPermission={PERMISSIONS.KPI_MONITORING} />}>

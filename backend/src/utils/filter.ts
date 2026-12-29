@@ -54,7 +54,11 @@ export function applyFilters<T>(
 
         // 3. Special Date Handling (Expands 'YYYY-MM-DD' into full-day timestamps)
         if (f.field === 'date' || f.field.endsWith('_at')) {
-            if (f.operator === '>') {
+            if (f.field === 'date' && f.operator === '>=') {
+                updatedQuery = updatedQuery.gte(targetColumn, f.value);
+            } else if (f.field === 'date' && f.operator === '<=') {
+                updatedQuery = updatedQuery.lte(targetColumn, f.value);
+            } else if (f.operator === '>') {
                 updatedQuery = updatedQuery.gt(targetColumn, `${f.value}T23:59:59`);
             } else if (f.operator === '<') {
                 updatedQuery = updatedQuery.lt(targetColumn, `${f.value}T00:00:00`);

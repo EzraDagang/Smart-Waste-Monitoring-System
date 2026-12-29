@@ -1,28 +1,44 @@
-import {useCallback, useId, useRef, useState} from 'react';
+import {useCallback, useRef, useState} from 'react';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import type {GenerateInput, ReportServices, Template} from '../types/report';
 import {reportServices} from '../services/reportService';
+import {useAuth} from '../context/AuthContext';
+
+const freshTime = 60_000;
 
 // A12: use the authenticated HTTP services by default.
 export default function useReports(services: ReportServices = reportServices) {
     const queryClient = useQueryClient();
-    const instanceId = useId();
-    const templatesKey = ['reports', instanceId, 'templates'];
+    const {user, role} = useAuth();
+    const scope = [user?.id, role];
+    const templatesKey = ['reports', 'templates', ...scope];
     const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
     const selectionVersion = useRef(0);
     const templatesQuery = useQuery({
         queryKey: templatesKey,
         queryFn: () => services.listReportTemplates(),
+        staleTime: freshTime,
+        enabled: Boolean(user && role),
         retry: false,
     });
     const yearsQuery = useQuery({
-        queryKey: ['reports', instanceId, 'years'],
+        queryKey: ['reports', 'years', ...scope],
         queryFn: () => services.listReportYears(),
+        staleTime: freshTime,
+        enabled: Boolean(user && role),
         retry: false,
     });
 
     const templateMutation = useMutation({
-        mutationFn: (id: string) => services.getReportTemplate(id),
+        mutationFn: (id: string) => queryClient.fetchQuery({
+            queryKey: ['reports', 'template', ...scope, id],
+            queryFn: async () => {
+                const template = await services.getReportTemplate(id);
+                if (template.id !== id) throw new Error('The loaded template does not match the selected version.');
+                return template;
+            },
+            staleTime: freshTime,
+        }),
     });
     const {mutateAsync: fetchTemplate} = templateMutation;
 
@@ -31,7 +47,6 @@ export default function useReports(services: ReportServices = reportServices) {
         const version = ++selectionVersion.current;
         setSelectedTemplate(null);
         const template = await fetchTemplate(id);
-        if (template.id !== id) throw new Error('The loaded template does not match the selected version.');
         if (version === selectionVersion.current) setSelectedTemplate(template);
         return template;
     }, [fetchTemplate]);
@@ -40,7 +55,7 @@ export default function useReports(services: ReportServices = reportServices) {
     const uploadMutation = useMutation({
         mutationFn: ({file, name}: {file: File; name: string}) => services.uploadReportTemplate(file, name),
         onSuccess: async () => {
-            await queryClient.invalidateQueries({queryKey: templatesKey});
+            await queryClient.invalidateQueries({queryKey: ['reports', 'templates']});
         },
     });
     const {mutateAsync: upload} = uploadMutation;
