@@ -1,10 +1,14 @@
 import type { SubmissionCsvField } from './submissionCsvFields';
 
+function isWeightField(field: SubmissionCsvField): boolean {
+    return field.kind === 'numeric' && /\(kg\)$/i.test(field.header);
+}
+
 function sampleValue(field: SubmissionCsvField, choices: readonly string[]): string {
     if (choices.length) return choices[0];
     switch (field.kind) {
         case 'text': return 'Example';
-        case 'numeric': return '12.50';
+        case 'numeric': return isWeightField(field) ? '12.34' : '12.50';
         case 'integer': return '1';
         default: return String(field.blankValue);
     }
@@ -32,7 +36,8 @@ export function generateSubmissionCsvTemplate(
         field.kind === 'collection-point' ? collectionPointChoices : field.choices ?? []);
     const empty = fields.map(() => '');
     const rows = [
-        [...headers, '', ...headers.map(header => `Example - ${header}`)],
+        [...headers, '', ...fields.map(field =>
+            `Example - ${field.header}${isWeightField(field) ? ' (2 decimal places)' : ''}`)],
         [...empty, '', ...fields.map((field, index) => sampleValue(field, choices[index]))],
     ];
 

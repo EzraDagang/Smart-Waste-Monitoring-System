@@ -12,8 +12,8 @@ describe('submission CSV template', () => {
         ]);
         const csv = generateSubmissionCsvTemplate(fields, ['Gate, "West"', 'Park']);
         expect(csv.split('\r\n')).toEqual([
-            'Collection Point,Mass (kg),Sorted,,Example - Collection Point,Example - Mass (kg),Example - Sorted',
-            ',,,,"Gate, ""West""",12.50,True',
+            'Collection Point,Mass (kg),Sorted,,Example - Collection Point,Example - Mass (kg) (2 decimal places),Example - Sorted',
+            ',,,,"Gate, ""West""",12.34,True',
             ',,,,,,',
             ',,,,Accepted values - Collection Point,,Accepted values - Sorted',
             ',,,,"Gate, ""West""",,True',
