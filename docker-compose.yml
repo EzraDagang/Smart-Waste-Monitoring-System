@@ -22,6 +22,9 @@ services:
       SUPABASE_URL: ${SUPABASE_URL}
       SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
       DATABASE_URL: ${DATABASE_URL}
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      GEMINI_MODEL: ${GEMINI_MODEL}
+
     # Keeps 127.0.0.1:8000 working between backend and ai-service
     network_mode: service:ai-service
     depends_on:
