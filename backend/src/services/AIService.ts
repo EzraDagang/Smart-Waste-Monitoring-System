@@ -1,4 +1,4 @@
-import { supabaseClient } from "../config/databaseConnection.js";
+import * as wasteSubmissionsRepository from '../repositories/wasteSubmissionsRepository.js';
 import {LogLevels, logService} from "../utils/logger.js";
 import {ApplicationError} from "../utils/applicationError.js";
 import type {AnalyzationResult} from "../types/ai.js";
@@ -24,12 +24,7 @@ class AIService {
         logService('AIService', 'trainAnomalyDetectionModel', LogLevels.INFO, "Initiating model retraining pipeline...");
 
         // Fetch latest 3000 data from DB
-        let { data: wasteData, error } = await supabaseClient
-            .from('waste_submissions')
-            .select('*', { count: 'exact' })
-            .eq('status', 'Approved')
-            .order('date', { ascending: false })
-            .limit(3000);
+        let { data: wasteData, error } = await wasteSubmissionsRepository.getTrainingRecords();
 
         if (error || !wasteData) {
             logService('AIService', 'trainAnomalyDetectionModel', LogLevels.ERROR, "Failed to fetch approved waste data from Supabase", { error });

@@ -4,6 +4,7 @@ import { userRoles } from '../db/schema.js';
 import { ApplicationError } from '../utils/applicationError.js';
 import { db, supabaseClient } from '../config/databaseConnection.js';
 import type { ProvisionedAccount, UserProvisioningPayload, UserResponse, UserUpdatePayload } from '../models/userModel.js';
+import userRolesRepository from '../repositories/userRolesRepository.js';
 import { LogLevels, logService } from "../utils/logger.js";
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
@@ -38,11 +39,7 @@ export const provisionUser = async ({ email, role }: UserProvisioningPayload): P
     const newUserId = authData.user.id;
 
     // 2. Map the newly generated Auth UUID to their designated application role
-    const { error: dbError } = await supabaseClient
-        .from('user_roles')
-        .insert([
-            { id: newUserId, email: email, role: role }
-        ]);
+    const { error: dbError } = await userRolesRepository.insertRole(newUserId, email, role);
 
     // 3. Transaction Safety Rollback
     if (dbError) {
@@ -60,9 +57,7 @@ export const provisionUser = async ({ email, role }: UserProvisioningPayload): P
 };
 
 export const getAllUsers = async (): Promise<UserResponse[]> => {
-    const { data, error } = await supabaseClient
-        .from('user_roles')
-        .select('id, email, role');
+    const { data, error } = await userRolesRepository.listRoles();
 
     if (error) {
         log("getAllUsers", LogLevels.ERROR, "Failed to fetch users", error);
@@ -99,16 +94,11 @@ const applyUserUpdate = async (id: string | string[], payload: UserUpdatePayload
     }
 
     // 2. Update user_roles table
-    const updateData: any = {};
+    const updateData: UserUpdatePayload = {};
     if (email) updateData.email = email;
     if (role) updateData.role = role;
 
-    const { data: dbData, error: dbError } = await supabaseClient
-        .from('user_roles')
-        .update(updateData)
-        .eq('id', id)
-        .select()
-        .single();
+    const { data: dbData, error: dbError } = await userRolesRepository.updateRole(id, updateData);
 
     if (dbError) {
         log("updateUser", LogLevels.ERROR, "Failed to update user in database", dbError);
@@ -134,10 +124,7 @@ const removeUser = async (id: string | string[]): Promise<void> => {
     }
 
     // 2. Explicitly delete from user_roles just in case
-    const { error: dbError } = await supabaseClient
-        .from('user_roles')
-        .delete()
-        .eq('id', id);
+    const { error: dbError } = await userRolesRepository.deleteRole(id);
 
     if (dbError) {
         log("deleteUser", LogLevels.ERROR, "Failed to delete user from database", dbError);

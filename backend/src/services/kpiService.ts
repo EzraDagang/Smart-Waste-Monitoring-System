@@ -1,6 +1,8 @@
-import { and, eq, gte, lte, sql } from 'drizzle-orm';
-import { db } from '../config/databaseConnection.js';
-import { kpiAggregationEnum, kpiTarget, mainDisposalMethodEnum, wasteColumns, wasteSubmissions } from '../db/schema.js';
+import type { db } from '../config/databaseConnection.js';
+import * as wasteSubmissionsRepository from '../repositories/wasteSubmissionsRepository.js';
+import * as wasteColumnsRepository from '../repositories/wasteColumnsRepository.js';
+import { kpiAggregationEnum, mainDisposalMethodEnum } from '../db/schema.js';
+import kpiTargetsRepository, { type KpiTargetRow, type KpiTargetValues } from '../repositories/kpiTargetsRepository.js';
 import { ApplicationError } from '../utils/applicationError.js';
 import { LogLevels, logService } from '../utils/logger.js';
 import type { KpiAggregation, KpiDisposalMethod, KpiInput, UpdateKpiInput } from '../types/kpi.js';
@@ -43,7 +45,7 @@ async function validate(input: KpiInput) {
     }
     // Other metrics must refer to an active numeric column that the submission schema exposes.
     if (input.metricKey !== 'submissions') {
-        const [metric] = await db.select().from(wasteColumns).where(and(eq(wasteColumns.columnName, input.metricKey), eq(wasteColumns.isActive, true)));
+        const [metric] = await wasteColumnsRepository.findActiveByName(input.metricKey);
         log("validate", LogLevels.DEBUG, `validating column with name: ${input.metricKey}`, metric)
         if (!metric || !['numeric', 'integer'].includes(metric.type)) {
             throw invalid('Metric must be an active numeric waste submission column.');
@@ -55,7 +57,16 @@ async function validate(input: KpiInput) {
     }
 }
 
-function statusFor(value: number, target: typeof kpiTarget.$inferSelect) {
+function toTargetValues(input: KpiInput): KpiTargetValues {
+    return {
+        ...input, title: input.title.trim(), category: input.category.trim(), unit: input.unit.trim(),
+        metricKey: input.metricKey === 'submissions' ? null : input.metricKey,
+        disposalMethod: (input.disposalMethod || null) as KpiTargetValues['disposalMethod'],
+        archived: false,
+    };
+}
+
+function statusFor(value: number, target: KpiTargetRow) {
     if (value >= target.targetValue) return 'Achieved' as const;
     if (target.aggregation === 'average') return 'Behind' as const;
     const start = Date.parse(`${target.startDate}T00:00:00Z`);
@@ -64,31 +75,13 @@ function statusFor(value: number, target: typeof kpiTarget.$inferSelect) {
     return value / target.targetValue >= elapsed ? 'On Track' as const : 'Behind' as const;
 }
 
-export async function loadKpiHistory(target: typeof kpiTarget.$inferSelect, reader: Pick<typeof db, 'select'> = db,
+export async function loadKpiHistory(target: KpiTargetRow, reader?: Pick<typeof db, 'select'>,
     throughDate = target.endDate) {
     if (!validDate(target.startDate) || !validDate(target.endDate) ||
         target.endDate < target.startDate || !withinKpiDateSpan(target.startDate, target.endDate)) {
         throw new ApplicationError('INVALID_KPI_DATE_RANGE', 'KPI target has an invalid date range.', 500);
     }
-    // Count submissions as rows; otherwise quote the configured metric column for aggregation.
-    const metric = target.aggregation === 'count' || target.metricKey === 'submissions' ? sql`1` : sql.identifier(target.metricKey!);
-    // Only approved submissions within the KPI period contribute to progress.
-    // Optional scope fields narrow the results when they have a value.
-    const filters = and(
-        eq(wasteSubmissions.status, 'Approved'),
-        gte(wasteSubmissions.date, target.startDate),
-        lte(wasteSubmissions.date, throughDate < target.endDate ? throughDate : target.endDate),
-        target.collectionPointId != null ? sql`${sql.identifier('collection_point_id')} = ${target.collectionPointId}` : undefined,
-        target.disposalMethod ? eq(wasteSubmissions.mainDisposalMethod, target.disposalMethod) : undefined,
-    );
-    // Aggregate each day's matching rows according to the KPI's selected rule.
-    const expression = target.aggregation === 'count' ? sql<number>`count(*)` :
-        target.aggregation === 'average' ? sql<number>`avg(${metric}::numeric)` : sql<number>`sum(${metric}::numeric)`;
-    const observations = await reader.select({
-        date: wasteSubmissions.date, value: expression, count: sql<number>`count(*)`,
-        measured: sql<number>`count(${metric})`,
-    })
-        .from(wasteSubmissions).where(filters).groupBy(wasteSubmissions.date).orderBy(wasteSubmissions.date);
+    const observations = await wasteSubmissionsRepository.getKpiObservations(target, reader, throughDate);
 
     // Build a cumulative chart: sums and counts accumulate daily; averages use
     // the total number of matching rows so days with more submissions weigh more.
@@ -109,7 +102,7 @@ export async function loadKpiHistory(target: typeof kpiTarget.$inferSelect, read
     return { historyData, observations, observedValues };
 }
 
-async function withProgress(target: typeof kpiTarget.$inferSelect) {
+async function withProgress(target: KpiTargetRow) {
     const { historyData, observedValues } = await loadKpiHistory(target);
     // The most recent observation is the current progress; no observations means zero.
     const currentValue = observedValues.at(-1)?.value ?? 0;
@@ -127,7 +120,7 @@ class KpiService {
     async getKpiTargets() {
         log('getKpiTargets', LogLevels.DEBUG, 'Fetching KPI targets and progress');
         try {
-            const targets = await db.select().from(kpiTarget).orderBy(kpiTarget.id);
+            const targets = await kpiTargetsRepository.getAll();
             const results = await Promise.all(targets.map(withProgress));
             log('getKpiTargets', LogLevels.DEBUG, 'Successfully fetched KPI targets', { count: results.length });
             return results;
@@ -141,12 +134,7 @@ class KpiService {
         log('createKpiTarget', LogLevels.DEBUG, 'Creating KPI target');
         try {
             await validate(input);
-            const [created] = await db.insert(kpiTarget).values({
-                ...input, title: input.title.trim(), category: input.category.trim(), unit: input.unit.trim(),
-                metricKey: input.metricKey === 'submissions' ? null : input.metricKey,
-                 collectionPointId: input.collectionPointId, disposalMethod: (input.disposalMethod || null) as typeof kpiTarget.$inferInsert.disposalMethod,
-                archived: false,
-            }).returning();
+            const created = await kpiTargetsRepository.create(toTargetValues(input));
             if (!created) throw new ApplicationError('INTERNAL_ERROR', 'KPI target was not returned after creation.', 500);
             const result = await withProgress(created);
             log('createKpiTarget', LogLevels.INFO, 'Successfully created KPI target', { id: created.id });
@@ -161,7 +149,7 @@ class KpiService {
     async updateKpiTarget(id: number, changes: UpdateKpiInput) {
         log('updateKpiTarget', LogLevels.DEBUG, 'Updating KPI target', { id });
         try {
-            const [previous] = await db.select().from(kpiTarget).where(eq(kpiTarget.id, id));
+            const previous = await kpiTargetsRepository.findById(id);
             if (!previous) throw new ApplicationError('NOT_FOUND', 'KPI target not found.', 404);
             if (previous.archived) throw new ApplicationError('KPI_ARCHIVED', 'Unarchive this KPI target before editing it.', 409);
             const input: KpiInput = {
@@ -171,14 +159,9 @@ class KpiService {
                  collectionPointId: previous.collectionPointId ?? null, disposalMethod: previous.disposalMethod ?? '', ...changes,
             };
             await validate(input);
-            const [updated] = await db.update(kpiTarget).set({
-                ...input, title: input.title.trim(), category: input.category.trim(), unit: input.unit.trim(),
-                metricKey: input.metricKey === 'submissions' ? null : input.metricKey,
-                 collectionPointId: input.collectionPointId, disposalMethod: (input.disposalMethod || null) as typeof kpiTarget.$inferInsert.disposalMethod,
-                archived: false,
-            }).where(and(eq(kpiTarget.id, id), sql`${kpiTarget.archived} is not true`)).returning();
+            const updated = await kpiTargetsRepository.updateUnarchived(id, toTargetValues(input));
             if (!updated) {
-                const [current] = await db.select().from(kpiTarget).where(eq(kpiTarget.id, id));
+                const current = await kpiTargetsRepository.findById(id);
                 if (!current) throw new ApplicationError('NOT_FOUND', 'KPI target not found.', 404);
                 throw new ApplicationError('KPI_ARCHIVED', 'Unarchive this KPI target before editing it.', 409);
             }
@@ -193,15 +176,14 @@ class KpiService {
     }
 
     async setKpiTargetArchived(id: number, archived: boolean) {
-        const [updated] = await db.update(kpiTarget).set({ archived })
-            .where(eq(kpiTarget.id, id)).returning({ id: kpiTarget.id });
+        const updated = await kpiTargetsRepository.setArchived(id, archived);
         if (!updated) throw new ApplicationError('NOT_FOUND', 'KPI target not found.', 404);
     }
 
     async deleteKpiTarget(id: number) {
         log('deleteKpiTarget', LogLevels.DEBUG, 'Deleting KPI target', { id });
         try {
-            const [deleted] = await db.delete(kpiTarget).where(eq(kpiTarget.id, id)).returning({ id: kpiTarget.id });
+            const deleted = await kpiTargetsRepository.remove(id);
             if (!deleted) throw new ApplicationError('NOT_FOUND', 'KPI target not found.', 404);
             log('deleteKpiTarget', LogLevels.INFO, 'Successfully deleted KPI target', { id });
         } catch (error) {

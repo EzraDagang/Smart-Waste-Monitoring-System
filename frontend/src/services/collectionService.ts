@@ -31,6 +31,8 @@ export const deleteCollectionPoint = (id: string): Promise<null> =>
     apiFetch(`/collection-points/${encodeURIComponent(id)}`, { method: 'DELETE' });
 export const activateCollectionPoint = (id: string): Promise<CollectionPoint> =>
     apiFetch(`/collection-points/${encodeURIComponent(id)}/activate`, { method: 'PATCH' });
+export const getDeactivationKpiTargets = (id: string): Promise<{ id: number; title: string }[]> =>
+    apiFetch(`/collection-points/${encodeURIComponent(id)}/deactivation-kpi-targets`);
 export const deactivateCollectionPoint = (id: string): Promise<CollectionPoint> =>
     apiFetch(`/collection-points/${encodeURIComponent(id)}/deactivate`, { method: 'PATCH' });
 export const updateCollectionLevel = (id: string, input: { fillLevel: number; readyForCollection: boolean; notReadyReason: string | null }): Promise<CollectionPoint> =>

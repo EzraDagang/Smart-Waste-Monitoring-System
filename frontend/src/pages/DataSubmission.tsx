@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { getAllSubmissions, submitData } from '../services/submissionService.ts';
+import { toggleFormConfig } from '../services/configService.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useNotification } from '../context/NotificationContext';
 import { type FieldConfig } from "../types/FieldConfig.ts";
@@ -26,13 +27,16 @@ type SubmissionFilter = { field: string; operator: string; value: string };
 
 export const DataSubmission = () => {
     type FormFieldValue = string | number | boolean;
-    type Tabs = 'submit' | 'upload' | 'history';
-    const { user } = useAuth();
+    type Tabs = 'submit' | 'upload' | 'history' | 'config';
+    const { user, role } = useAuth();
+    const canConfigureForm = role === 'super_admin';
     const { showToast, showModal } = useNotification();
     const location = useLocation();
-    const [activeTab, setActiveTab] = useState<Tabs>('submit');
+    const [selectedTab, setActiveTab] = useState<Tabs>('submit');
+    const activeTab = selectedTab === 'config' && !canConfigureForm ? 'submit' : selectedTab;
     const [history, setHistory] = useState<any[]>([]);
-    const { data: config = [], isLoading: configLoading } = useColumnConfig();
+    const { data: config = [], isLoading: configLoading, syncColumnConfig } = useColumnConfig();
+    const [isUpdatingConfig, setIsUpdatingConfig] = useState(false);
     const collectionPoints = useCollectionPoints();
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [uploadProgress, setUploadProgress] = useState<string | null>(null);
@@ -45,11 +49,32 @@ export const DataSubmission = () => {
 
     useEffect(() => {
         const params = new URLSearchParams(location.search);
-        const tab = params.get('tab') as 'submit' | 'upload' | 'history';
-        if (tab && ['submit', 'upload', 'history'].includes(tab)) {
+        const tab = params.get('tab');
+        if (tab === 'submit' || tab === 'upload' || tab === 'history') {
             setActiveTab(tab);
+        } else if (tab === 'config') {
+            setActiveTab(canConfigureForm ? 'config' : 'submit');
         }
-    }, [location.search]);
+    }, [location.search, canConfigureForm]);
+
+    const toggleField = async (columnKey: string) => {
+        if (!canConfigureForm || isUpdatingConfig) return;
+        setIsUpdatingConfig(true);
+        try {
+            await toggleFormConfig(columnKey);
+            await syncColumnConfig();
+            showToast('Configuration updated successfully!');
+        } catch (error) {
+            console.error('Error updating config:', error);
+            showModal({
+                title: 'Update Failed',
+                message: 'Failed to update configuration. Please try again.',
+                type: 'error'
+            });
+        } finally {
+            setIsUpdatingConfig(false);
+        }
+    };
 
     const resetFormData = (columnConfig: FieldConfig[]) => {
         const formData = columnConfig.filter(c => c.isInForm).reduce<Record<string, FormFieldValue>>((form, c) => {
@@ -131,8 +156,9 @@ export const DataSubmission = () => {
 
     const handleSubmit = async () => {
         try {
+            const enabledFields = new Set(config.filter(field => field.isInForm).map(field => field.key));
             const newFormData = {
-                ...formData,
+                ...Object.fromEntries(Object.entries(formData).filter(([key]) => enabledFields.has(key))),
                 data_resource: "Form Submission"
             };
             await submitData(newFormData, user?.email || 'Unknown');
@@ -230,7 +256,7 @@ export const DataSubmission = () => {
         }
     };
 
-    const tabStyle = (tab: 'submit' | 'upload' | 'history') => ({
+    const tabStyle = (tab: Tabs) => ({
         padding: '0.75rem 1.5rem',
         cursor: 'pointer',
         borderBottom: activeTab === tab ? '3px solid var(--sidebar-primary)' : '3px solid transparent',
@@ -338,7 +364,26 @@ export const DataSubmission = () => {
                 <button style={tabStyle('submit')} onClick={() => setActiveTab('submit')}>Submission Form</button>
                 <button style={tabStyle('upload')} onClick={() => setActiveTab('upload')}>Upload CSV</button>
                 <button style={tabStyle('history')} onClick={() => setActiveTab('history')}>Previous Submissions</button>
+                {canConfigureForm && (
+                    <button style={tabStyle('config')} onClick={() => setActiveTab('config')}>Form Configuration</button>
+                )}
             </div>
+
+            {activeTab === 'config' && (
+                <div style={{ padding: '1rem' }}>
+                    <h3 className="green-header">Select Fields for Submission Form</h3>
+                    <ul style={{ listStyle: 'none', padding: 0 }}>
+                        {config.filter(field => field.isPublic).map(field => (
+                            <li key={field.key} style={{ padding: '0.5rem 0', borderBottom: '1px solid var(--border)' }}>
+                                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                                    <input type="checkbox" checked={field.isInForm} disabled={isUpdatingConfig} onChange={() => toggleField(field.key)} />
+                                    {field.label}{field.unit ? ` (${field.unit})` : ''}
+                                </label>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
 
             {activeTab === 'submit' && (
                 <div className="form-grid">

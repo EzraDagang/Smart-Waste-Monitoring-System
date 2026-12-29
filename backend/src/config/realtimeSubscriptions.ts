@@ -1,3 +1,5 @@
+import { toPoint } from '../services/collectionService.js';
+
 export enum SubscriptionId {
     COLUMN_CONFIGS = 'COLUMN_CONFIGS',
     COLLECTION_POINTS = 'COLLECTION_POINTS',
@@ -27,7 +29,20 @@ export const realtimeSubscriptions: SubscriptionConfig[] = [
         table: 'collection_point',
         eventName: 'collection_point_updated',
         getTopic: () => 'collection_point_cache',
-        extractData: (payload)=> payload
+        extractData: payload => ({
+            eventType: payload.eventType,
+            new: payload.eventType === 'DELETE' ? null : toPoint({
+                id: payload.new.id,
+                name: payload.new.name,
+                capacityLitres: payload.new.capacity_litres,
+                fillLevel: payload.new.fill_level,
+                readyForCollection: payload.new.ready_for_collection,
+                notReadyReason: payload.new.not_ready_reason,
+                isActive: payload.new.is_active,
+                label: payload.new.label,
+            }),
+            old: payload.eventType === 'DELETE' ? { id: String(payload.old.id) } : null,
+        }),
     }
 ];
 

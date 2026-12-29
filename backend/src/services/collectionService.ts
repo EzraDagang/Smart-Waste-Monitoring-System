@@ -1,6 +1,8 @@
-import collectionRepository from '../repository/collectionRepository.js';
-import userRolesRepository from '../repository/userRolesRepository.js';
-import userCollectionPointRepository from '../repository/userCollectionPointRepository.js';
+import { db } from '../config/databaseConnection.js';
+import collectionRepository from '../repositories/collectionRepository.js';
+import kpiTargetsRepository from '../repositories/kpiTargetsRepository.js';
+import userRolesRepository from '../repositories/userRolesRepository.js';
+import userCollectionPointRepository from '../repositories/userCollectionPointRepository.js';
 import { ApplicationError } from '../utils/applicationError.js';
 import { LogLevels, logService } from '../utils/logger.js';
 
@@ -21,9 +23,16 @@ export type NewPoint = { name: string; label: string; capacityLitres: number; fi
 export type DataUpdate = Partial<Pick<NewPoint, 'name' | 'label' | 'capacityLitres' | 'userIds'>>;
 export type LevelUpdate = Pick<CollectionPoint, 'fillLevel' | 'readyForCollection' | 'notReadyReason'>;
 
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Assignment = Awaited<ReturnType<typeof userCollectionPointRepository.getAllAssignments>>[number];
+
+const assignmentReadTransaction = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
+const onlyPtjUsersError = () => new ApplicationError('VALIDATION_ERROR', 'Only existing PTJ users can be assigned.', 400);
+const pointNotFound = () => new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
+
 const statusFor = (level: number): FillStatus => level >= 95 ? 'Full' : level >= 75 ? 'High' : level >= 40 ? 'Moderate' : 'Low';
 type Row = Awaited<ReturnType<typeof collectionRepository.findById>>;
-const toPoint = (row: NonNullable<Row>): CollectionPoint => {
+export const toPoint = (row: Pick<NonNullable<Row>, 'id' | 'name' | 'capacityLitres' | 'fillLevel' | 'readyForCollection' | 'notReadyReason' | 'isActive' | 'label'>): CollectionPoint => {
     const fillLevel = Number(row.fillLevel ?? 0);
     return {
         id: String(row.id),
@@ -65,8 +74,11 @@ class CollectionService {
 
     async getAssigned(userId: string) {
         try {
-            const rows = await userCollectionPointRepository.getAssignedPoints(userId);
-            return rows.map(row => toPoint(row.collection_point));
+            const points = await db.transaction(async transaction => {
+                const assignments = await userCollectionPointRepository.getAssignedPointIds(userId, transaction);
+                return collectionRepository.getByIds(assignments.map(assignment => assignment.collectionPointId), transaction);
+            }, assignmentReadTransaction);
+            return points.map(toPoint);
         } catch (error) {
             logFailure('getAssigned', error);
             throw error;
@@ -75,7 +87,14 @@ class CollectionService {
 
     async create(input: NewPoint) {
         try {
-            const point = toPoint(await collectionRepository.create(input));
+            const { userIds, ...data } = input;
+            const row = userIds === undefined ? await collectionRepository.create(data) : await db.transaction(async transaction => {
+                await this.validatePtjUsers(transaction, userIds);
+                const created = await collectionRepository.create(data, transaction);
+                await userCollectionPointRepository.insertForPoint(transaction, created.id, userIds);
+                return created;
+            });
+            const point = toPoint(row);
             log('create', `Created collection point ${point.id}`);
             return point;
         } catch (error) {
@@ -86,8 +105,12 @@ class CollectionService {
 
     async remove(id: string) {
         try {
-            const removed = await collectionRepository.remove(id);
-            if (!removed.length) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
+            await db.transaction(async transaction => {
+                const point = await collectionRepository.lockById(id, transaction);
+                if (!point) throw pointNotFound();
+                await userCollectionPointRepository.removeForPoint(transaction, point.id);
+                await collectionRepository.remove(id, transaction);
+            });
             log('remove', `Deleted collection point ${id}`);
         } catch (error) {
             logFailure('remove', error, id);
@@ -98,7 +121,11 @@ class CollectionService {
     private async changeActiveState(id: string, isActive: boolean, method: 'activate' | 'deactivate') {
         logService('CollectionService', method, LogLevels.DEBUG, `Attempting to ${method} collection point ${id}`);
         try {
-            const row = await collectionRepository.setActive(id, isActive);
+            const row = isActive ? await collectionRepository.setActive(id, true) : await db.transaction(async transaction => {
+                const deactivated = await collectionRepository.setActive(id, false, transaction);
+                if (deactivated) await kpiTargetsRepository.setArchivedForPoint(transaction, deactivated.id);
+                return deactivated;
+            });
             if (!row) {
                 const existing = await collectionRepository.findById(id);
                 if (!existing) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
@@ -117,13 +144,33 @@ class CollectionService {
         return this.changeActiveState(id, true, 'activate');
     }
 
+    async getDeactivationKpiTargets(id: string) {
+        try {
+            const point = await collectionRepository.findById(id);
+            if (!point) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
+            if (!point.isActive) throw new ApplicationError('CONFLICT', 'Collection point is already deactivated.', 409);
+            return await kpiTargetsRepository.getUnarchivedKpiTargets(point.id);
+        } catch (error) {
+            logFailure('preview deactivation for', error, id);
+            throw error;
+        }
+    }
+
     async deactivate(id: string) {
         return this.changeActiveState(id, false, 'deactivate');
     }
 
     async updateData(id: string, input: DataUpdate) {
         try {
-            const row = await collectionRepository.updateData(id, input);
+            const { userIds, ...data } = input;
+            const row = userIds === undefined ? await collectionRepository.updateData(id, data) : await db.transaction(async transaction => {
+                await this.validatePtjUsers(transaction, userIds);
+                const updated = Object.keys(data).length
+                    ? await collectionRepository.updateData(id, data, transaction)
+                    : await collectionRepository.lockById(id, transaction);
+                if (updated) await userCollectionPointRepository.replaceForPoint(transaction, updated.id, userIds);
+                return updated;
+            });
             if (!row) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
             const point = toPoint(row);
             log('updateData', `Updated collection point ${id}`);
@@ -172,26 +219,54 @@ class CollectionService {
     }
 
     async getAssignments(id: string) {
-        if (!await collectionRepository.findById(id)) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
-        return userCollectionPointRepository.getAssignments(Number(id));
+        const point = await collectionRepository.findById(id);
+        if (!point) throw pointNotFound();
+        const users = await db.transaction(async transaction => {
+            const assignments = await userCollectionPointRepository.getAssignments(point.id, transaction);
+            return this.getAssignmentUsers(assignments, transaction);
+        }, assignmentReadTransaction);
+        return users.map(({ id, email }) => ({ id, email }));
     }
 
     async getAllAssignments() {
-        return userCollectionPointRepository.getAllAssignments();
+        return db.transaction(async transaction => {
+            const assignments = await userCollectionPointRepository.getAllAssignments(transaction);
+            return this.getAssignmentUsers(assignments, transaction);
+        }, assignmentReadTransaction);
     }
 
     async assignUser(id: string, userId: string) {
-        if (!await collectionRepository.findById(id)) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
-        const result = await collectionRepository.assignUser(id, userId);
-        if (!result) throw new ApplicationError('VALIDATION_ERROR', 'Only existing PTJ users can be assigned.', 400);
-        if (result.duplicate) throw new ApplicationError('CONFLICT', 'User is already assigned to this collection point.', 409);
-        return result.user;
+        const point = await collectionRepository.findById(id);
+        if (!point) throw pointNotFound();
+        const [user] = await userRolesRepository.getByIds([userId]);
+        if (user?.role !== 'ptj') throw onlyPtjUsersError();
+        const [existing] = await userCollectionPointRepository.findAssignment(point.id, userId);
+        if (existing) throw new ApplicationError('CONFLICT', 'User is already assigned to this collection point.', 409);
+        await userCollectionPointRepository.assign(point.id, userId);
+        return { id: user.id, email: user.email };
     }
 
     async unassignUser(id: string, userId: string) {
-        if (!await collectionRepository.findById(id)) throw new ApplicationError('NOT_FOUND', 'Collection point not found.', 404);
-        const removed = await collectionRepository.unassignUser(id, userId);
+        const point = await collectionRepository.findById(id);
+        if (!point) throw pointNotFound();
+        const removed = await userCollectionPointRepository.unassign(point.id, userId);
         if (!removed.length) throw new ApplicationError('NOT_FOUND', 'Assignment not found.', 404);
+    }
+
+    private async validatePtjUsers(transaction: Transaction, userIds: string[]) {
+        if (!userIds.length) return;
+        const users = await userRolesRepository.getByIds(userIds, transaction);
+        if (users.length !== userIds.length || users.some(user => user.role !== 'ptj')) throw onlyPtjUsersError();
+    }
+
+    private async getAssignmentUsers(assignments: Assignment[], transaction: Transaction) {
+        const userIds = [...new Set(assignments.map(assignment => assignment.userId))];
+        const users = await userRolesRepository.getByIds(userIds, transaction);
+        const usersById = new Map(users.map(user => [user.id, user]));
+        return assignments.flatMap(({ collectionPointId, userId }) => {
+            const user = usersById.get(userId);
+            return user ? [{ collectionPointId, id: user.id, email: user.email }] : [];
+        });
     }
 }
 

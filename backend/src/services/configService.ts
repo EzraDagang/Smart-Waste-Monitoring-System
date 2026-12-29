@@ -1,4 +1,6 @@
-import { supabaseClient } from "../config/databaseConnection.js";
+import * as wasteColumnOperations from '../db/operations/wasteColumnOperations.js';
+import * as wasteColumnsRepository from '../repositories/wasteColumnsRepository.js';
+import * as configRepository from '../repositories/configRepository.js';
 import {LogLevels, logService} from "../utils/logger.js";
 
 const log = (method: string, level: LogLevels, message: string, data?: any) => {
@@ -8,11 +10,7 @@ const log = (method: string, level: LogLevels, message: string, data?: any) => {
 class ConfigService {
     async getConfig(key: string) {
         log('getConfig', LogLevels.DEBUG, `Fetching config for key: ${key}`);
-        const { data, error } = await supabaseClient
-            .from('config')
-            .select('config_value')
-            .eq('config_key', key)
-            .single();
+        const { data, error } = await configRepository.getValue(key);
 
         if (error) {
             log('getConfig', LogLevels.ERROR, `Error fetching config for ${key}`, error);
@@ -24,12 +22,7 @@ class ConfigService {
     async updateConfig(key: string, value: any) {
         log('updateConfig', LogLevels.DEBUG, `Updating config for key: ${key}`);
 
-        const { error } = await supabaseClient
-            .from('config')
-            .upsert(
-                { config_key: key, config_value: value },
-                { onConflict: 'config_key' }
-            );
+        const { error } = await configRepository.upsertValue(key, value);
 
         if (error) {
             log('updateConfig', LogLevels.ERROR, `Error upserting config for ${key}`, error);
@@ -42,11 +35,7 @@ class ConfigService {
 
     async getColumnConfig(){
         log('getColumnConfig', LogLevels.DEBUG, `Getting all column configurations`);
-        const { data, error } = await supabaseClient
-            .from("waste_columns")
-            .select("*")
-            .eq("is_active", true)
-            .order('id', {ascending: true});
+        const { data, error } = await wasteColumnsRepository.listActive();
 
         if (error) {
             log('getColumnConfig', LogLevels.ERROR, `Error getting column configurations`, error);
@@ -58,9 +47,7 @@ class ConfigService {
 
     async toggleFormConfig(colName: string){
         log('toggleFormConfig', LogLevels.DEBUG, `toggling the config for column: ` + colName);
-        const { data, error } = await supabaseClient.rpc("toggle_field_is_in_form", {
-            col_name: colName
-        })
+        const { data, error } = await wasteColumnOperations.toggleFormField(colName);
 
         if (error) {
             log('toggleFormConfig', LogLevels.ERROR, `Error toggling the config for column: ` + colName, error);

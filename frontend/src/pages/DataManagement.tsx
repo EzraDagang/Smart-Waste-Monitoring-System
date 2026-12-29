@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useState} from 'react';
+import ActionButton from '../components/ActionButton.tsx';
 import FormInput from '../components/form/FormInput.tsx';
 import FormDropdown from '../components/form/FormDropdown.tsx';
 import FilterDropdown from '../components/filter/FilterDropdown.tsx';
@@ -8,9 +9,9 @@ import FilterOperatorDropdown from '../components/filter/FilterOperatorDropdown.
 import FilterValueInput from '../components/filter/FilterValueInput.tsx';
 import FilterRemoveButton from '../components/filter/FilterRemoveButton.tsx';
 import EditCell from '../components/dataManagement/EditCell.tsx';
+import ExportDataModal from '../components/dataManagement/ExportDataModal.tsx';
 import FormModal from '../components/form/FormModal.tsx';
 import {addData, deleteData, deleteMultipleData, getAllData, updateData, addColumn, deleteColumn} from '../services/dataManagementService.ts';
-import {toggleFormConfig} from '../services/configService.ts';
 import {useNotification} from '../context/NotificationContext';
 import {type FieldConfig, type ColumnType, formatFieldType, type FormFieldValue} from "../types/FieldConfig.ts";
 import {useColumnConfig} from '../hooks/useColumnConfig.js';
@@ -24,7 +25,6 @@ const DataManagement = () => {
     const WARNING_COUNTDOWN = 0
 
     const { showToast, showModal } = useNotification();
-    const [activeTab, setActiveTab] = useState<'data' | 'config'>('data');
     const [data, setData] = useState<any[]>([]);
     const [filteredData, setFilteredData] = useState<any[]>([]);
     const [filters, setFilters] = useSessionStorageState<{ field: string; operator: string; value: string }[]>(FILTERS_STORAGE_KEY, []);
@@ -35,9 +35,9 @@ const DataManagement = () => {
     const [modalConfig, setModalConfig] = useState<{ isOpen: boolean, action: 'edit' | 'delete' | 'deleteMultiple' | 'deleteColumn', data?: any, message: string } | null>(null);
     const [countdown, setCountdown] = useState(WARNING_COUNTDOWN);
     const [isInsertModalOpen, setIsInsertModalOpen] = useState(false);
+    const [isExportModalOpen, setIsExportModalOpen] = useState(false);
     const [newRowData, setNewRowData] = useState<any>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [pendingFormField, setPendingFormField] = useState<string | null>(null);
     const {data: fieldConfigs = [], isLoading, syncColumnConfig } = useColumnConfig();
     const [isAddColumnModalOpen, setIsAddColumnModalOpen] = useState(false);
     const [isDeleteColumnModalOpen, setIsDeleteColumnModalOpen] = useState(false);
@@ -188,25 +188,6 @@ const DataManagement = () => {
             return false;
         } finally {
             setIsSubmitting(false);
-        }
-    };
-
-    const toggleField = async (colName: string) => {
-        if (pendingFormField !== null) return;
-        setPendingFormField(colName);
-        try {
-            await toggleFormConfig(colName);
-            await syncColumnConfig();
-            showToast('Configuration updated successfully!');
-        } catch (error) {
-            console.error("Error updating config:", error);
-            showModal({
-                title: 'Update Failed',
-                message: 'Failed to update configuration. Please try again.',
-                type: 'error'
-            });
-        } finally {
-            setPendingFormField(null);
         }
     };
 
@@ -426,12 +407,6 @@ const DataManagement = () => {
         document.addEventListener('mousemove', onMouseMove); document.addEventListener('mouseup', onMouseUp);
     };
 
-    const tabStyle = (tab: 'data' | 'config') => ({
-        padding: '0.75rem 1.5rem', cursor: 'pointer', borderBottom: activeTab === tab ? '3px solid var(--sidebar-primary)' : '3px solid transparent',
-        color: activeTab === tab ? 'var(--sidebar-primary)' : 'var(--text)', fontWeight: activeTab === tab ? 600 : 400, backgroundColor: 'transparent',
-        borderTop: 'none', borderLeft: 'none', borderRight: 'none', fontSize: '1rem', transition: 'all 0.2s ease'
-    });
-
     const renderInsertFormField = (
         field: FieldConfig,
         value: FormFieldValue,
@@ -515,6 +490,14 @@ const DataManagement = () => {
 
     return (
         <div className="dashboard-card" style={{ maxWidth: '100%', minWidth: 0 }}>
+            {isExportModalOpen && (
+                <ExportDataModal
+                    columns={fieldConfigs}
+                    filters={filters}
+                    collectionPoints={collectionPoints.allPoints}
+                    onClose={() => setIsExportModalOpen(false)}
+                />
+            )}
             {isInsertModalOpen && (
                 <FormModal
                     title="Insert New Row"
@@ -628,36 +611,29 @@ const DataManagement = () => {
 
             {/* Delete Column Popup Modal */}
             {isDeleteColumnModalOpen && (
-                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-                    <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '0.5rem', minWidth: '400px', maxHeight: '80vh', overflowY: 'auto' }}>
-                        <h3 style={{ marginTop: 0, marginBottom: '0.5rem' }}>Delete Column</h3>
-                        <p style={{ marginBottom: '1rem', color: '#666' }}>Select the column you want to remove:</p>
-
-                        <div style={{ marginBottom: '1rem' }}>
-                            <select
-                                value={selectedColumnToDelete}
-                                onChange={(e) => {
-                                    setSelectedColumnToDelete(e.target.value)}
-                                }
-                                style={{ width: '100%', padding: '0.5rem' }}
-                            >
-                                <option value="" key = "">
-                                    Columns
-                                </option>
-                                {fieldConfigs.filter(f => f.isDeletable).map(field => (
-                                    <option key={field.key} value={field.key}>
-                                        {field.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div style={{ display: 'flex', gap: '1rem', marginTop: '1.5rem' }}>
-                            <button onClick={handleDeleteColumn} className="btn-action btn-reject">Delete</button>
-                            <button onClick={() => setIsDeleteColumnModalOpen(false)} className="btn-action">Cancel</button>
-                        </div>
-                    </div>
-                </div>
+                <FormModal
+                    title="Delete Column"
+                    busy={isSubmitting}
+                    onCancel={() => setIsDeleteColumnModalOpen(false)}
+                    onSubmit={handleDeleteColumn}
+                    submitLabel="Delete"
+                    submitActionName="Delete column"
+                    submitActionType="reject"
+                    showSuccess={false}
+                >
+                        <FormDropdown
+                            id="delete-column-select"
+                            label="Select the column you want to remove"
+                            value={selectedColumnToDelete}
+                            onChange={(e) => setSelectedColumnToDelete(e.target.value)}
+                            options={[
+                                { value: '', label: 'Select Columns' },
+                                ...fieldConfigs
+                                    .filter(f => f.isDeletable)
+                                    .map(field => ({ value: field.key, label: field.label })),
+                            ]}
+                        />
+                </FormModal>
             )}
             {modalConfig?.isOpen && (
                 <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
@@ -665,53 +641,37 @@ const DataManagement = () => {
                         <h3>Confirm Action</h3>
                         <p>{modalConfig.message}</p>
                         <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
-                            <button
-                                onClick={handleConfirm}
-                                className="btn-action btn-approve"
+                            <ActionButton
+                                action={handleConfirm}
+                                actionType="approve"
+                                actionName="Confirm action"
                                 disabled={countdown > 0 || isSubmitting}
                             >
                                 {isSubmitting ? 'Processing...' : (countdown > 0 ? `Wait (${countdown}s)` : 'Confirm')}
-                            </button>
-                            <button onClick={handleCancel} className="btn-action" disabled={isSubmitting}>Cancel</button>
+                            </ActionButton>
+                            <ActionButton action={handleCancel} disabled={isSubmitting}>Cancel</ActionButton>
                         </div>
                     </div>
                 </div>
             )}
             <h2 className="green-header">Data Management</h2>
-            <div style={{ display: 'flex', gap: '1rem', borderBottom: '1px solid var(--border)', marginBottom: '2rem' }}>
-                <button style={tabStyle('data')} onClick={() => setActiveTab('data')}>Data</button>
-                <button style={tabStyle('config')} onClick={() => setActiveTab('config')}>Form Configuration</button>
-            </div>
-            {activeTab === 'config' && (
-                <div style={{ padding: '1rem' }}>
-                    <h3 className="green-header">Select Fields for Submission Form</h3>
-                    <ul style={{ listStyle: 'none', padding: 0 }}>
-                        {Object.values(fieldConfigs).filter(d=> d.isPublic).map(c => (
-                            <li key={c.key} style={{ padding: '0.5rem 0', borderBottom: '1px solid var(--border)' }}>
-                                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
-                                    <input type="checkbox" checked={c.isInForm} disabled={pendingFormField !== null} onChange={() => toggleField(c.key)} />
-                                    {c.label}{c.unit ? ` (${c.unit})` : ''}
-                                </label>
-                            </li>
-                        ))}
-                    </ul>
-                </div>
-            )}
-            {activeTab === 'data' && (
-                <>
+            <section aria-label="Waste data">
                     <div style={{ marginBottom: '1rem', display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
                         {/* Row & Data Controls Group */}
                         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                            <button onClick={openInsertModal} className="btn-action btn-approve">Insert Row</button>
-                            <button onClick={addFilter} className="btn-action btn-approve">Add Filter</button>
-                            <button
-                                onClick={handleDeleteSelected}
-                                className="btn-action btn-reject"
+                            <ActionButton action={openInsertModal} actionType="approve" actionName="Open insert row form">Insert Row</ActionButton>
+                            <ActionButton action={addFilter} actionType="approve" actionName="Add filter">Add Filter</ActionButton>
+                            <ActionButton action={() => setIsExportModalOpen(true)} actionName="Open Excel export" disabled={isLoading || fieldConfigs.length === 0}>
+                                Export
+                            </ActionButton>
+                            <ActionButton
+                                action={handleDeleteSelected}
+                                actionType="reject"
+                                actionName="Delete selected rows"
                                 disabled={selectedIds.length === 0}
-                                style={{ opacity: selectedIds.length === 0 ? 0.5 : 1 }}
                             >
                                 Delete Selected ({selectedIds.length})
-                            </button>
+                            </ActionButton>
                         </div>
 
                         {/* Prominent Vertical Separator Bar */}
@@ -727,12 +687,12 @@ const DataManagement = () => {
 
                         {/* Column / Schema Management Group */}
                         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                            <button onClick={openAddColumnModal} className="btn-action btn-approve">
+                            <ActionButton action={openAddColumnModal} actionType="approve" actionName="Open add column form">
                                 Add Column
-                            </button>
-                            <button onClick={openDeleteColumnModal} className="btn-action btn-reject">
+                            </ActionButton>
+                            <ActionButton action={openDeleteColumnModal} actionType="reject" actionName="Open delete column form">
                                 Delete Column
-                            </button>
+                            </ActionButton>
                         </div>
                     </div>
                     {filters.map((filter, index) => {
@@ -841,14 +801,13 @@ const DataManagement = () => {
                             Showing {(currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, totalItems)} of {totalItems} entries
                         </div>
                         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                            <button 
-                                onClick={() => setCurrentPage(p => Math.max(1, p - 1))} 
+                            <ActionButton
+                                action={() => setCurrentPage(p => Math.max(1, p - 1))}
+                                actionName="Go to previous page"
                                 disabled={currentPage === 1}
-                                className="btn-action"
-                                style={{ opacity: currentPage === 1 ? 0.5 : 1 }}
                             >
                                 Previous
-                            </button>
+                            </ActionButton>
                             
                             <div style={{ display: 'flex', gap: '0.25rem' }}>
                                 {[...Array(totalPages)].map((_, i) => {
@@ -856,14 +815,14 @@ const DataManagement = () => {
                                     // Only show a limited number of page buttons
                                     if (pageNum === 1 || pageNum === totalPages || (pageNum >= currentPage - 1 && pageNum <= currentPage + 1)) {
                                         return (
-                                            <button
+                                            <ActionButton
                                                 key={pageNum}
-                                                onClick={() => setCurrentPage(pageNum)}
-                                                className={`btn-action ${currentPage === pageNum ? 'btn-approve' : ''}`}
-                                                style={{ minWidth: '2.5rem' }}
+                                                action={() => setCurrentPage(pageNum)}
+                                                actionName={`Go to page ${pageNum}`}
+                                                actionType={currentPage === pageNum ? 'approve' : 'default'}
                                             >
                                                 {pageNum}
-                                            </button>
+                                            </ActionButton>
                                         );
                                     } else if (pageNum === currentPage - 2 || pageNum === currentPage + 2) {
                                         return <span key={pageNum} style={{ padding: '0 0.5rem' }}>...</span>;
@@ -872,14 +831,13 @@ const DataManagement = () => {
                                 })}
                             </div>
 
-                            <button 
-                                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} 
+                            <ActionButton
+                                action={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                                actionName="Go to next page"
                                 disabled={currentPage === totalPages || totalPages === 0}
-                                className="btn-action"
-                                style={{ opacity: (currentPage === totalPages || totalPages === 0) ? 0.5 : 1 }}
                             >
                                 Next
-                            </button>
+                            </ActionButton>
 
                             <select 
                                 value={pageSize} 
@@ -893,8 +851,7 @@ const DataManagement = () => {
                             </select>
                         </div>
                     </div>
-                </>
-            )}
+            </section>
         </div>
     );
 };

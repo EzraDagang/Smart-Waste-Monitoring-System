@@ -37,4 +37,12 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
         PERMISSIONS.REPORTS,
     ],
     ptj: [PERMISSIONS.DATA_SUBMISSION],
+    truck_driver: [PERMISSIONS.COLLECTION_POINT_PICKUP],
 };
+
+export const ROLES = [
+    { name: 'Super Admin', value: 'super_admin' },
+    { name: 'Admin', value: 'admin' },
+    { name: 'PTJ', value: 'ptj' },
+    { name: 'Truck Driver', value: 'truck_driver' },
+];

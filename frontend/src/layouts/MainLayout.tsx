@@ -16,21 +16,15 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerTitle }) => {
     }
 
     return (
-        <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+        <div className="app-shell">
             {/* Sidebar only renders if a user is logged in */}
             {user && <Sidebar />}
 
-            <main style={{ 
-                flex: 1, 
-                display: 'flex', 
-                flexDirection: 'column', 
-                minWidth: 0, 
-                height: '100vh' 
-            }}>
-                {headerTitle && <div className="layout-heading" style={{ padding: '8px 12px 0' }}>
+            <main className="app-main">
+                {headerTitle && <div className="app-header-wrap layout-heading">
                     <Header title={headerTitle} />
                 </div>}
-                <div className="layout-page" style={{ flex: 1, padding: '10px 12px', overflowY: 'auto' }}>
+                <div className="app-content layout-page">
                     <Outlet />
                 </div>
             </main>

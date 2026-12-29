@@ -1,13 +1,12 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../config/databaseConnection.js';
-import { collectionPoint, userCollectionPoint, userRoles } from '../db/schema.js';
+import { userCollectionPoint } from '../db/schema.js';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 class UserCollectionPointRepository {
-    getAssignedPoints(userId: string) {
-        return db.select().from(collectionPoint)
-            .innerJoin(userCollectionPoint, eq(collectionPoint.id, userCollectionPoint.collectionPointId))
+    getAssignedPointIds(userId: string, transaction: Transaction) {
+        return transaction.select({ collectionPointId: userCollectionPoint.collectionPointId }).from(userCollectionPoint)
             .where(eq(userCollectionPoint.userId, userId));
     }
 
@@ -33,15 +32,15 @@ class UserCollectionPointRepository {
         if (added.length) await this.insertForPoint(transaction, pointId, added);
     }
 
-    getAssignments(pointId: number) {
-        return db.select({ id: userRoles.id, email: userRoles.email })
-            .from(userCollectionPoint).innerJoin(userRoles, eq(userCollectionPoint.userId, userRoles.id))
+    getAssignments(pointId: number, transaction: Transaction) {
+        return transaction.select({ collectionPointId: userCollectionPoint.collectionPointId, userId: userCollectionPoint.userId })
+            .from(userCollectionPoint)
             .where(eq(userCollectionPoint.collectionPointId, pointId));
     }
 
-    getAllAssignments() {
-        return db.select({ collectionPointId: userCollectionPoint.collectionPointId, id: userRoles.id, email: userRoles.email })
-            .from(userCollectionPoint).innerJoin(userRoles, eq(userCollectionPoint.userId, userRoles.id));
+    getAllAssignments(transaction: Transaction) {
+        return transaction.select({ collectionPointId: userCollectionPoint.collectionPointId, userId: userCollectionPoint.userId })
+            .from(userCollectionPoint);
     }
 
     findAssignment(pointId: number, userId: string) {

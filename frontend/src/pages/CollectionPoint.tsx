@@ -8,7 +8,8 @@ import SelectedList from '../components/form/SelectedList.tsx';
 import { useAuth } from '../context/AuthContext';
 import { useCollectionPoints } from '../hooks/useCollectionPoint.ts';
 import {
-    activateCollectionPoint, createCollectionPoint, deactivateCollectionPoint, getAllPointAssignments, getCollectionPoints, getPointAssignments,
+    activateCollectionPoint, createCollectionPoint, deactivateCollectionPoint, getAllPointAssignments, getCollectionPoints,
+    getDeactivationKpiTargets, getPointAssignments,
     searchAssignableUsers, updateCollectionPointData,
     type AssignableUser, type CollectionPoint, type NewCollectionPoint, type PointAssignment,
 } from '../services/collectionService';
@@ -109,6 +110,17 @@ export default function CollectionPoint() {
         } finally { setBusy(false); }
     };
 
+    const prepareDeactivation = async (point: CollectionPoint) => {
+        const targets = await getDeactivationKpiTargets(point.id);
+        if (!targets.length) return null;
+        return <>
+            <h4 style={{ margin: '0 0 0.5rem', fontSize: '1rem', fontWeight: 600 }}>KPI targets that will be archived</h4>
+            <ul style={{ margin: 0, paddingInlineStart: '1.25rem' }}>
+                {targets.map(target => <li key={target.id}>{target.title}</li>)}
+            </ul>
+        </>;
+    };
+
     const tabStyle = (tab: 'active' | 'deactivated') => ({
         padding: '0.75rem 1.5rem', cursor: 'pointer', borderBottom: activeTab === tab ? '3px solid var(--sidebar-primary)' : '3px solid transparent',
         color: activeTab === tab ? 'var(--sidebar-primary)' : 'var(--text)', fontWeight: activeTab === tab ? 600 : 400, backgroundColor: 'transparent',
@@ -146,6 +158,7 @@ export default function CollectionPoint() {
                         {point.isActive ? <>
                             <ActionButton size="small" disabled={busy} actionName={`Edit ${point.name}`} action={() => openEdit(point)}>Edit</ActionButton>
                             <ActionButton actionType="reject" size="small" disabled={busy} actionName={`Deactivate ${point.name}`} action={() => changeActiveState(point)}
+                                pendingLabel="Checking KPI targets…" prepareConfirmation={() => prepareDeactivation(point)}
                                 confirmationMessage={`Deactivate this collection point: ${point.name}?`}>Deactivate</ActionButton>
                         </> : <ActionButton actionType="approve" size="small" disabled={busy} actionName={`Activate ${point.name}`}
                             action={() => changeActiveState(point)}>Activate</ActionButton>}

@@ -11,6 +11,7 @@ type ActionButtonProps = {
     actionName?: string;
     showSuccess?: boolean;
     confirmationMessage?: string;
+    prepareConfirmation?: () => Promise<ReactNode>;
     countdownSeconds?: number;
     size?: 'small' | 'normal';
     type?: 'button' | 'submit';
@@ -22,18 +23,24 @@ type ActionButtonProps = {
 };
 
 export default function ActionButton({
-    children, action, actionName = 'Action', showSuccess = false, confirmationMessage, countdownSeconds = 0,
+    children, action, actionName = 'Action', showSuccess = false, confirmationMessage, prepareConfirmation, countdownSeconds = 0,
     className, ariaLabel, size = 'normal', type = 'button', actionType = 'default', disabled = false, pendingLabel,
 }: Readonly<ActionButtonProps>) {
     const { showModal, showToast } = useNotification();
     const [confirming, setConfirming] = useState(false);
+    const [confirmationDetails, setConfirmationDetails] = useState<ReactNode>(null);
     const [submitting, setSubmitting] = useState(false);
-    const showPending = submitting && pendingLabel !== undefined;
+    const showPending = submitting && pendingLabel !== undefined && !(prepareConfirmation && confirming);
 
-    const runAction = async () => {
+    const runAction = async (prepare?: () => Promise<ReactNode>) => {
         if (submitting || disabled) return;
         setSubmitting(true);
         try {
+            if (prepare) {
+                setConfirmationDetails(await prepare());
+                setConfirming(true);
+                return;
+            }
             const result = await action();
             if (result !== false && showSuccess) showToast(`${actionName} completed successfully.`);
             setConfirming(false);
@@ -58,10 +65,11 @@ export default function ActionButton({
                 aria-busy={showPending || undefined}
                 className={['btn-action', actionType !== 'default' && `btn-${actionType}`, showPending && 'btn-action--pending', className].filter(Boolean).join(' ')}
                 style={size === 'small' ? { fontSize: '0.75rem', padding: '0.25rem 0.5rem' } : undefined}
-                disabled={disabled || submitting}
+                disabled={disabled || submitting || Boolean(prepareConfirmation && confirming)}
                 onClick={() => {
-                if (confirmationMessage) setConfirming(true);
-                else void runAction();
+                    if (!confirmationMessage) void runAction();
+                    else if (prepareConfirmation) void runAction(prepareConfirmation);
+                    else setConfirming(true);
                 }}
             >
                 {showPending ? pendingLabel : children}
@@ -70,6 +78,7 @@ export default function ActionButton({
                 <ConfirmationDialog
                     key={confirming ? 'open' : 'closed'}
                     message={confirmationMessage}
+                    details={confirmationDetails}
                     countdownSeconds={countdownSeconds}
                     isSubmitting={submitting}
                     onConfirm={() => void runAction()}

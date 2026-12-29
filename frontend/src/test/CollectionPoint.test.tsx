@@ -6,7 +6,7 @@ import { NotificationProvider } from '../context/NotificationContext';
 import { useCollectionPoints } from '../hooks/useCollectionPoint.ts';
 import {
     activateCollectionPoint, assignPointUser, createCollectionPoint, deactivateCollectionPoint, getAllPointAssignments, getCollectionPoints, getPointAssignments,
-    searchAssignableUsers, unassignPointUser, updateCollectionPointData,
+    getDeactivationKpiTargets, searchAssignableUsers, unassignPointUser, updateCollectionPointData,
 } from '../services/collectionService';
 
 vi.mock('../services/collectionService', () => ({
@@ -17,6 +17,7 @@ vi.mock('../services/collectionService', () => ({
     deleteCollectionPoint: vi.fn(),
     getAllPointAssignments: vi.fn(),
     getCollectionPoints: vi.fn(),
+    getDeactivationKpiTargets: vi.fn(),
     getPointAssignments: vi.fn(),
     searchAssignableUsers: vi.fn(),
     unassignPointUser: vi.fn(),
@@ -44,6 +45,7 @@ beforeEach(() => {
     vi.mocked(getCollectionPoints).mockResolvedValue([point]);
     vi.mocked(getAllPointAssignments).mockResolvedValue([]);
     vi.mocked(getPointAssignments).mockResolvedValue([]);
+    vi.mocked(getDeactivationKpiTargets).mockResolvedValue([]);
     vi.mocked(searchAssignableUsers).mockResolvedValue([user]);
     vi.mocked(assignPointUser).mockResolvedValue(user);
     vi.mocked(unassignPointUser).mockResolvedValue(null);
@@ -64,7 +66,42 @@ describe('CollectionPoint activation tabs', () => {
         expect(screen.getByRole('button', { name: 'Deactivate' })).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Deactivate' }));
-        expect(screen.getByText(`Deactivate this collection point: ${point.name}?`)).toBeTruthy();
+        expect(await screen.findByText(`Deactivate this collection point: ${point.name}?`)).toBeTruthy();
+        expect(screen.queryByRole('heading', { name: 'KPI targets that will be archived' })).toBeNull();
+    });
+
+    it('disables deactivation during the preview and lists affected targets before confirmation', async () => {
+        let resolvePreview!: (targets: Awaited<ReturnType<typeof getDeactivationKpiTargets>>) => void;
+        vi.mocked(getDeactivationKpiTargets).mockReturnValueOnce(new Promise(resolve => { resolvePreview = resolve; }));
+        render(<NotificationProvider><CollectionPoint /></NotificationProvider>);
+        fireEvent.click(await screen.findByRole('button', { name: 'Deactivate' }));
+
+        const pending = screen.getByRole('button', { name: 'Checking KPI targets…' }) as HTMLButtonElement;
+        expect(pending.disabled).toBe(true);
+        expect(getDeactivationKpiTargets).toHaveBeenCalledWith(point.id);
+        expect(screen.queryByRole('dialog')).toBeNull();
+
+        resolvePreview([{ id: 1, title: 'Recycling goal' }, { id: 2, title: 'Waste reduction goal' }]);
+        await screen.findByRole('dialog');
+        expect(screen.getByRole('heading', { name: 'KPI targets that will be archived' })).toBeTruthy();
+        expect(screen.getAllByRole('listitem').map(item => item.textContent))
+            .toEqual(['Recycling goal', 'Waste reduction goal']);
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(deactivateCollectionPoint).not.toHaveBeenCalled();
+    });
+
+    it('allows retrying a failed preview without deactivating the point', async () => {
+        vi.mocked(getDeactivationKpiTargets).mockRejectedValueOnce(new Error('Could not load KPI targets.'));
+        render(<NotificationProvider><CollectionPoint /></NotificationProvider>);
+        fireEvent.click(await screen.findByRole('button', { name: 'Deactivate' }));
+
+        expect(await screen.findByText('Could not load KPI targets.')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
+        expect(deactivateCollectionPoint).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Deactivate' }));
+        expect(await screen.findByRole('button', { name: 'Confirm' })).toBeTruthy();
     });
 
     it('shows inactive points in their own tab with only an activate action', async () => {

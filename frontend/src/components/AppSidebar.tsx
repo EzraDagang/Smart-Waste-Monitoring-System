@@ -5,6 +5,8 @@ import { faBars, faRightFromBracket, faUser } from '@fortawesome/free-solid-svg-
 import { supabase } from '../config/supabaseClient';
 import { useAuth } from '../context/AuthContext';
 import { getNavigationItems } from '../constants/navigation';
+import { useIsMobile } from '../hooks/useIsMobile';
+import MobileNav from './MobileNav';
 
 const SIDEBAR_STORAGE_KEY = 'sidebar.collapsed';
 const narrowScreen = globalThis.matchMedia?.('(max-width: 640px)');
@@ -16,6 +18,7 @@ function observeWidth(update: () => void) {
 export const Sidebar = () => {
     const location = useLocation();
     const navigate = useNavigate();
+    const isMobile = useIsMobile();
     const { user, role, permissions } = useAuth();
     const narrow = useSyncExternalStore(observeWidth, () => narrowScreen?.matches ?? false);
     const compactChat = narrow && location.pathname === '/assistant';
@@ -54,6 +57,10 @@ export const Sidebar = () => {
     };
 
     const userName = user?.user_metadata?.full_name || user?.email || 'User';
+
+    if (isMobile) {
+        return <MobileNav items={filteredNavItems} userName={userName} onLogout={handleLogout} />;
+    }
 
     return (
         <aside className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}${compactChat && expanded ? ' wa-nav-open' : ''}`}>

@@ -7,7 +7,7 @@ import * as userApiService from '../services/userService';
 import * as configService from '../services/configService';
 import { useNotification } from '../context/NotificationContext';
 import { getRolePages } from '../constants/navigation';
-import { DEFAULT_ROLE_PERMISSIONS } from '../constants/permissions.ts';
+import { DEFAULT_ROLE_PERMISSIONS, ROLES } from '../constants/permissions.ts';
 import FilterDropdown from '../components/filter/FilterDropdown';
 import FilterValueInput from '../components/filter/FilterValueInput';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
@@ -15,16 +15,15 @@ import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 type Account = { id: string; email: string; role: string };
 type Role = { name: string; value: string; permissions: string[] };
 const adminRoleNames = { super_admin: 'UMZWC Super Admin', admin: 'UMZWC Admin' } as const;
-const defaultRoles: Role[] = [
-    { name: adminRoleNames.super_admin, value: 'super_admin', permissions: [...DEFAULT_ROLE_PERMISSIONS.super_admin] },
-    { name: adminRoleNames.admin, value: 'admin', permissions: [...DEFAULT_ROLE_PERMISSIONS.admin] },
-    { name: 'PTJ', value: 'ptj', permissions: [...DEFAULT_ROLE_PERMISSIONS.ptj] }
-];
+const defaultRoles: Role[] = ROLES.map(role => ({
+    ...role, permissions: [...DEFAULT_ROLE_PERMISSIONS[role.value]],
+}));
 
 async function loadRoles(): Promise<Role[]> {
     try {
         const data = await configService.getConfig('role_permissions');
-        return Array.isArray(data) ? data : defaultRoles;
+        if (!Array.isArray(data)) return defaultRoles;
+        return [...data, ...defaultRoles.filter(role => !data.some(saved => saved.value === role.value))];
     } catch (error) {
         if (error instanceof ApiError && error.statusCode === 404) return defaultRoles;
         throw error;
@@ -427,9 +426,7 @@ export const ManageAccounts: React.FC = () => {
                                     onChange={(e) => setSelectedAccount({ ...selectedAccount, role: e.target.value })}
                                     style={{ appearance: 'auto' }}
                                 >
-                                    <option value="ptj">PTJ</option>
-                                    <option value="admin">{formatRole('admin')}</option>
-                                    <option value="super_admin">{formatRole('super_admin')}</option>
+                                    {ROLES.map(role => <option key={role.value} value={role.value}>{formatRole(role.value)}</option>)}
                                 </select>
                             </div>
                             <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -510,9 +507,7 @@ export const ManageAccounts: React.FC = () => {
                                         onChange={(e) => setNewAccount({ ...newAccount, role: e.target.value })}
                                         style={{ appearance: 'auto' }}
                                     >
-                                        <option value="ptj">PTJ</option>
-                                        <option value="admin">{formatRole('admin')}</option>
-                                        <option value="super_admin">{formatRole('super_admin')}</option>
+                                        {ROLES.map(role => <option key={role.value} value={role.value}>{formatRole(role.value)}</option>)}
                                     </select>
                                 </div>
                                 <button type="submit" disabled={isLoading} className="btn-action btn-approve" style={{ marginTop: '1rem', width: '100%', border: 'none', padding: '12px' }}>

@@ -1,4 +1,4 @@
-import { supabaseClient } from "../config/databaseConnection.js";
+import * as submissionAnomalyRepository from '../repositories/submissionAnomalyRepository.js';
 import type { SubmissionAnomaly} from "../types/submissionAnomaly.js";
 import { LogLevels, logService } from "../utils/logger.js";
 import { ApplicationError } from "../utils/applicationError.js";
@@ -11,11 +11,7 @@ class SubmissionAnomalyService {
     async insert(anomalyData: Partial<SubmissionAnomaly>) {
         log('insert', LogLevels.DEBUG, 'Inserting new anomaly', JSON.stringify(anomalyData));
 
-        const { data, error } = await supabaseClient
-            .from('submission_anomalies')
-            .insert([anomalyData])
-            .select()
-            .single();
+        const { data, error } = await submissionAnomalyRepository.insert(anomalyData);
 
         if (error) {
             const appError = ApplicationError.fromCaughtError(error, "Unexpected error occurred when inserting anomaly");
@@ -35,10 +31,7 @@ class SubmissionAnomalyService {
     async getAll() {
         log('getAll', LogLevels.DEBUG, 'Fetching all anomalies');
 
-        const { data, error } = await supabaseClient
-            .from('submission_anomalies')
-            .select('*')
-            .order('created_at', { ascending: false });
+        const { data, error } = await submissionAnomalyRepository.getAll();
 
         if (error) {
             log('getAll', LogLevels.ERROR, 'Error fetching anomalies', error);
@@ -52,11 +45,7 @@ class SubmissionAnomalyService {
     async getBySubmissionId(submissionId: string) {
         log('getBySubmissionId', LogLevels.DEBUG, `Fetching anomalies for submission: ${submissionId}`);
 
-        const { data, error } = await supabaseClient
-            .from('submission_anomalies')
-            .select('*')
-            .eq('submission_id', submissionId)
-            .order('created_at', { ascending: false });
+        const { data, error } = await submissionAnomalyRepository.getBySubmissionId(submissionId);
 
         if (error) {
             log('getBySubmissionId', LogLevels.ERROR, `Error fetching anomalies for submission: ${submissionId}`, error);
@@ -70,23 +59,14 @@ class SubmissionAnomalyService {
     async update(id: number, updateData: Partial<SubmissionAnomaly>, performedBy: string = 'System') {
         log('update', LogLevels.DEBUG, `Updating anomaly for id: ${id}`, updateData);
 
-        const { data: oldData, error: fetchError } = await supabaseClient
-            .from('submission_anomalies')
-            .select('*')
-            .eq('id', id)
-            .single();
+        const { data: oldData, error: fetchError } = await submissionAnomalyRepository.getById(id);
 
         if (fetchError || !oldData) {
             log('update', LogLevels.ERROR, `Error fetching anomaly for id: ${id}`, fetchError);
             throw fetchError || new Error('Anomaly not found');
         }
 
-        const { data, error } = await supabaseClient
-            .from('submission_anomalies')
-            .update(updateData)
-            .eq('id', id)
-            .select()
-            .single();
+        const { data, error } = await submissionAnomalyRepository.update(id, updateData);
 
         if (error) {
             log('update', LogLevels.ERROR, `Error updating anomaly for id: ${id}`, error);
@@ -105,21 +85,14 @@ class SubmissionAnomalyService {
     async delete(id: number, performedBy: string = 'System') {
         log('delete', LogLevels.DEBUG, `Deleting anomaly for id: ${id}`);
 
-        const { data: itemToDelete, error: fetchError } = await supabaseClient
-            .from('submission_anomalies')
-            .select('*')
-            .eq('id', id)
-            .single();
+        const { data: itemToDelete, error: fetchError } = await submissionAnomalyRepository.getById(id);
 
         if (fetchError || !itemToDelete) {
             log('delete', LogLevels.ERROR, `Error fetching anomaly to delete for id: ${id}`, fetchError);
             throw fetchError || new Error('Anomaly not found');
         }
 
-        const { error: deleteError, count } = await supabaseClient
-            .from('submission_anomalies')
-            .delete({ count: 'exact' })
-            .eq('id', id);
+        const { error: deleteError, count } = await submissionAnomalyRepository.remove(id);
 
         if (deleteError) {
             log('delete', LogLevels.ERROR, `Error deleting anomaly for id: ${id}`, deleteError);

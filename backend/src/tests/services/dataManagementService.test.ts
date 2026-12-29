@@ -185,7 +185,9 @@ describe('DataManagementService', () => {
             const pageSpy = vi.spyOn(pagination, 'applyPagination').mockReturnValue(paginated);
             const filters = [{ field: 'id', value: ID }];
             expect(await service.getAllData(2, 5, filters)).toEqual({ data: [row], total: 10 });
-            expect(filterSpy).toHaveBeenCalledExactlyOnceWith(base, filters);
+            expect(filterSpy).toHaveBeenCalledExactlyOnceWith(base, filters, {
+                exactFields: ['id', 'collection_point_id', 'data_resource'],
+            });
             expect(pageSpy).toHaveBeenCalledExactlyOnceWith(filtered, 2, 5);
             expect(filterSpy.mock.invocationCallOrder[0]).toBeLessThan(pageSpy.mock.invocationCallOrder[0]!);
         });
@@ -194,7 +196,9 @@ describe('DataManagementService', () => {
             const q = readQuery({ data: [] });
             const spy = vi.spyOn(filtering, 'applyFilters');
             await service.getAllData();
-            expect(spy).toHaveBeenCalledExactlyOnceWith(q, undefined);
+            expect(spy).toHaveBeenCalledExactlyOnceWith(q, undefined, {
+                exactFields: ['id', 'collection_point_id', 'data_resource'],
+            });
         });
 
         it.each([0, null, undefined])('TC-13: Empty results with count %s return total zero', async count => {

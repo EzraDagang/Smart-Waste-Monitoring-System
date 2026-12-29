@@ -1,7 +1,9 @@
 import cron from 'node-cron';
-import { supabaseClient, db } from './databaseConnection.js';
-import { sql, lt, inArray } from 'drizzle-orm';
-import { auditLogs, wasteSubmissionsRecovery } from '../db/schema.js';
+import { db } from './databaseConnection.js';
+import { expireByIds, expireByRecordIds } from '../repositories/auditLogsRepository.js';
+import { dropColumn } from '../db/operations/wasteColumnOperations.js';
+import { listExpired } from '../repositories/wasteColumnsRepository.js';
+import { removeExpired } from '../repositories/wasteSubmissionsRecoveryRepository.js';
 import { LogLevels, logService } from '../utils/logger.js';
 import { ApplicationError } from '../utils/applicationError.js';
 import { reconcileReportArtifacts } from '../services/reportMaintenanceService.js';
@@ -44,16 +46,12 @@ export const setupCleanupCron = () => {
 const cleanupRecords = async (expiryDate: Date) =>{
     // Transaction: delete recovery rows + update audit logs atomically
     const deletedRows = await db.transaction(async (tx) => {
-        const rows = await tx.delete(wasteSubmissionsRecovery)
-            .where(lt(wasteSubmissionsRecovery.deletedAt, expiryDate))
-            .returning({ deleteLogId: wasteSubmissionsRecovery.deleteLogId });
+        const rows = await removeExpired(tx, expiryDate);
 
         const ids = rows.map(row => row.deleteLogId).filter((id): id is string => !!id);
 
         if (ids.length > 0) {
-            await tx.update(auditLogs)
-                .set({ status: 'EXPIRED' })
-                .where(inArray(auditLogs.id, ids));
+            await expireByIds(tx, ids);
         }
 
         return rows;
@@ -64,11 +62,7 @@ const cleanupRecords = async (expiryDate: Date) =>{
 
 const cleanupColumn = async (expiryDate: Date) => {
     // 1. Fetch deactivated columns (outside transaction)
-    const {data : deactivatedColumn, error: deactivatedColumnQueryError} = await supabaseClient
-        .from("waste_columns")
-        .select("column_name, label")
-        .eq('is_active', false)
-        .lt('deactivated_at', expiryDate.toISOString())
+    const { data: deactivatedColumn, error: deactivatedColumnQueryError } = await listExpired(expiryDate);
 
     if(deactivatedColumnQueryError) {
         throw deactivatedColumnQueryError;
@@ -86,12 +80,10 @@ const cleanupColumn = async (expiryDate: Date) => {
 
     // 2. Update logs + drop columns atomically
     await db.transaction(async (tx) => {
-        await tx.update(auditLogs)
-            .set({status: 'EXPIRED'})
-            .where(inArray(auditLogs.recordId, labels));
+        await expireByRecordIds(tx, labels);
 
         for (const colName of columnNames) {
-            await tx.execute(sql`SELECT drop_allowed_waste_data_column(${colName}::text)`);
+            await dropColumn(tx, colName);
         }
     });
 

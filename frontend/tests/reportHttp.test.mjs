@@ -6,7 +6,8 @@ import ts from 'typescript';
 
 // Exercise the installed TypeScript sources without introducing a test dependency.
 function load(path, dependencies = {}, globals = {}) {
-    const source = readFileSync(new URL(path, import.meta.url), 'utf8');
+    const source = readFileSync(new URL(path, import.meta.url), 'utf8')
+        .replaceAll('import.meta.env', 'viteEnv');
     const {outputText} = ts.transpileModule(source, {
         compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2023},
     });
@@ -15,7 +16,7 @@ function load(path, dependencies = {}, globals = {}) {
         exports, require: id => {
             if (!(id in dependencies)) throw new Error(`Unexpected dependency: ${id}`);
             return dependencies[id];
-        }, Headers, FormData, Blob, ...globals,
+        }, Headers, FormData, Blob, viteEnv: {DEV: true}, ...globals,
     });
     return exports;
 }

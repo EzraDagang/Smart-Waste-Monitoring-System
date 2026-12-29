@@ -1,6 +1,9 @@
+export const USER_ROLES = ['super_admin', 'admin', 'ptj', 'truck_driver'] as const;
+export type UserRole = typeof USER_ROLES[number];
+
 export interface UserProvisioningPayload {
     email: string;
-    role: 'super_admin' | 'admin' | 'ptj';
+    role: UserRole;
 }
 
 export interface ProvisionedAccount {
@@ -16,5 +19,5 @@ export interface UserResponse {
 
 export interface UserUpdatePayload {
     email?: string;
-    role?: 'super_admin' | 'admin' | 'ptj';
+    role?: UserRole;
 }
