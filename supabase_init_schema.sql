@@ -229,6 +229,7 @@ BEGIN
         'submitted_by',
         'batch_id',
         'main_disposal_method',
+        'collection_point_id',
         'data_resource'
     ) THEN
         RAISE EXCEPTION 'Column % is not allowed to be dropped', col_name;
@@ -1183,6 +1184,17 @@ VALUES
 
 -- Columns added in the app get IDs from 33 onwards
 SELECT setval('public.waste_columns_id_seq', 32);
+
+-- Default config rows
+INSERT INTO public.config (id, created_at, config_key, config_value)
+VALUES
+    (5, '2026-06-04 19:45:53.087816+00', 'submissionForm', '{"wet_waste_mix":true,"dry_waste_landscape":true,"food_waste_compost_open_air":false,"food_waste_anaerobic_digestion":true,"green_waste_compost_open_air":true,"textile_waste_recycled_reused":true,"waste_separated_collected":true,"used_cooking_oil":true,"aerobic_composting":true,"anaerobic_composting":true,"waste_composted":true,"waste_to_landfill":true,"main_collection_area":true,"main_disposal_method":true,"testing_column2":false}'),
+    (6, '2026-06-06 16:57:22.829295+00', 'public_transparency_config', '{"enabled_tabs":["diversion"],"enabled_subtabs":["graph","table"],"enabled_categories":{"diversion":["foodWasteAnaerobic","foodWasteOpenAir","textileWaste","recyclables","greenWaste"],"recycled":["recyclables","textileWaste","greenWasteOpenAir","foodWasteAnaerobic","foodWasteOpenAir"],"breakdown":["foodWasteOpenAir","foodWasteAnaerobic","greenWasteOpenAir","textileWaste","recyclables"]},"year_range":{"start":"2020","end":"2024"},"is_published":true}'),
+    (16, '2026-06-11 18:46:29.435073+00', 'role_permissions', '[{"name":"Super Admin","value":"super_admin","permissions":["Dashboard","Data Submission","Submission Review","Data Management","Audit Logs","Public Transparency","Accounts & Roles","KPI Monitoring","Collection","Collection Point Management","Collection Point Pickup","Update Collection Point","Reports","AI Assistant"]},{"name":"Admin","value":"admin","permissions":["Submission Review","Data Management","Audit Logs","Public Transparency","Data Submission","Reports","Dashboard","Update Collection Point"]},{"name":"PTJ","value":"ptj","permissions":["Update Collection Point"]},{"name":"Truck Driver","value":"truck_driver","permissions":["Collection Point Pickup"]}]'),
+    (60, '2026-09-30 05:14:27.927884+00', 'log_level', 'INFO');
+
+-- New config rows get IDs from 61 onwards
+SELECT setval('public.config_id_seq', 60);
 
 COMMIT;
 
