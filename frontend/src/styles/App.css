@@ -583,3 +583,17 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+.reset-password-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: #16a34a;
+}
+
+.reset-password-button:disabled {
+  background-color: #626973;
+  opacity: 1;
+  cursor: progress;
+}

@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons';
 import { supabase } from '../config/supabaseClient';
 import { useAuth } from '../context/AuthContext';
 import '../styles/App.css';
@@ -21,6 +23,7 @@ export default function ResetPassword() {
 
     const handleUpdatePassword = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (isUpdating) return;
         setErrorMsg('');
 
         if (password.length < 8) {
@@ -44,11 +47,7 @@ export default function ResetPassword() {
 
             if (error) throw error;
 
-            // Wait a moment for Supabase to propagate changes
-            setTimeout(() => {
-                setIsUpdating(false);
-                navigate('/'); 
-            }, 1000);
+            navigate('/');
 
         } catch (error: any) {
             setErrorMsg(error.message || 'Failed to update password.');
@@ -108,9 +107,10 @@ export default function ResetPassword() {
                     <button
                         type="submit"
                         disabled={isUpdating}
-                        className="login-button"
-                        style={{ backgroundColor: '#16a34a' }}
+                        aria-busy={isUpdating}
+                        className="login-button reset-password-button"
                     >
+                        {isUpdating && <FontAwesomeIcon icon={faSpinner} spin aria-hidden="true" />}
                         {isUpdating ? 'Updating...' : 'Update & Access Dashboard'}
                     </button>
                 </form>
