@@ -26,31 +26,32 @@ function chain(result: unknown = { data: anomaly, error: null }) {
 beforeEach(() => vi.resetAllMocks());
 
 describe('SubmissionAnomalyService', () => {
-    it('TC-01: Inserts one anomaly, selects the created row, and returns it', async () => {
-        const q = chain();
-        const input = { submission_id: 'submission-1', column_name: 'weight', reason: 'unusual', status: 'ACTIVE' as const };
-        await expect(service.insert(input)).resolves.toBe(anomaly);
+    it('TC-01: Inserts all anomalies in one database call', async () => {
+        const q = chain({ data: null, error: null });
+        const input = [
+            { submission_id: 'submission-1', column_name: 'weight', reason: 'unusual', status: 'ACTIVE' as const },
+            { submission_id: 'submission-2', column_name: '', reason: 'unusual mix', status: 'ACTIVE' as const },
+        ];
+        await expect(service.insertMany(input)).resolves.toBeUndefined();
         expect(supabaseClient.from).toHaveBeenCalledExactlyOnceWith('submission_anomalies');
-        expect(q.insert).toHaveBeenCalledExactlyOnceWith([input]);
-        expect(q.select).toHaveBeenCalledOnce();
-        expect(q.single).toHaveBeenCalledOnce();
+        expect(q.insert).toHaveBeenCalledExactlyOnceWith(input);
     });
 
     it('TC-02: Converts an insert error into an ApplicationError', async () => {
         chain({ data: null, error: failure });
-        await expect(service.insert({ reason: 'unusual' })).rejects.toBeInstanceOf(ApplicationError);
-        expect(logService).toHaveBeenCalledWith('SubmissionAnomalyService', 'insert', 'ERROR', 'Error inserting anomaly', expect.any(ApplicationError));
+        await expect(service.insertMany([{ reason: 'unusual' }])).rejects.toBeInstanceOf(ApplicationError);
+        expect(logService).toHaveBeenCalledWith('SubmissionAnomalyService', 'insertMany', 'ERROR', 'Error inserting anomalies', expect.any(ApplicationError));
     });
 
     it('TC-12: Insert query rejection propagates without conversion', async () => {
         const q = chain();
-        q.single.mockRejectedValueOnce(failure);
-        await expect(service.insert({ reason: 'unusual' })).rejects.toBe(failure);
+        q.then = (_resolve, reject) => Promise.reject(failure).then(_resolve, reject);
+        await expect(service.insertMany([{ reason: 'unusual' }])).rejects.toBe(failure);
     });
 
-    it('TC-13: A success response without a row raises an intentional insert error', async () => {
-        chain({ data: null, error: null });
-        await expect(service.insert({ reason: 'unusual' })).rejects.toMatchObject({ errorType: 'INSERT_FAILED' });
+    it('TC-13: An empty list makes no database call', async () => {
+        await service.insertMany([]);
+        expect(supabaseClient.from).not.toHaveBeenCalled();
     });
 
     it('TC-03: Returns ordered anomalies, including empty and null responses', async () => {
@@ -158,13 +159,6 @@ describe('SubmissionAnomalyService', () => {
         vi.mocked(supabaseClient.from).mockReturnValueOnce(lookup as never).mockReturnValueOnce(deletion as never);
         await expect(service.delete(anomaly.id)).rejects.toThrow(/not found|not deleted/i);
         expect(deletion.delete).toHaveBeenCalledWith({ count: 'exact' });
-    });
-
-    it('TC-19: Insert with no returned row should report an intentional insertion error', async () => {
-        chain({ data: null, error: null });
-        await expect(service.insert({ reason: 'unusual' })).rejects.toMatchObject({
-            message: expect.stringMatching(/insert|no data|no row/i),
-        });
     });
 
     it('TC-20: Update with no returned row should report a missing or failed update', async () => {

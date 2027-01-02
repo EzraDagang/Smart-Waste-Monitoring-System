@@ -8,24 +8,20 @@ const log = (method: string, level: LogLevels, message: string, data?: any) => {
 };
 
 class SubmissionAnomalyService {
-    async insert(anomalyData: Partial<SubmissionAnomaly>) {
-        log('insert', LogLevels.DEBUG, 'Inserting new anomaly', JSON.stringify(anomalyData));
+    /** Saves all anomalies in one database call: either every row is saved or none are. */
+    async insertMany(anomalies: Partial<SubmissionAnomaly>[]): Promise<void> {
+        if (anomalies.length === 0) return;
+        log('insertMany', LogLevels.DEBUG, 'Inserting new anomalies', { count: anomalies.length });
 
-        const { data, error } = await submissionAnomalyRepository.insert(anomalyData);
+        const { error } = await submissionAnomalyRepository.insertMany(anomalies);
 
         if (error) {
-            const appError = ApplicationError.fromCaughtError(error, "Unexpected error occurred when inserting anomaly");
-            log('insert', LogLevels.ERROR, 'Error inserting anomaly', appError);
-            throw appError;
-        }
-        if (!data) {
-            const appError = new ApplicationError('INSERT_FAILED', 'No anomaly row returned after insert', 500);
-            log('insert', LogLevels.ERROR, 'Error inserting anomaly', appError);
+            const appError = ApplicationError.fromCaughtError(error, "Unexpected error occurred when inserting anomalies");
+            log('insertMany', LogLevels.ERROR, 'Error inserting anomalies', appError);
             throw appError;
         }
 
-        log('insert', LogLevels.DEBUG, 'Successfully inserted anomaly', { id: data.id });
-        return data;
+        log('insertMany', LogLevels.DEBUG, 'Successfully inserted anomalies', { count: anomalies.length });
     }
 
     async getAll() {

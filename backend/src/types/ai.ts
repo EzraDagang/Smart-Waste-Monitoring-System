@@ -1,5 +1,6 @@
 export interface AnomalyDetail {
-    column: string;
+    /** Null when the overall combination is unusual, not one column. */
+    column: string | null;
     reason: string;
 }
 

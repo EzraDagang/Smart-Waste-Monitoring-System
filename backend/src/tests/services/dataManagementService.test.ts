@@ -4,6 +4,7 @@ import type { SQL } from 'drizzle-orm';
 import service from '../../services/dataManagementService.js';
 import AuditService from '../../services/auditService.js';
 import AIService from '../../services/AIService.js';
+import { logService } from '../../utils/logger.js';
 import anomalyService from '../../services/submissionAnomalyService.js';
 import { db, supabaseClient } from '../../config/databaseConnection.js';
 import { collectionPoint, wasteColumns } from '../../db/schema.js';
@@ -19,7 +20,7 @@ vi.mock('../../config/databaseConnection.js', () => ({
 }));
 vi.mock('../../services/auditService.js', () => ({ default: { logAction: vi.fn() } }));
 vi.mock('../../services/AIService.js', () => ({ default: { analyzeData: vi.fn() } }));
-vi.mock('../../services/submissionAnomalyService.js', () => ({ default: { insert: vi.fn() } }));
+vi.mock('../../services/submissionAnomalyService.js', () => ({ default: { insertMany: vi.fn() } }));
 vi.mock('../../utils/logger.js', () => ({
     logService: vi.fn(),
     LogLevels: { DEBUG: 'DEBUG', INFO: 'INFO', WARN: 'WARN', ERROR: 'ERROR' },
@@ -46,7 +47,7 @@ const failure = new Error('database unavailable');
 const dbMock = vi.mocked(db);
 const audit = vi.mocked(AuditService.logAction);
 const ai = vi.mocked(AIService.analyzeData);
-const anomalyInsert = vi.mocked(anomalyService.insert);
+const anomalyInsert = vi.mocked(anomalyService.insertMany);
 const dialect = new PgDialect();
 
 // This harness verifies orchestration and rejection, not actual PostgreSQL rollback.
@@ -145,7 +146,7 @@ beforeEach(() => {
         return { id: DELETE_ID } as never;
     });
     ai.mockImplementation(async () => { events.push('AI'); return []; });
-    anomalyInsert.mockResolvedValue({} as never);
+    anomalyInsert.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -301,7 +302,7 @@ describe('DataManagementService', () => {
             expect(ai).not.toHaveBeenCalled();
         });
 
-        it('TC-20/67: Matches mixed batch results by ID and persists every anomaly reason', async () => {
+        it('TC-20/67: Matches mixed batch results by ID and persists every anomaly in one call', async () => {
             const records = [structuredClone(row), structuredClone(otherRow)];
             tx.execute.mockResolvedValue(records);
             ai.mockResolvedValue([
@@ -314,12 +315,11 @@ describe('DataManagementService', () => {
             ] as never);
             anomalyInsert.mockImplementation(async () => {
                 expect(events.at(-1)).toBe('transaction resolved');
-                return {} as never;
             });
             const result = await service.addData([row, otherRow]);
             expect(result[0]).toMatchObject({ is_anomaly: true, anomaly_reason: 'High wet waste, High dry waste' });
             expect(result[1]).not.toHaveProperty('is_anomaly');
-            expect(anomalyInsert.mock.calls.map(call => call[0])).toEqual([
+            expect(anomalyInsert).toHaveBeenCalledExactlyOnceWith([
                 { submission_id: ID, column_name: 'wet_waste_mix', status: 'ACTIVE', reason: 'High wet waste' },
                 { submission_id: ID, column_name: 'dry_waste_landscape', status: 'ACTIVE', reason: 'High dry waste' },
             ]);
@@ -331,27 +331,35 @@ describe('DataManagementService', () => {
                 is_anomaly: mode === 'unmatched', anomalies: [{ column: 'x', reason: 'ignore' }],
             }] as never);
             await service.addData(row);
-            expect(anomalyInsert).not.toHaveBeenCalled();
+            expect(anomalyInsert).toHaveBeenCalledExactlyOnceWith([]);
         });
 
-        it('TC-76: AI failure propagates after transaction completion', async () => {
+        it('TC-76: AI failure after transaction completion is logged and the rows are returned', async () => {
             ai.mockImplementation(async () => {
                 expect(events.at(-1)).toBe('transaction resolved');
                 throw failure;
             });
-            await expect(service.addData(row)).rejects.toBe(failure);
+            await expect(service.addData(row)).resolves.toMatchObject([{ id: ID }]);
+            expect(logService).toHaveBeenCalledWith('DataManagementService', 'addData', 'ERROR', 'Anomaly detection failed; submission was saved', failure);
             expectAudit('INSERT');
             expect(anomalyInsert).not.toHaveBeenCalled();
         });
 
-        it('TC-77: Later anomaly failure stops remaining post-commit inserts', async () => {
+        it('TC-77: A failed anomaly insert is logged and the rows are returned', async () => {
             ai.mockResolvedValue([{ id: ID, is_anomaly: true, anomalies: [
                 { column: 'a', reason: 'first' }, { column: 'b', reason: 'second' }, { column: 'c', reason: 'third' },
             ] }] as never);
-            anomalyInsert.mockResolvedValueOnce({} as never).mockRejectedValueOnce(failure);
-            await expect(service.addData(row)).rejects.toBe(failure);
-            expect(anomalyInsert).toHaveBeenCalledTimes(2);
+            anomalyInsert.mockRejectedValueOnce(failure);
+            await expect(service.addData(row)).resolves.toMatchObject([{ id: ID }]);
+            expect(logService).toHaveBeenCalledWith('DataManagementService', 'addData', 'ERROR', 'Anomaly detection failed; submission was saved', failure);
+            expect(anomalyInsert).toHaveBeenCalledOnce();
             expect(events).toContain('transaction resolved');
+        });
+
+        it('Saves an empty column name when an anomaly has no specific column', async () => {
+            ai.mockResolvedValue([{ id: ID, is_anomaly: true, anomalies: [{ column: null, reason: 'Unusual mix' }] }] as never);
+            await service.addData(row);
+            expect(anomalyInsert).toHaveBeenCalledExactlyOnceWith([{ submission_id: ID, column_name: '', status: 'ACTIVE', reason: 'Unusual mix' }]);
         });
     });
 

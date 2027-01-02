@@ -1,8 +1,8 @@
 import { supabaseClient } from '../config/databaseConnection.js';
 import type { SubmissionAnomaly } from '../types/submissionAnomaly.js';
 
-export function insert(anomalyData: Partial<SubmissionAnomaly>) {
-    return supabaseClient.from('submission_anomalies').insert([anomalyData]).select().single();
+export function insertMany(anomalies: Partial<SubmissionAnomaly>[]) {
+    return supabaseClient.from('submission_anomalies').insert(anomalies);
 }
 
 export function getAll() {
