@@ -14,6 +14,6 @@ class SubmissionPayload(BaseModel):
     anaerobic_composting: float
     waste_composted: float
     waste_to_landfill: float
-    main_collection_area: str
+    collection_point_id: int | None = None
     date: str
 

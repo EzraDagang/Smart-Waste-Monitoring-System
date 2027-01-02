@@ -10,7 +10,7 @@ vi.mock('../../utils/logger.js', () => ({
 
 const endpoint = 'http://127.0.0.1:8000/api/anomaly-detection/';
 const failure = new Error('network failed');
-const approved = { date: '2026-01-01', wet_waste_mix: 0, dry_waste_landscape: null, main_collection_area: null, secret: 'exclude' };
+const approved = { date: '2026-01-01', wet_waste_mix: 0, dry_waste_landscape: null, collection_point_id: 7, secret: 'exclude' };
 
 function database(result: unknown) {
     const q = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), limit: vi.fn() };
@@ -44,7 +44,7 @@ describe('AIService', () => {
         expect(options).toMatchObject({ method: 'POST', headers: { 'Content-Type': 'application/json' } });
         const [payload] = JSON.parse(options!.body as string);
         expect(payload).not.toHaveProperty('secret');
-        expect(payload).toMatchObject({ date: approved.date, wet_waste_mix: 0, dry_waste_landscape: 0, main_collection_area: '' });
+        expect(payload).toMatchObject({ date: approved.date, wet_waste_mix: 0, dry_waste_landscape: 0, collection_point_id: 7 });
         expect(Object.keys(payload)).toHaveLength(14);
     });
 

@@ -47,7 +47,7 @@ class AIService {
             anaerobic_composting: row.anaerobic_composting ?? 0,
             waste_composted: row.waste_composted ?? 0,
             waste_to_landfill: row.waste_to_landfill ?? 0,
-            main_collection_area: row.main_collection_area ?? "",
+            collection_point_id: row.collection_point_id ?? null,
             date: row.date
         }));
 
