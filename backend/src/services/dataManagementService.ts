@@ -80,23 +80,28 @@ class DataManagementService {
         log('addData', LogLevels.DEBUG, 'Successfully added data', { id: insertedData[0]?.id });
 
         // AI analysis and anomaly inserts are intentionally OUTSIDE the transaction
-        const analyzationResult = await AIService.analyzeData(insertedData);
-        for (const d of insertedData) {
-            const r = analyzationResult.find((a: any) => a.id === d.id);
-            if (r?.is_anomaly) {
-                (d as any).is_anomaly = true;
-                (d as any).anomaly_reason = r.anomalies.map((a: any) => a.reason).join(', ');
-                log('addData', LogLevels.WARN, `Anomaly detected for record ${d.id}`, { anomalies: r.anomalies });
+        // The rows are already saved, so a failure here is logged and must not fail the request
+        try {
+            const analyzationResult = await AIService.analyzeData(insertedData);
+            for (const d of insertedData) {
+                const r = analyzationResult.find((a: any) => a.id === d.id);
+                if (r?.is_anomaly) {
+                    (d as any).is_anomaly = true;
+                    (d as any).anomaly_reason = r.anomalies.map((a: any) => a.reason).join(', ');
+                    log('addData', LogLevels.WARN, `Anomaly detected for record ${d.id}`, { anomalies: r.anomalies });
 
-                for (const anomaly of r.anomalies) {
-                    await submissionAnomalyService.insert({
-                        submission_id: d.id,
-                        column_name: anomaly.column,
-                        status: 'ACTIVE',
-                        reason: anomaly.reason
-                    });
+                    for (const anomaly of r.anomalies) {
+                        await submissionAnomalyService.insert({
+                            submission_id: d.id,
+                            column_name: anomaly.column ?? '',
+                            status: 'ACTIVE',
+                            reason: anomaly.reason
+                        });
+                    }
                 }
             }
+        } catch (error) {
+            log('addData', LogLevels.ERROR, 'Anomaly detection failed; submission was saved', error);
         }
 
         return insertedData;

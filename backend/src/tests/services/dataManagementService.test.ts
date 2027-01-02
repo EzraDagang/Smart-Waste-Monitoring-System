@@ -4,6 +4,7 @@ import type { SQL } from 'drizzle-orm';
 import service from '../../services/dataManagementService.js';
 import AuditService from '../../services/auditService.js';
 import AIService from '../../services/AIService.js';
+import { logService } from '../../utils/logger.js';
 import anomalyService from '../../services/submissionAnomalyService.js';
 import { db, supabaseClient } from '../../config/databaseConnection.js';
 import { collectionPoint, wasteColumns } from '../../db/schema.js';
@@ -334,12 +335,13 @@ describe('DataManagementService', () => {
             expect(anomalyInsert).not.toHaveBeenCalled();
         });
 
-        it('TC-76: AI failure propagates after transaction completion', async () => {
+        it('TC-76: AI failure after transaction completion is logged and the rows are returned', async () => {
             ai.mockImplementation(async () => {
                 expect(events.at(-1)).toBe('transaction resolved');
                 throw failure;
             });
-            await expect(service.addData(row)).rejects.toBe(failure);
+            await expect(service.addData(row)).resolves.toMatchObject([{ id: ID }]);
+            expect(logService).toHaveBeenCalledWith('DataManagementService', 'addData', 'ERROR', 'Anomaly detection failed; submission was saved', failure);
             expectAudit('INSERT');
             expect(anomalyInsert).not.toHaveBeenCalled();
         });
@@ -349,9 +351,16 @@ describe('DataManagementService', () => {
                 { column: 'a', reason: 'first' }, { column: 'b', reason: 'second' }, { column: 'c', reason: 'third' },
             ] }] as never);
             anomalyInsert.mockResolvedValueOnce({} as never).mockRejectedValueOnce(failure);
-            await expect(service.addData(row)).rejects.toBe(failure);
+            await expect(service.addData(row)).resolves.toMatchObject([{ id: ID }]);
+            expect(logService).toHaveBeenCalledWith('DataManagementService', 'addData', 'ERROR', 'Anomaly detection failed; submission was saved', failure);
             expect(anomalyInsert).toHaveBeenCalledTimes(2);
             expect(events).toContain('transaction resolved');
+        });
+
+        it('Saves an empty column name when an anomaly has no specific column', async () => {
+            ai.mockResolvedValue([{ id: ID, is_anomaly: true, anomalies: [{ column: null, reason: 'Unusual mix' }] }] as never);
+            await service.addData(row);
+            expect(anomalyInsert).toHaveBeenCalledExactlyOnceWith({ submission_id: ID, column_name: '', status: 'ACTIVE', reason: 'Unusual mix' });
         });
     });
 

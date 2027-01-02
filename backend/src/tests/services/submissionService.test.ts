@@ -6,6 +6,7 @@ import AuditService from '../../services/auditService.js';
 import AIService from '../../services/AIService.js';
 import anomalyService from '../../services/submissionAnomalyService.js';
 import { db, supabaseClient } from '../../config/databaseConnection.js';
+import { logService } from '../../utils/logger.js';
 import * as filtering from '../../utils/filter.js';
 import type { WasteSubmission } from '../../types/wasteSubmission.js';
 
@@ -40,6 +41,10 @@ const anomalyInsert = vi.mocked(anomalyService.insert);
 const transaction = vi.mocked(db.transaction);
 const dialect = new PgDialect();
 let events: string[];
+
+function expectAnomalyFailureLogged() {
+    expect(logService).toHaveBeenCalledWith('SubmissionServices', 'submitData', 'ERROR', 'Anomaly detection failed; submission was saved', failure);
+}
 
 function statement() {
     const compiled = dialect.sqlToQuery(tx.execute.mock.calls[0]![0] as SQL);
@@ -189,11 +194,12 @@ describe('SubmissionService.submitData', () => {
         expect(anomalyInsert).not.toHaveBeenCalled();
     });
 
-    it('TC-10: AI failure propagates after commit', async () => {
+    it('TC-10: AI failure after commit is logged and the submission succeeds', async () => {
         ai.mockRejectedValueOnce(failure);
-        await expect(service.submitData(row)).rejects.toBe(failure);
+        await expect(service.submitData(row)).resolves.toEqual({ success: true, ids: [ID] });
         expect(events).toEqual(['begin', 'mutation', 'audit', 'commit']);
         expect(ai).toHaveBeenCalledOnce();
+        expectAnomalyFailureLogged();
         expect(anomalyInsert).not.toHaveBeenCalled();
     });
 
@@ -202,9 +208,16 @@ describe('SubmissionService.submitData', () => {
             { column: 'date', reason: 'a' }, { column: 'wet_waste_mix', reason: 'b' }, { column: 'status', reason: 'c' },
         ] }] as never);
         anomalyInsert.mockResolvedValueOnce({} as never).mockRejectedValueOnce(failure);
-        await expect(service.submitData(row)).rejects.toBe(failure);
+        await expect(service.submitData(row)).resolves.toEqual({ success: true, ids: [ID] });
         expect(anomalyInsert).toHaveBeenCalledTimes(2);
         expect(events).toContain('commit');
+        expectAnomalyFailureLogged();
+    });
+
+    it('Saves an empty column name when an anomaly has no specific column', async () => {
+        ai.mockResolvedValueOnce([{ id: ID, is_anomaly: true, anomalies: [{ column: null, reason: 'Unusual mix' }] }] as never);
+        await service.submitData(row);
+        expect(anomalyInsert).toHaveBeenCalledExactlyOnceWith({ submission_id: ID, column_name: '', reason: 'Unusual mix', status: 'ACTIVE' });
     });
 });
 
