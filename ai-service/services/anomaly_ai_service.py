@@ -16,7 +16,7 @@ EXPECTED_COLUMNS = [
     "food_waste_anaerobic_digestion", "green_waste_compost_open_air",
     "textile_waste_recycled_reused", "waste_separated_collected",
     "used_cooking_oil", "aerobic_composting", "anaerobic_composting",
-    "waste_composted", "waste_to_landfill", "main_collection_area", "date"
+    "waste_composted", "waste_to_landfill", "collection_point_id", "date"
 ]
 
 # Minimum data required to form a statistically significant baseline
@@ -40,6 +40,11 @@ def extract_features(df: pd.DataFrame) -> pd.DataFrame:
 
     if 'main_disposal_method' in df_copy.columns:
         df_copy = df_copy.drop(columns=['main_disposal_method'])
+
+    # IDs are labels, not quantities: encode them as categories. 0 means no collection point.
+    if 'collection_point_id' in df_copy.columns:
+        point_ids = pd.to_numeric(df_copy['collection_point_id'], errors='coerce')
+        df_copy['collection_point_id'] = point_ids.fillna(0).astype(int).astype(str)
 
     if 'date' in df_copy.columns:
         dates = pd.to_datetime(df_copy['date'], errors='coerce')
@@ -81,20 +86,17 @@ def train_model(records: list[dict]):
     # Validation is now handled synchronously by validateTrainInput before reaching here
     raw_df = pd.DataFrame(records)
 
-    # Handle missing non-critical expected columns (fill with 0 or empty string)
+    # Handle missing non-critical expected columns
     for col in EXPECTED_COLUMNS:
         if col not in raw_df.columns:
-            if col == 'main_collection_area':
-                raw_df[col] = ""
-            else:
-                raw_df[col] = 0.0
+            raw_df[col] = 0.0
 
     raw_df = raw_df.fillna(0)
     new_monthly_stats = {}
 
     raw_df['month'] = pd.to_datetime(raw_df['date'], errors='coerce').dt.month.fillna(0)
 
-    non_numeric_cols = ['date', 'month', 'main_disposal_method', 'main_collection_area']
+    non_numeric_cols = ['date', 'month', 'main_disposal_method', 'collection_point_id']
     numeric_cols = [c for c in raw_df.columns if c not in non_numeric_cols]
 
     for month_num in range(1, 13):
@@ -187,7 +189,7 @@ def analyze_data(payload: dict | list[dict]) -> dict | list[dict]:
         if is_anomaly and not anomalies:
             anomalies.append({
                 "column": None,
-                "reason": "The overall combination of waste values and collection area is unusual for this time of year."
+                "reason": "The overall combination of waste values and collection point is unusual for this time of year."
             })
 
         results.append({
