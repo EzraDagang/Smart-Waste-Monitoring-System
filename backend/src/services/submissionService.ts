@@ -5,6 +5,7 @@ import AuditService from "./auditService.js";
 import AIService from "./AIService.js";
 import {LogLevels, logService} from "../utils/logger.js";
 import submissionAnomalyService from "./submissionAnomalyService.js";
+import type {SubmissionAnomaly} from "../types/submissionAnomaly.js";
 import {type Filter} from "../utils/filter.js";
 import type {PaginatedData} from "../utils/pagination.js";
 import {ApplicationError} from "../utils/applicationError.js";
@@ -58,6 +59,7 @@ class SubmissionService {
         // The rows are already saved, so a failure here is logged and must not fail the request
         try {
             const analyzationResult = await AIService.analyzeData(insertedData);
+            const anomalies: Partial<SubmissionAnomaly>[] = [];
             for (const d of insertedData) {
                 const r = analyzationResult.find((a: any) => a.id === d.id);
                 if (r && r.is_anomaly) {
@@ -66,7 +68,7 @@ class SubmissionService {
                     log('submitData', LogLevels.WARN, `Anomaly detected for record ${d.id}`, { anomalies: r.anomalies });
 
                     for (const anomaly of r.anomalies) {
-                        await submissionAnomalyService.insert({
+                        anomalies.push({
                             submission_id: d.id,
                             column_name: anomaly.column ?? '',
                             status: 'ACTIVE',
@@ -75,6 +77,7 @@ class SubmissionService {
                     }
                 }
             }
+            await submissionAnomalyService.insertMany(anomalies);
         } catch (error) {
             log('submitData', LogLevels.ERROR, 'Anomaly detection failed; submission was saved', error);
         }

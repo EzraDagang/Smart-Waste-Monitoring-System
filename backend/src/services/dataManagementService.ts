@@ -12,6 +12,7 @@ import {ApplicationError} from "../utils/applicationError.js";
 import {NumberUtils} from "../utils/numberUtils.js";
 import {normalizeMainDisposalMethod} from "../utils/normalizeMainDisposalMethod.js";
 import submissionAnomalyService from "./submissionAnomalyService.js";
+import type {SubmissionAnomaly} from "../types/submissionAnomaly.js";
 import {type Filter} from "../utils/filter.js";
 import {type PaginatedData} from "../utils/pagination.js";
 import { deriveWasteWeights, weightToHundredths } from '../utils/wasteWeights.js';
@@ -83,6 +84,7 @@ class DataManagementService {
         // The rows are already saved, so a failure here is logged and must not fail the request
         try {
             const analyzationResult = await AIService.analyzeData(insertedData);
+            const anomalies: Partial<SubmissionAnomaly>[] = [];
             for (const d of insertedData) {
                 const r = analyzationResult.find((a: any) => a.id === d.id);
                 if (r?.is_anomaly) {
@@ -91,7 +93,7 @@ class DataManagementService {
                     log('addData', LogLevels.WARN, `Anomaly detected for record ${d.id}`, { anomalies: r.anomalies });
 
                     for (const anomaly of r.anomalies) {
-                        await submissionAnomalyService.insert({
+                        anomalies.push({
                             submission_id: d.id,
                             column_name: anomaly.column ?? '',
                             status: 'ACTIVE',
@@ -100,6 +102,7 @@ class DataManagementService {
                     }
                 }
             }
+            await submissionAnomalyService.insertMany(anomalies);
         } catch (error) {
             log('addData', LogLevels.ERROR, 'Anomaly detection failed; submission was saved', error);
         }
